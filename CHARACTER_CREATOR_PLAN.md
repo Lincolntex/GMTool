@@ -1,6 +1,38 @@
 # Character Creator and Core Daggerheart Framework Plan
 
-Status: Draft for review. No implementation started.
+Status: Draft for review. Updated with the decisions from the first review; no
+implementation started.
+
+## Revision notes (second review)
+
+This revision incorporates the first round of review comments:
+
+- **Ancestry and Community** are the heritage fields, both required. The
+  "Ancestry and race" wording in decision 1 appears to be a typo; question 1
+  confirms that we should use Ancestry and Community.
+- **Characters persist in the campaign; selection is per session.** Players
+  re-select each session. Characters are not tied to a player account.
+- **Two players cannot select the same character.** The unique partial index is
+  the database enforcement.
+- **The player login owns shape and color. The character owns the name, face,
+  stats, and placement.** There are no player portraits.
+- **Character images are optional.** Players and the GM have separate upload
+  paths. The image is clipped to the player's shape on the board; character
+  avatars are circles.
+- **The player name stays in the Table bar.** The token label and aria use the
+  character name.
+- **Save Campaign stays on the editor** and shows a small success check. Exit
+  and Dashboard are the ways back.
+- **The assigned player has write access to their character.**
+- **The catalog is limited for the first slice.** A 4-class starter is proposed;
+  question 2 confirms the size.
+- **Persistent placement is proposed as a separate phase.** The character owns
+  its last valid cell per campaign scene, while shape/color stay with the player.
+  This is the main new design in this revision (sections 6.7, 11.20–11.22).
+
+The blocking questions are heritage wording, catalog size, placement ownership,
+and whether a character is required before movement. The rest can be decided
+during implementation.
 
 ## 1. Request
 
@@ -15,8 +47,9 @@ framework:
   saved playable characters and can add, edit, or delete them.
 - The player **Character** tab gets a button to the character selector/creator
   page. There the player can select an existing character or create a new one.
-- The creator lets the player choose a class/subclass and "race" from the core
-  ruleset and the *Hope & Fear* expansion.
+- The creator lets the player choose a class/subclass and heritage (Ancestry
+  and Community in Daggerheart) from the core ruleset and the *Hope & Fear*
+  expansion.
 - After saving a new character, the player returns to the selector and can
   select it.
 - When a character is selected, its sheet/stats appear in the Character tab and
@@ -31,53 +64,68 @@ clarification questions, and the concerns with suggested solutions.
 
 ### What is clear
 
-- Characters are a campaign-level concept, not a scene-level concept.
-- A live session exposes those campaign characters to players.
+- Characters are campaign-level and persistent. Player selection is
+  session-level.
+- A live session exposes the campaign characters to players.
 - The GM and the player use the same character data but enter through different
   screens.
-- Selection is per player and per live session.
-- Phase one is about a working flow, not a complete rules engine.
+- Each player selects one character per live session. No two players in the same
+  room may select the same character.
+- The player login owns the marker's shape and color. The character owns the
+  token's face, name, stats, and grid position.
+- Phase one is a working flow with a deliberately limited catalog, not a
+  complete rules engine.
 
 ### Assumptions I am making
 
-1. **"Race" means Daggerheart's Ancestry and Community.** Daggerheart does not
-   use race. It uses an Ancestry and a Community, and both are part of the
-   character's heritage. I recommend storing and displaying both.
-2. **Characters belong to a campaign.** A player-created character is added to
-   the campaign attached to the live room, so the GM sees it in the campaign
-   editor and it survives the session.
-3. **The character pool is shared.** Players select from the campaign's
-   characters. A character should be selectable by only one player at a time in
-   a live room, otherwise two players would share one sheet.
-4. **Selection drives the player's identity in the session.** The player's
-   token label, and optionally its icon, come from the selected character. The
-   participant's color and shape can remain the player's marker.
-5. **The campaign builder's Save Campaign must not own character data.** The
-   current save replaces every scene and token. Characters need independent
-   saves, or a stale builder tab could delete characters created by players
-   during a live session.
-6. **The SRD 2.0 is the content source.** It contains the core rules and the
-   *Hope & Fear* options, and its license allows digital character tools with
-   attribution. See section 11 and Appendix A.
-7. **Charts and numbers are simplified in phase one.** We can use real class,
-   ancestry, community, and domain-card names, but we do not need to automate
-   every rule.
+1. **Heritage means Ancestry and Community.** Daggerheart does not use race. The
+   decision note says "Ancestry and race"; I am reading that as Ancestry and
+   Community, both required. If a separate race field is intended, that is a new
+   requirement (question 1).
+2. **Characters belong to a campaign and persist.** A player-created character
+   is added to the campaign attached to the live room, so the GM sees it in the
+   campaign editor and it survives the session.
+3. **The character pool is shared and exclusive per room.** Players select from
+   the campaign's characters; a unique database constraint stops two players
+   from selecting the same character in the same live room.
+4. **The player login owns the marker; the character owns the face and
+   position.** Shape and color always come from the player's join choices. The
+   character supplies the name, initials or uploaded image, stats, and saved
+   grid placement.
+5. **Character saves are independent of the campaign save.** The current
+   campaign save replaces every scene and token. Characters need their own
+   persistence, or a stale builder tab could delete characters created during a
+   live session.
+6. **The SRD 2.0 is the content source, but phase one uses a small starter
+   catalog.** The license allows digital character tools with attribution. The
+   first slice should prove the flow with a limited set of classes, ancestries,
+   communities, and level-1 cards (section 8).
+7. **Stats are simplified and display-only for now.** Character editing is in
+   scope; live HP, Stress, Hope, and Armor tracking are not.
+8. **Placement persistence is proposed, not yet confirmed.** The character owns
+   its last valid cell per campaign scene. A character's cell is restored when
+   that character is selected or when the scene becomes active. The player's
+   marker color and shape still come from login.
 
 ### What this plan does not change
 
 - The existing scene builder, grid editor, token editor, launch flow, join
   flow, pointer/ping behavior, and Spotlight behavior stay as they are.
 - The campaign's scene save payload stays `{ name, scenes }`.
-- Tokens still use the existing player color and shape unless a portrait is
-  explicitly selected (see the portrait question).
+- Player marker color and shape still come from the join screen.
+- Token collision, hidden-token reveal, and movement rules are unchanged. The
+  addition is restoring a character's saved cell when possible.
 
 ## 3. Goals
 
-- Give every player a persistent character within a campaign.
+- Give every player a persistent character in the campaign pool.
 - Let the GM prepare playable characters before a session.
 - Let a player create a character without GM help.
 - Show the selected character's sheet, stats, and domain cards in the session.
-- Make the character the player's token identity in the session.
+- Make the character the token's name, face, and saved position while the
+  player's login keeps the marker color and shape.
+- Persist each character's last valid cell per campaign scene so positions
+  survive between sessions.
 - Build a reusable Daggerheart catalog that later passes can expand without
   rewriting the character table or the session UI.
 - Keep all character data server-validated and tied to the correct campaign.
@@ -86,38 +134,55 @@ clarification questions, and the concerns with suggested solutions.
 
 - Full Daggerheart rules automation: rolls, damage, conditions, rests, Hope and
   Stress spending, armor thresholds, weapon damage, or domain-card effects.
+- Live stat tracking (HP, Stress, Hope, Armor) and combat automation.
 - Leveling, level-gated domain cards, vault/loadout management, or multiclassing.
-- Live character-sheet editing during a session by players, beyond selecting or
-  switching characters.
-- Persistent player accounts or characters that follow a player across
-  campaigns and sessions.
+- Persistent player accounts. Characters persist in the campaign, but selection
+  is per session.
+- Player portraits. Players are represented by name, color, and shape only.
+- Placing or previewing character tokens in the campaign editor. Character
+  placement is captured from live play in phase one; builder placement is a
+  later pass.
 - NPC or adversary stat blocks. This is playable characters only.
 - Homebrew classes, ancestries, communities, or cards.
 - Character import/export.
 - Multiple characters assigned to one player at the same time.
-- Portrait clipping inside every token shape. If portraits are included, phase
-  one can use a circular portrait with the player's color as a ring.
 - Mobile-native layouts. Responsive web layouts are in scope.
 
-## 5. Decisions needed before implementation
+## 5. Decisions
 
-| # | Decision | Recommended default | Why |
+### Confirmed by review
+
+| # | Decision | Detail |
+|---|---|---|
+| 1 | Heritage | **Ancestry** and **Community**, both required. The review note says "Ancestry and race"; I read that as Ancestry and Community. No separate race field unless confirmed. |
+| 2 | Character persistence | Characters persist in the campaign. Player selection is per live session. |
+| 3 | Character/player pairing | One character per player per live session, assigned at the selector. A character can be chosen by a different player in a later session. |
+| 4 | Exclusivity | Enforced by a unique partial index on `(room_id, character_id)`. Two players in one room cannot select the same character. |
+| 5 | Write access | The GM can edit any character. A player can edit the character assigned to them. |
+| 6 | Player marker | Shape and color always come from the player login. Players do not have their own portraits; character images are separate. |
+| 7 | Character image | A character can have an uploaded image from the GM or a player who can edit it (including while creating it). Until then it shows the character's initials. The image fills the player's token shape when present. |
+| 8 | Token label | The assigned character's name is the token label and accessible name. The player name remains in the session Table bar. |
+| 9 | Character avatar | Character avatars in the selector, sheet, and GM list are circles. The board token uses the player's chosen shape. |
+| 10 | Stats | Display-only in phase one. Character editing is in scope; live stat tracking is not. |
+| 11 | Character saves | Characters save immediately and independently of Save Campaign. |
+| 12 | Save feedback | Save Campaign keeps the GM on the editor and shows a small success check. Exit and Dashboard are the ways back. |
+| 13 | Catalog scope | A deliberately limited phase-one starter catalog. Exact list still open. |
+
+### Proposed decisions for review
+
+| # | Decision | Recommendation | Why |
 |---|---|---|---|
-| 1 | Heritage terminology | Use **Ancestry** and **Community** | Matches Daggerheart and the SRD |
-| 2 | Character ownership per room | One player per character per live room | Prevents two players sharing stats |
-| 3 | Player editing rights | A player may edit only the character assigned to them | Avoids players editing each other's sheets |
-| 4 | Portrait scope | Upload a portrait; show it in the sheet, selector, and as a circular token image | Matches "icon image from the character" |
-| 5 | Sheet interactivity | Display-only stats in phase one | Keeps phase one focused on the flow |
-| 6 | Domain cards | Pick 2 level-1 cards from the class's two domains | Real choice, small catalog |
-| 7 | Campaign builder save | Characters save immediately and independently of Save Campaign | Prevents stale-tab data loss |
-| 8 | Save Campaign navigation | Stay on the editor after save, or offer Save & Continue | A new campaign needs an id before characters can be added |
-| 9 | Hidden characters | Add a "Visible to players" toggle, default on | Lets the GM prepare surprises |
-| 10 | SRD content depth | Names, class numbers, and short original summaries in phase one | Functionality first; full card text later |
-| 11 | Cross-session identity | Re-select each new session for now | No player accounts yet |
-| 12 | Creator UI | A short 4-step wizard | Clear on desktop and mobile |
+| 14 | Placement ownership | The character owns its last valid cell per campaign scene; placement persists across sessions | Matches "hand off positioning to the Character" while shape/color stay with the player |
+| 15 | Placement capture | Update the character's placement on player move, GM move, and unplace; restore it on selection and scene switch | Keeps positions meaningful between sessions |
+| 16 | Campaign-editor placement | Do not add character-token placement to the builder in phase one | Limits scope; live play fills the placement map first |
+| 17 | Hidden characters | Add a "Visible to players" toggle, default on | Lets the GM prepare surprises |
+| 18 | Selection before placement | Require a character before a player can place or move their token; the GM is unrestricted | Ensures every placed player token has a character to persist to |
+| 19 | Player edit scope | Full edit of the assigned character, including class/heritage/traits/cards/image | Matches "write ability once assigned"; a GM lock can come later |
+| 20 | Domain cards | Pick 2 level-1 cards from the class's two domains | Real choice with a small catalog |
+| 21 | Creator UI | Four-step wizard | Clear on desktop and mobile |
 
-The blocking questions are 1, 2, 3, 4, 5, 7, and 10. The rest can be decided
-during implementation if you prefer.
+The blocking clarifications are section 12 questions 1 (heritage wording), 2
+(catalog size), 3 (placement ownership), and 5 (selection before movement).
 
 ## 6. Proposed user flows
 
@@ -141,9 +206,10 @@ The Characters card contains:
 
 - A short description: "Playable characters in this campaign."
 - An **Add character** button.
-- A list of saved characters. Each row shows the portrait or initials, name,
-  class/subclass, ancestry/community, a `GM` or `Player` source badge, and
-  whether the character is selected in the live session.
+- A list of saved characters, sorted by name. Each row shows the circular
+  character avatar (initials or uploaded image), name, class/subclass,
+  ancestry/community, a `GM` or `Player` source badge, and whether the character
+  is selected in the live session.
 - **Edit** and **Delete** actions per row.
 - An empty state: "No characters yet. Add one for your players, or let them
   create their own during the session."
@@ -159,13 +225,20 @@ part of the campaign snapshot and do not enable or disable Save Campaign.
 
 Delete asks for confirmation. If the character is assigned in a live room, the
 confirmation names the player and warns that their token will return to the
-participant name and they will need to choose another character.
+player's initials and they will need to choose another character.
+
+**Save Campaign behavior (confirmed):** the GM stays on the editor after a
+successful save. A small check icon and "Saved" label appear beside the Save
+Campaign button, then fade after a few seconds. The URL changes to the edit
+route when a new campaign is created. **Exit** and the **Dashboard** link are
+the only ways back to the dashboard. This also lets the GM add characters
+immediately after the first save.
 
 ### 6.2 GM: character form
 
 The GM form uses the same sections as the player creator:
 
-1. Identity: name, pronouns, portrait.
+1. Identity: name, pronouns, character image (optional upload or remove).
 2. Class and subclass.
 3. Ancestry and community.
 4. Traits, experiences, and domain cards.
@@ -174,6 +247,10 @@ The GM form uses the same sections as the player creator:
 The GM can edit any character in the campaign, including player-created ones.
 Phase one does not add manual stat overrides; stats are derived from the
 selected class and heritage so the data stays consistent.
+
+The character image upload uses the existing GM upload route. The image is
+square-cropped for the circular avatar and clipped to the player's shape on the
+board token.
 
 ### 6.3 Player: Character tab
 
@@ -185,13 +262,17 @@ Proposed behavior:
 - **No character selected:** show a clear empty state and a primary button,
   **Choose or create a character**, which navigates to
   `/session/:roomId/characters`.
-- **Character selected:** show the portrait/initials, character name,
-  class/subclass, ancestry/community, the sheet, and a **Change character**
-  button. If player editing is approved, also show **Edit character**.
+- **Character selected:** show the circular character avatar (initials or
+  image), character name, class/subclass, ancestry/community, the sheet, and a
+  **Change character** button. Also show **Edit character**, because the
+  assigned player has write access.
 - The existing token movement control stays where it is, including the
   Spotlight lock behavior.
-- The participant's session name can remain as a secondary label, but the
-  character name becomes the primary name in the drawer.
+- If the proposed "selection before placement" rule is adopted, the token
+  movement control stays disabled until the player has a character. The empty
+  state explains why.
+- The character name is the primary identity in the drawer. The player name
+  stays in the Table bar; do not put it back on the token.
 
 ### 6.4 Player: character selector
 
@@ -200,8 +281,8 @@ Route: `/session/:roomId/characters`
 - Header: "Choose a character" and a **Back to session** link.
 - A **Create a character** primary button.
 - A grid or list of campaign characters that are visible to players.
-- Each card shows the portrait/initials, name, class/subclass,
-  ancestry/community, source badge, and status:
+- Each card shows the circular character avatar (initials or image), name,
+  class/subclass, ancestry/community, source badge, and status:
   - **Available** — Select button.
   - **Selected by you** — Selected state, with an option to switch.
   - **Selected by another player** — disabled, with "Selected by <name>".
@@ -224,11 +305,11 @@ Route: `/session/:roomId/characters/new`
 
 A four-step wizard:
 
-1. **Identity** — name, pronouns (optional), portrait (optional upload or
+1. **Identity** — name, pronouns (optional), character image (optional upload or
    remove).
-2. **Class** — ruleset filter (All, Core, Hope & Fear), class cards, and the
-   class's two subclasses. Show domains, starting Evasion, starting HP, and the
-   suggested trait array.
+2. **Class** — ruleset filter (All, Core, Hope & Fear), the phase-one class
+   cards, and each class's two subclasses. Show domains, starting Evasion,
+   starting HP, and the suggested trait array.
 3. **Heritage** — ancestry and community cards with a ruleset badge and a short
    description.
 4. **Details** — traits prefilled from the class but editable, two experiences
@@ -239,6 +320,8 @@ Behavior:
 
 - The catalog is bundled into the client and server from the same shared
   module, so there is no catalog API.
+- Only the phase-one starter catalog is shown. Expanding the catalog later is a
+  data change, not a form redesign.
 - The wizard shows a sticky summary on wide screens and a compact summary on
   narrow screens.
 - Changing the class clears the subclass and any selected domain cards that no
@@ -250,14 +333,16 @@ Behavior:
   and scroll it into view. Do not auto-select it.
 - If the player leaves a dirty wizard, confirm before discarding.
 - Editing an existing character uses the same form at
-  `/session/:roomId/characters/:characterId/edit`, prefilled.
+  `/session/:roomId/characters/:characterId/edit`, prefilled. The server allows
+  this only while that character is assigned to the caller.
+- The player image upload uses `POST /api/rooms/:id/uploads`.
 
 ### 6.6 Player: session sheet and domain cards
 
 **Character tab** sections:
 
-- Header: portrait, name, pronouns, level, class/subclass, ancestry/community,
-  ruleset badge.
+- Header: circular character avatar (initials or image), name, pronouns, level,
+  class/subclass, ancestry/community, ruleset badge.
 - Vitals: Evasion, HP current/max, Stress current/max, Hope current/max, Armor
   current/max and armor name.
 - Traits: Agility, Strength, Finesse, Instinct, Presence, Knowledge.
@@ -274,19 +359,105 @@ show the same choose/create empty state.
 character sheet for the assigned character. If the player has no character,
 show "No character selected."
 
-**Token behavior after selection:**
+**Token behavior after selection:** see section 6.7. In short, the player keeps
+their login shape and color, the token face becomes the character's initials or
+image, the token label becomes the character name, and the player name remains
+in the Table bar. Pings and pointers keep the player's shape and color.
 
-- The player's token label changes from the participant name to the character
-  name in every scene.
-- If a portrait exists, the token shows a circular portrait with the
-  participant color as a ring. Pings and pointers keep the participant's shape.
-- If no portrait exists, the token keeps the existing shape and initials.
-- Clearing or changing the character resets the label to the participant name
-  and updates the icon.
-- The participant strip shows the player name with the character name as a
-  secondary line.
+### 6.7 Token identity and placement
 
-### 6.7 Permissions
+This section covers both the visual mapping and the new persistent placement
+model raised in the review.
+
+#### Visual mapping
+
+| State | Shape | Color | Face | Token label / aria | Table bar |
+|---|---|---|---|---|---|
+| No character selected | Player login shape | Player login color | Player initials | Player name | Player name |
+| Character selected, no image | Player login shape | Player login color | Character initials | Character name | Player name (character name optional secondary) |
+| Character selected, image uploaded | Player login shape | Player login color outline/ring | Character image clipped to the shape | Character name | Player name (character name optional secondary) |
+
+- Character avatars in the selector, sheet, GM list, and campaign editor are
+  **circles**, with initials or the uploaded image.
+- Board tokens always use the player's login shape and color. The character
+  never overrides shape or color.
+- The character image fills the token shape. The player color remains as the
+  outline or outer ring so the player's marker is still recognizable.
+- The existing SVG shape definitions can be reused as clip paths for the image,
+  so the heart, teardrop, star, and other shapes keep their silhouettes.
+- Pings and pointers keep the player's shape and color.
+- The player name is no longer the token label when a character is selected.
+  It remains in the Table bar.
+- If no image is uploaded, the token face is the character's initials. The
+  player's color fills the shape, exactly as described in the decision note.
+- If an image fails to load, fall back to the character's initials rather than
+  showing a blank token.
+- Initials use the first letters of the first two words, or the first two
+  graphemes of a single-word name. Trim whitespace before deriving them.
+
+#### Placement model (proposed)
+
+The goal is to make player token positions matter between sessions without
+moving shape/color ownership away from the player login.
+
+- The **character** owns its last valid cell per **campaign scene**.
+- The **participant** still owns the room token, color, and shape.
+- Placement is stored on the character as a map:
+
+  ```ts
+  placements: Record<string /* campaignSceneId */, TokenCell | null>
+  ```
+
+- Room scenes are copies of campaign scenes with new ids. Add
+  `room_scenes.campaign_scene_id` (nullable, no foreign key) at launch so the
+  server can resolve a room scene to its campaign scene and look up the
+  character's placement.
+- At launch, player tokens start unplaced, as they do today.
+- **On character selection:**
+  - If the player's token is already placed, keep that cell and save it as the
+    character's placement.
+  - Otherwise, if the character has a valid, free saved cell for the scene,
+    place the token there.
+  - If the saved cell is out of bounds or occupied, use the existing
+    nearest-free-cell search. If none exists, leave the token unplaced.
+  - If the character has no saved placement and the token is unplaced, leave it
+    unplaced.
+- **On scene switch:** for each unplaced player token in the new scene, if the
+  participant has a character with a saved placement for that scene, restore
+  it using the same collision rules.
+- **On player move:** update the room token and the character's placement for
+  that scene in the same transaction.
+- **On player unplace:** clear the character's placement for that scene.
+- **On GM move of a player token:** update the assigned character's placement
+  too. The GM remains unrestricted.
+- **On character switch:** the old character keeps its last saved cell. The
+  new character's saved cell is applied to the same room token; if the new
+  character has no saved cell, keep the token's current cell and save it.
+- **On character deletion:** remove its placements. The player's token keeps
+  its current cell and returns to the player's initials/name until they choose
+  another character.
+- **Grid changes:** validate the saved cell against the current grid. If the
+  grid was removed, resized, or shifted, ignore the invalid placement and leave
+  the token unplaced or resolve to the nearest free cell.
+- **Rooms without a campaign scene mapping:** skip persistence. This covers old
+  rooms and rooms whose campaign was deleted.
+- **Collisions:** never overwrite another visible token. Use the existing
+  nearest-free-cell helper. Hidden GM tokens do not count until revealed; the
+  existing reveal push behavior still applies.
+- **No character selected:** there is nothing to persist. If the proposed
+  "selection before placement" rule is adopted, the player cannot place or move
+  until they select.
+
+Phase one does **not** add character-token placement to the campaign editor.
+The placement map is filled by live play. The builder can later show a
+read-only preview or full pre-placement using the same map.
+
+The GM should expect tokens to reappear at their saved cells when switching to a
+scene that a character has visited before. If the table needs a clean scene, a
+future **Clear placements for this scene** GM action can remove them. Players can
+also unplace their tokens, which clears that scene's saved cell.
+
+### 6.8 Permissions
 
 | Action | GM | Player |
 |---|---|---|
@@ -294,11 +465,15 @@ show "No character selected."
 | Create a character in the campaign editor | Yes | No |
 | Create a character from the session | Yes, via campaign editor | Yes |
 | Edit any character | Yes | No |
-| Edit their assigned character | Yes | Yes, if approved (default) |
+| Edit their assigned character | Yes | Yes |
+| Upload a character image | Yes, any character | Yes, their assigned/created character |
 | Delete a character | Yes | No |
 | Select a character | No assignment UI in phase one | Yes, for themselves |
 | Clear their selection | Via the character editor/delete | Yes |
+| Move a player token | Yes, any token | Yes, their own token, subject to Spotlight |
+| Persist a player token's placement | Yes, when the GM moves it | Yes, on their own move/unplace |
 | View any character sheet | Yes | Yes, for the campaign's characters |
+| Hide a character from players | Yes | No |
 
 ## 7. Data model
 
@@ -363,7 +538,9 @@ export interface CampaignCharacter {
   experiences: CharacterExperience[];
   equipment: CharacterEquipment;
   domainCardIds: string[];
-  portraitUrl: string | null;
+  imageUrl: string | null;
+  /** Campaign scene id -> last valid cell. */
+  placements: Record<string, TokenCell | null>;
   source: CharacterSource;
   hiddenFromPlayers: boolean;
   createdAt: number;
@@ -377,12 +554,16 @@ export interface PublicCharacterSummary {
   subclassId: string;
   ancestryId: string;
   communityId: string;
-  portraitUrl: string | null;
+  imageUrl: string | null;
   source: CharacterSource;
 }
 
 export interface CharacterListItem extends PublicCharacterSummary {
   assignedTo: { participantId: string; participantName: string } | null;
+}
+
+export interface GmCharacterListItem extends CharacterListItem {
+  hiddenFromPlayers: boolean;
 }
 ```
 
@@ -426,7 +607,9 @@ The catalog uses stable string ids, for example:
 - `card:rune-ward`
 
 Each class, ancestry, and community carries a `ruleset` tag so the creator can
-show **Core** and **Hope & Fear** badges and filter the list. The catalog is
+show **Core** and **Hope & Fear** badges and filter the list. The module also
+exports `PHASE_ONE_CATALOG`, the enabled-id list the creator and validator use;
+expanding later is a data change rather than a form redesign. The catalog is
 plain TypeScript, shared by the client and server, and validated at startup.
 
 ### 7.3 Durable table: `campaign_characters`
@@ -457,7 +640,8 @@ plain TypeScript, shared by the client and server, and validated at startup.
 | `experiences` | jsonb, not null | Two `{ name, modifier }` entries |
 | `equipment` | jsonb, not null | Weapons and armor names |
 | `domain_card_ids` | jsonb, not null | Two catalog ids |
-| `portrait_url` | text, nullable | `/uploads/<uuid>.<png, jpg, or webp>` |
+| `image_url` | text, nullable | `/uploads/<uuid>.<png, jpg, or webp>` |
+| `placements` | jsonb, not null, default `{}` | Campaign scene id -> `{ col, row }` or null |
 | `source` | `character_source` enum | `gm` or `player` |
 | `hidden_from_players` | boolean, not null, default false | GM visibility toggle |
 | `created_at` | timestamptz, not null | |
@@ -467,10 +651,30 @@ Indexes and checks:
 
 - `campaign_characters_campaign_idx` on `(campaign_id)`.
 - Check `name` length between 1 and 60.
-- Check `portrait_url` matches the upload pattern or is null.
+- Check `image_url` matches the upload pattern or is null.
 - Check `level = 1` in phase one, or allow 1–10 with the UI limited to 1.
+- Check `jsonb_typeof(placements) = 'object'`; the server validates each
+  cell's shape and bounds when reading or writing.
 - No unique name constraint. Duplicate names are allowed and disambiguated by
   class and ancestry.
+
+Add to `room_scenes`:
+
+| Column | Type | Notes |
+|---|---|---|
+| `campaign_scene_id` | uuid, nullable | Copied from the campaign scene at launch; no foreign key |
+
+The room scene keeps its own id. The campaign scene id is the stable key for the
+character placement map. No foreign key is used: `updateCampaign` deletes and
+reinserts campaign scenes, and an FK would either block that save or null the
+mapping. Old rooms have null.
+
+The internal `RoomScene` type and `loadRoomAggregate` gain
+`campaignSceneId: string | null`. It is not exposed in `PublicRoom` because the
+client never needs it.
+
+The server may also want a small `campaign_scene_id` index on `room_scenes` for
+lookups; it is optional at this scale.
 
 ### 7.4 Participant assignment
 
@@ -512,6 +716,15 @@ If a catalog id disappears, the UI shows a fallback label such as
 "Unavailable class" rather than crashing. The catalog validation should make
 that rare.
 
+The placement map is also stored character state. It is not derived from the
+catalog and is updated on every successful player-token move or unplace. It is
+keyed by campaign scene id, not room scene id, so it survives a new session.
+
+Placement-only writes should not bump the character's or campaign's
+`updated_at`. Character create/update/delete can bump the campaign's
+`updated_at` so the GM dashboard reflects character work. The dashboard's
+"Updated" date should not change on every token step.
+
 ### 7.6 Migration
 
 Generate one additive migration:
@@ -520,15 +733,18 @@ Generate one additive migration:
 server/db/migrations/0002_campaign_characters.sql
 ```
 
-It creates the `character_source` enum, the `campaign_characters` table, the
-`room_participants.character_id` column, and the unique partial index. No
-existing rows are rewritten. The existing rooms get `character_id = null`.
+It creates the `character_source` enum, the `campaign_characters` table (with
+`image_url` and `placements`), the `room_participants.character_id` column, the
+unique partial index, and `room_scenes.campaign_scene_id`. No existing rows are
+rewritten. Existing rooms get `character_id = null` and
+`campaign_scene_id = null`.
 
 Rollback for an alpha:
 
 ```sql
 drop index if exists room_participants_character_unique;
 alter table room_participants drop column if exists character_id;
+alter table room_scenes drop column if exists campaign_scene_id;
 drop table if exists campaign_characters;
 drop type if exists character_source;
 ```
@@ -536,73 +752,104 @@ drop type if exists character_source;
 ### 7.7 Copy and delete behavior
 
 - **Copy campaign:** duplicate each character with a new id, keep the same
-  portrait URL, copy the hidden flag, and leave assignments out. The copy has
-  no live room.
+  image URL, copy the hidden flag, and leave assignments out. Remap the
+  placement map from the source campaign scene ids to the copy's new scene ids.
+  The copy has no live room.
 - **Delete campaign:** cascades to characters. The room's `campaign_id` is set
   to null by the existing FK, but a live room is normally ended first.
 - **Delete character:** assignments are set to null by the FK. The server must
-  also clear the in-memory participant summary and reset that participant's
-  token labels before broadcasting.
+  also clear the in-memory participant summary, reset that participant's token
+  label to the player name, and return the token face to the player initials
+  before broadcasting.
 - **Kick player:** deleting the participant row frees the character
   automatically. No extra cleanup is needed.
 
 ## 8. Phase-one rules content
 
-### 8.1 Classes
+### 8.1 Starter catalog strategy
 
-Phase one includes all 13 SRD 2.0 classes, both subclasses each. Ruleset tags
-drive the filter and badges.
+The full SRD 2.0 catalog is larger than the first slice needs. Phase one ships
+a curated `PHASE_ONE_CATALOG` of ids while keeping the catalog module shaped for
+the full set. Expanding later means adding entries and enabling ids, not
+redesigning the form or the database.
+
+Recommended first slice:
+
+- **Classes (4):** Bard and Guardian from the core set; Witch and Warlock from
+  *Hope & Fear*.
+- **Subclasses (8):** the two per included class.
+- **Ancestries (6):** Human, Elf, Dwarf (core); Aetheris, Gnome, Skykin
+  (*Hope & Fear*).
+- **Communities (4):** Highborne, Wanderborne (core); Duneborne, Hearthborne
+  (*Hope & Fear*).
+- **Domains (6):** Codex, Grace, Blade, Valor, Dread, Sage.
+- **Level-1 cards (18):** three per included domain. Each class sees six cards
+  (three from each of its domains) and picks two.
+- **Stats:** the simplified sheet in section 8.5.
+
+If you prefer a wider class list, all 13 classes and 26 subclasses are cheap to
+include because they are names plus two numbers each. The real data burden is
+the ancestry/community features and the cards. That is the open catalog-size
+question (question 2).
+
+### 8.2 Class reference
+
+The table below is the full SRD 2.0 class inventory, kept for later expansion.
+**Bold rows are in the recommended first slice.**
 
 | Class | Ruleset | Domains | Evasion | HP | Suggested traits (A/S/F/I/P/K) | Subclasses |
 |---|---|---|---|---|---|---|
 | Assassin | Hope & Fear | Blade, Midnight | 12 | 5 | +2/-1/+1/0/0/+1 | Executioners Guild, Poisoners Guild |
-| Bard | Core | Codex, Grace | 10 | 5 | 0/-1/+1/0/+2/+1 | Troubadour, Wordsmith |
+| **Bard** | Core | Codex, Grace | 10 | 5 | 0/-1/+1/0/+2/+1 | Troubadour, Wordsmith |
 | Brawler | Hope & Fear | Bone, Valor | 10 | 6 | +1/+1/0/+2/0/-1 | Juggernaut, Martial Artist |
 | Druid | Core | Arcana, Sage | 10 | 6 | +1/0/+1/+2/-1/0 | Warden of the Elements, Warden of Renewal |
-| Guardian | Core | Blade, Valor | 9 | 7 | +1/+2/-1/0/+1/0 | Stalwart, Vengeance |
+| **Guardian** | Core | Blade, Valor | 9 | 7 | +1/+2/-1/0/+1/0 | Stalwart, Vengeance |
 | Ranger | Core | Bone, Sage | 12 | 6 | +2/0/+1/+1/-1/0 | Beastbound, Wayfinder |
 | Rogue | Core | Grace, Midnight | 12 | 6 | +1/-1/+2/0/+1/0 | Nightwalker, Syndicate |
 | Seraph | Core | Splendor, Valor | 9 | 7 | 0/+2/0/+1/+1/-1 | Divine Wielder, Winged Sentinel |
 | Sorcerer | Core | Arcana, Midnight | 10 | 6 | 0/-1/+1/+2/+1/0 | Elemental Origin, Primal Origin |
-| Warlock | Hope & Fear | Dread, Grace | 11 | 5 | +1/-1/0/+1/+2/0 | Pact of the Endless, Pact of the Wrathful |
+| **Warlock** | Hope & Fear | Dread, Grace | 11 | 5 | +1/-1/0/+1/+2/0 | Pact of the Endless, Pact of the Wrathful |
 | Warrior | Core | Blade, Bone | 11 | 6 | +2/+1/0/+1/-1/0 | Call of the Brave, Call of the Slayer |
-| Witch | Hope & Fear | Dread, Sage | 10 | 6 | 0/-1/0/+2/+1/+1 | Hedge, Moon |
+| **Witch** | Hope & Fear | Dread, Sage | 10 | 6 | 0/-1/0/+2/+1/+1 | Hedge, Moon |
 | Wizard | Core | Codex, Splendor | 11 | 5 | -1/0/0/+1/+1/+2 | School of Knowledge, School of War |
 
-### 8.2 Ancestries and communities
+### 8.3 Ancestries and communities
+
+Both are required. Phase one stores the ids and shows the name plus short
+feature summaries. Full feature text can follow later under the same license.
 
 Ancestries:
 
-- **Core:** Clank, Drakona, Dwarf, Elf, Faerie, Faun, Firbolg, Fungril, Galapa,
-  Giant, Goblin, Halfling, Human, Infernis, Katari, Orc, Ribbet, Simiah.
-- **Hope & Fear:** Aetheris, Earthkin, Emberkin, Gnome, Skykin, Tidekin.
+- **Core starter:** Human, Elf, Dwarf.
+- **Core later:** Clank, Drakona, Faerie, Faun, Firbolg, Fungril, Galapa, Giant,
+  Goblin, Halfling, Infernis, Katari, Orc, Ribbet, Simiah.
+- **Hope & Fear starter:** Aetheris, Gnome, Skykin.
+- **Hope & Fear later:** Earthkin, Emberkin, Tidekin.
 
 Communities:
 
-- **Core:** Highborne, Loreborne, Orderborne, Ridgeborne, Seaborne, Slyborne,
-  Underborne, Wanderborne, Wildborne.
-- **Hope & Fear:** Duneborne, Freeborne, Frostborne, Hearthborne, Reborne,
-  Warborne.
+- **Core starter:** Highborne, Wanderborne.
+- **Core later:** Loreborne, Orderborne, Ridgeborne, Seaborne, Slyborne,
+  Underborne, Wildborne.
+- **Hope & Fear starter:** Duneborne, Hearthborne.
+- **Hope & Fear later:** Freeborne, Frostborne, Reborne, Warborne.
 
-Phase one stores the ancestry/community ids and shows the name plus the
-feature names. Short summaries are enough for the sheet. Full feature text can
-be added later under the same license.
+### 8.4 Domains and domain cards
 
-### 8.3 Domains and domain cards
+Ten domains exist in SRD 2.0: Arcana, Blade, Bone, Codex, Dread, Grace, Midnight,
+Sage, Splendor, Valor.
 
-Ten domains: Arcana, Blade, Bone, Codex, Dread, Grace, Midnight, Sage, Splendor,
-Valor.
+The starter slice includes six domains: Codex, Grace, Blade, Valor, Dread, Sage.
+Each has three level-1 cards, so the starter catalog has 18 cards. The creator
+offers the six level-1 cards from the chosen class's two domains and requires
+the player to choose two. Each card stores its name, domain, level, recall cost,
+and a short original summary.
 
-Each domain has three level-1 cards in SRD 2.0. Phase one includes those 30
-cards with name, domain, level, recall cost, and a short original summary. The
-creator offers the six level-1 cards from the chosen class's two domains and
-requires the player to choose two.
+Examples: Arcana has Rune Ward, Unleash Chaos, and Wall Walk; Blade has Get Back
+Up, Not Good Enough, and Whirlwind. The starter six domains are transcribed in
+the same way. The full 10-domain/30-card set is a later data expansion.
 
-Examples: Arcana has Rune Ward, Unleash Chaos, and Wall Walk; Blade has its own
-three level-1 cards, and so on. The catalog is the source of truth; the exact
-list is transcribed during phase one and checked by the catalog validator.
-
-### 8.4 Simplified sheet numbers
+### 8.5 Simplified sheet numbers
 
 | Field | Phase-one rule |
 |---|---|
@@ -616,15 +863,17 @@ list is transcribed during phase one and checked by the catalog validator.
 | Equipment | Class's suggested primary, secondary, and armor names |
 | Features | Class Hope feature, ancestry features, community feature |
 | Domain cards | Two level-1 cards from the class's two domains |
+| Image | Optional character image; initials are the fallback |
 
 The UI labels this as alpha content where appropriate. The server derives these
-numbers; clients do not submit them on create or update.
+numbers; clients do not submit them on create or update. Character editing is in
+scope; live stat tracking is not.
 
 ## 9. Server design
 
 ### 9.1 Character service
 
-Create `server/characters.ts`:
+Create `server/characters.ts` for the pure campaign-character service:
 
 ```ts
 listCampaignCharacters(campaignId)
@@ -632,28 +881,53 @@ getCampaignCharacter(campaignId, characterId)
 createCampaignCharacter(campaignId, input, source)
 updateCampaignCharacter(campaignId, characterId, input)
 deleteCampaignCharacter(campaignId, characterId)
+getCharacterPlacement(characterId, campaignSceneId)
+setCharacterPlacement(characterId, campaignSceneId, cell)
+clearCharacterPlacement(characterId, campaignSceneId)
+```
+
+Create `server/roomCharacters.ts` for the room-facing operations:
+
+```ts
 listRoomCharacters(room, includeHidden)
 getRoomCharacter(room, characterId)
 setParticipantCharacter(room, participantId, characterId)
+clearParticipantCharacter(room, participantId)
 ```
+
+`roomCharacters.ts` may import `rooms.ts` and `characters.ts`. `rooms.ts`
+imports only the pure placement/CRUD helpers from `characters.ts` (or a small
+`characterPlacements.ts`), so there is no runtime import cycle. The GM list
+route can enrich `listCampaignCharacters` with active-room assignment and the
+hidden flag; keep that enrichment in `roomCharacters.ts` or the route, not in
+the pure service.
+
+Placement helpers read and write the character's `placements` map and validate
+the cell against the campaign scene's grid.
 
 Validation rules:
 
 - Campaign exists.
 - Character belongs to that campaign.
 - Name is 1–60 characters; pronouns 0–40.
-- Class, subclass, ancestry, community, and cards exist in the catalog.
+- Class, subclass, ancestry, community, and cards exist in the **enabled**
+  phase-one catalog.
 - Subclass belongs to the chosen class.
 - Domain cards belong to the class's domains, are level 1, and there are exactly
   two distinct cards.
 - Traits are integers in `[-1, 2]`.
 - Experiences are at most two; names are non-empty; modifiers are fixed at +2.
-- Portrait URL is null or matches `/uploads/<uuid>.<png|jpg|webp>`.
+- `imageUrl` is null or matches `/uploads/<uuid>.<png|jpg|webp>`.
 - A campaign has at most 100 characters.
 - Hidden characters are excluded from player lists and return 404 on player
-  reads. The GM list and GM reads include them.
+  reads, unless the character is currently assigned to that participant. The GM
+  list and GM reads include them.
 - Players cannot set `source` or `hiddenFromPlayers`; the server does.
+- A player update requires the character to be currently assigned to that
+  participant in the active room. The GM can update any character.
 - The server ignores client-supplied derived stats and recalculates them.
+- Placement cells are validated against the campaign scene's grid before they
+  are stored. Out-of-bounds or malformed cells are dropped.
 
 ### 9.2 GM HTTP API
 
@@ -667,6 +941,9 @@ All routes use `requireGm`.
 | PUT | `/api/campaigns/:id/characters/:characterId` | Update |
 | DELETE | `/api/campaigns/:id/characters/:characterId` | Delete |
 
+Character images reuse the existing GM-only `POST /api/uploads` route. The
+returned `/uploads/...` URL is included in the create/update payload.
+
 ### 9.3 Player HTTP API
 
 Player routes require a participant token in the `x-participant-token` header.
@@ -678,9 +955,15 @@ player's sheet.
 | GET | `/api/rooms/:id/characters` | List visible characters + assignment status |
 | GET | `/api/rooms/:id/characters/:characterId` | Full sheet |
 | POST | `/api/rooms/:id/characters` | Create a character in the room's campaign |
-| PUT | `/api/rooms/:id/characters/:characterId` | Update, only if assigned to the caller (if approved) |
+| PUT | `/api/rooms/:id/characters/:characterId` | Update, only if assigned to the caller |
+| POST | `/api/rooms/:id/uploads` | Upload a character image (participant auth) |
 | PUT | `/api/rooms/:id/character` | Assign the caller to a character |
 | DELETE | `/api/rooms/:id/character` | Clear the caller's assignment |
+
+The upload endpoint reuses the existing multer limits and returns `{ url }`. The
+URL is then sent in the character create/update payload. It is not attached to a
+specific character, so the client should remove or replace unused images only
+when the character saves.
 
 The assignment body is `{ "characterId": "<id>" }`. A null or missing id clears
 the assignment.
@@ -704,13 +987,29 @@ the assignment.
 4. Catch unique-violation `23505` and return "That character is already selected
    by another player."
 5. Update every `room_tokens` row for that participant to the character name.
-6. Update the in-memory participant summary and every in-memory scene token for
-   that owner.
-7. Broadcast `participants:update` and `tokens:changed`.
-8. Return the updated participant and character summary.
+6. Resolve placement:
+   - **Initial selection and the token is already placed:** keep the current
+     cell and save it as the character's placement.
+   - **Initial selection and the token is unplaced:** apply the character's
+     saved placement for the active scene, resolving collisions or leaving it
+     unplaced.
+   - **Switching characters:** apply the new character's saved placement. If the
+     new character has no saved placement, keep the current cell and save it.
+7. Update the in-memory participant summary and every in-memory scene token for
+   that owner, including the token face source (initials or image).
+8. Broadcast `participants:update` and `tokens:changed`.
+9. Return the updated participant and character summary.
 
-Clearing the assignment reverses steps 3–7, resetting the token labels to the
-participant name.
+Clearing the assignment reverses steps 3–8, resetting the token label to the
+participant name and the face to the player initials. The character's placement
+stays in its map, so selecting it again restores the cell.
+
+Switching characters is the same operation with a different id: the old
+character keeps its last saved placement, and the new character's placement is
+applied. If the new character has no saved placement, the token keeps its
+current cell and the cell is saved to the new character. This is the one case
+where an already-placed token moves on selection; it is moving from the old
+character's cell to the new character's cell.
 
 ### 9.5 Live synchronization
 
@@ -720,11 +1019,13 @@ Add a `characters:changed` socket event:
 { characterId?: string; reason: 'created' | 'updated' | 'deleted' }
 ```
 
-- GM create/update/delete broadcasts to the active room if the campaign matches.
-- Character update also refreshes the in-memory participant summaries and token
-  labels for any assigned players, then broadcasts `participants:update` and
-  `tokens:changed`.
-- Character delete clears assignments in memory and resets token labels.
+- Any character create/update/delete (GM or assigned player) broadcasts to the
+  active room if the campaign matches.
+- Character update also refreshes the in-memory participant summaries, token
+  labels, and token faces for any assigned players, then broadcasts
+  `participants:update` and `tokens:changed`.
+- Character delete clears assignments in memory, resets token labels, and
+  returns the token face to the player initials.
 - The player Character tab and GM Stats drawer refetch on
   `characters:changed`.
 - The selector page is a plain HTTP page; it refetches on mount, after a
@@ -732,8 +1033,41 @@ Add a `characters:changed` socket event:
 
 New room-state payloads:
 
-- `PublicParticipant.character` carries the assigned summary.
+- `PublicParticipant.character` carries the assigned summary, including the
+  character name, initials source, and image URL.
 - No full character list is added to `room:state`.
+
+### 9.5a Placement persistence
+
+The room token and the character placement are updated together:
+
+- `placeToken` updates `room_tokens` and, when the token is a player token with
+  an assigned character, calls `setCharacterPlacement` for the active room
+  scene's `campaignSceneId`. The GM moving a player token takes the same path.
+- `unplaceToken` clears the room token cell and calls
+  `clearCharacterPlacement` for that scene.
+- `switchScene` creates any missing player tokens as it does today, then
+  restores saved placements for unplaced player tokens in the new scene.
+- `setParticipantCharacter` restores the active scene placement after
+  assignment.
+- If the room scene has no `campaignSceneId`, skip persistence. This keeps old
+  rooms and campaign-less rooms working.
+- Placement changes should be part of the same transaction as the token change
+  where practical. If the character update fails, the token change should roll
+  back so the room and the character do not disagree.
+- The client already receives `tokens:changed` and `scene:changed`; no new
+  socket event is required for placement.
+
+A shared helper should resolve a target cell:
+
+1. Validate the cell against the current grid.
+2. Exclude the moving token from the occupancy check.
+3. If occupied, run the existing nearest-free-cell search at increasing radius.
+4. If no free cell exists, return null and leave the token unplaced rather than
+   overwriting another token.
+
+This is the same collision rule the hidden-token reveal already uses, so the
+behavior stays consistent.
 
 ### 9.6 Errors
 
@@ -742,23 +1076,34 @@ New room-state payloads:
 | 400 | Invalid character data. |
 | 401 | Join the session before choosing a character. |
 | 403 | That character belongs to a different campaign. |
+| 403 | That character is not assigned to you. |
 | 404 | Character not found. |
 | 409 | That character is already selected by another player. |
 | 409 | This session has ended. |
+| 409 | Select a character before moving your token. (If rule 18 is adopted.) |
 | 422 | A specific validation message, such as "Choose exactly two domain cards." |
 
 ### 9.7 Security notes
 
 - Never trust a character id from another campaign.
-- Never trust `source`, `hiddenFromPlayers`, or derived stats from a player.
-- Validate portrait URLs against the upload path pattern; do not accept
-  arbitrary remote URLs.
+- Never trust `source`, `hiddenFromPlayers`, derived stats, or placements from a
+  player. The server recalculates stats and computes placement.
+- Validate image URLs against the upload path pattern; do not accept arbitrary
+  remote URLs.
 - Player uploads use the same MIME, extension, and size checks as campaign
   backgrounds.
+- A player update must verify the character is assigned to that participant in
+  the active room, not merely that the participant is in the room.
+- Validate placement cells against the campaign scene grid before storing them.
+  Do not trust a room scene id or campaign scene id from the client.
 - Add a per-room upload rate limit later if the app is exposed beyond a private
   table.
 - Character summaries are visible to all participants in the room; full sheets
   require a valid participant token or the GM cookie.
+- Hidden characters must be filtered from player list responses and return 404
+  on player reads, not 403, so their existence is not disclosed. The exception
+  is a character already assigned to the calling participant; that player keeps
+  access to the sheet.
 
 ### 9.8 Deployment
 
@@ -781,7 +1126,9 @@ New shared:
 
 New client components:
 
-- `src/client/components/CharacterPortrait.tsx`
+- `src/client/components/CharacterAvatar.tsx` — circular avatar, initials or image
+- `src/client/components/CharacterTokenFace.tsx` — initials/image clipped to the
+  player's token shape
 - `src/client/components/CharacterSummaryCard.tsx`
 - `src/client/components/CharacterSheet.tsx`
 - `src/client/components/CharacterDomainCards.tsx`
@@ -804,8 +1151,10 @@ Changed client:
 - `src/client/pages/GmSessionPage.tsx` — GM sheet lookup.
 - `src/client/components/SessionDrawers.tsx` — Character and Domain cards tabs,
   GM Stats drawer.
-- `src/client/components/ParticipantStrip.tsx` — character name line.
-- `src/client/components/SceneStage.tsx` and `ShapeIcon.tsx` — portrait token.
+- `src/client/components/ParticipantStrip.tsx` — player name with optional
+  character name line.
+- `src/client/components/SceneStage.tsx` and `ShapeIcon.tsx` — token face
+  (initials or image) clipped to the player's shape.
 - `src/client/hooks/useRoomSocket.ts` — `characters:changed` and new participant
   fields.
 - `src/client/styles.css` — new styles.
@@ -820,34 +1169,54 @@ Changed client:
 - Move the Campaign action group out of the scene card into a full-width
   footer. Scene actions stay with the scene stepper.
 - Render the character modal through a portal to avoid nested forms.
+- Closing the character modal with unsaved fields asks before discarding.
 - For a new campaign without an id, disable **Add character** and explain that
-  the campaign must be saved first. If Save Campaign stays on the editor after
-  saving, the section becomes usable immediately.
+  the campaign must be saved first. After Save Campaign, stay on the editor,
+  update the URL to the edit route, and enable the section immediately.
+- Show a small check icon and "Saved" beside Save Campaign on success, then
+  clear it after a few seconds. Do not navigate away.
+- After a successful save, reset the unsaved-change baseline and keep the
+  current scene. Exit and Dashboard warn only about unsaved campaign name/scene
+  changes; character changes save immediately and do not trigger the warning.
 - Show "Selected by <player> in the live session" when the active room is using
   the character.
 - Deleting a character asks for confirmation; deleting an assigned character
   includes the player name in the warning.
+- Character images use the existing GM upload route; no new GM upload UI is
+  needed beyond the image field in the character form.
 
 ### 10.3 Selector page
 
 - Fetch `/api/rooms/:id/characters` with the participant token.
 - Fetch the room summary from `/api/rooms/:id` for the title and status.
 - Card statuses come from `assignedTo` in the list response.
+- Each card uses the circular character avatar (initials or image). No player
+  portraits are shown.
 - Selecting uses `PUT /api/rooms/:id/character`, then navigates back to
-  `/session/:roomId`.
+  `/session/:roomId`. The server applies the character's saved placement, so the
+  board reflects the restored cell after reconnect.
+- Switching characters releases the old one and applies the new character's
+  saved placement.
 - A 409 conflict refreshes the list and shows the message.
 - The create button links to `/session/:roomId/characters/new`.
+- Hidden characters are absent from the player list. If the GM hides a character
+  that is already assigned, the assigned player keeps it; hiding only removes it
+  from the selector for players who have not selected it.
 - Empty, loading, error, ended-session, and missing-token states are explicit.
 
 ### 10.4 Creator page
 
 - Import the shared catalog directly; no catalog API.
+- Show only the `PHASE_ONE_CATALOG` entries.
 - Four steps with local state and a derived preview.
-- Portrait upload uses `POST /api/rooms/:id/uploads` (see the concern in
-  section 11.7).
+- Character image upload uses `POST /api/rooms/:id/uploads`.
 - Save uses `POST /api/rooms/:id/characters`.
 - The edit route uses `PUT` and requires the character to be assigned to the
-  player if player editing is approved.
+  player. The server verifies this; the client also disables the edit action if
+  the character is not assigned.
+- The creator does not set a starting cell. If the character is new, the player's
+  current token cell is saved on selection. Existing characters restore their
+  saved placement.
 - Show inline validation and an error summary at the top of the review step.
 - Disable the submit button while saving; prevent double submits.
 - Warn on navigation with unsaved changes.
@@ -861,20 +1230,32 @@ Changed client:
 - The GM Stats drawer looks up the selected player's `character` summary and
   fetches the full sheet; show a loading state and an empty state.
 - Keep the existing movement control and Spotlight behavior untouched.
+- The player name stays in the Table bar; the character name can be a secondary
+  line. The board token label and aria use the character name.
 - Refresh sheets when `characters:changed` arrives and when the drawer opens.
+- The token face uses `CharacterTokenFace`, with the player's shape and color and
+  the character's initials or image.
+- `DrawerCoin` and the GM token lists resolve the owner's assigned character from
+  `room.participants`, so player tokens show the character face in the drawers
+  too.
+- GM token lists show the player name with the character name secondary, so the
+  GM can map a character face back to the player.
 
 ### 10.6 Styling, responsiveness, accessibility
 
 - Reuse the existing card, drawer, field, button, badge, and notice styles.
-- New classes: `.character-grid`, `.character-card`, `.character-portrait`,
-  `.character-sheet`, `.vitals-grid`, `.trait-grid`, `.domain-card-tile`,
-  `.creator-steps`, `.creator-step`, `.creator-summary`.
+- New classes: `.character-grid`, `.character-card`, `.character-avatar`,
+  `.character-token-face`, `.character-sheet`, `.vitals-grid`, `.trait-grid`,
+  `.domain-card-tile`, `.creator-steps`, `.creator-step`, `.creator-summary`.
+- The circular avatar uses `object-fit: cover`. The token image uses an SVG clip
+  path matching the player's shape, then the shape outline is drawn on top with
+  the player color.
 - Selector grid: three columns wide, two at medium, one on narrow.
 - Creator: steps stack; sticky summary becomes a top summary on narrow screens.
 - Modal: focus trap, Escape to close, return focus to the trigger.
 - Radio-card groups use `fieldset`/`legend` and `aria-describedby`.
 - `aria-current="step"` on the creator progress.
-- No new motion. If the portrait fades in, respect `prefers-reduced-motion`.
+- No new motion. If an image fade is added, respect `prefers-reduced-motion`.
 - Test at 390 px, 768 px, and desktop widths in both light and dark UI states
   that the app already supports.
 
@@ -882,12 +1263,13 @@ Changed client:
 
 ### 11.1 "Race" does not exist in Daggerheart
 
-**Concern:** The request says race, but Daggerheart uses Ancestry and Community.
-Using "race" would be inaccurate and would force a schema change later.
+**Concern:** The request and decision note use "race," but Daggerheart uses
+Ancestry and Community. Using "race" would be inaccurate and would force a
+schema change later.
 
-**Recommendation:** Use **Ancestry** and **Community** in the data model and UI,
-under a "Heritage" step. Both are required. This is the only terminology change
-I recommend.
+**Recommendation (confirmed):** Use **Ancestry** and **Community** in the data
+model and UI, under a "Heritage" step. Both are required. I am reading decision
+1's "Ancestry and race" as Ancestry and Community; confirm in question 1.
 
 ### 11.2 Players have no persistent identity across sessions
 
@@ -896,12 +1278,12 @@ is no account, so the server cannot know that the player who chose "Thorn" last
 week is the same person this week. Character ownership across sessions is
 therefore not automatic.
 
-**Recommendation:** Treat characters as a campaign pool. Selection is per live
-session and stored on the participant row, so reloads and reconnects restore it.
-A new session requires re-selection. Add persistent player accounts later if
-you want automatic "my character" behavior. Do not fake identity with a
-browser-local key in phase one; it breaks across devices and invites confusing
-edge cases.
+**Recommendation (confirmed):** Characters persist in the campaign pool.
+Selection is per live session and stored on the participant row, so reloads and
+reconnects restore it. A new session requires re-selection. Add persistent player
+accounts later if you want automatic "my character" behavior. Do not fake
+identity with a browser-local key in phase one; it breaks across devices and
+invites confusing edge cases.
 
 ### 11.3 Two players could select the same character
 
@@ -909,11 +1291,12 @@ edge cases.
 believe they are "Thorn." The UI alone cannot prevent a race between two
 requests.
 
-**Recommendation:** Enforce one character per participant per room with the
-unique partial index in section 7.4. Selection returns a 409 if the character
-was just taken. Switching characters releases the old one atomically. Kicking a
-player frees their character automatically. The GM can free a character by
-kicking the participant or, later, with an assignment override.
+**Recommendation (confirmed):** Enforce one character per participant per room
+with the unique partial index in section 7.4. Selection returns a 409 if the
+character was just taken. Switching characters releases the old one atomically.
+Kicking a player frees their character automatically. A character can be chosen
+by a different player in a later session. The GM can free a character by kicking
+the participant or, later, with an assignment override.
 
 ### 11.4 The campaign save replaces scenes and tokens
 
@@ -923,7 +1306,7 @@ delete characters that players created during a live session. It would also
 prevent players from creating characters, because the campaign save route is
 GM-only.
 
-**Recommendation:** Give characters their own CRUD API and save them
+**Recommendation (confirmed):** Give characters their own CRUD API and save them
 immediately. Keep the campaign save payload unchanged. Mark the Characters
 section as "Changes save immediately" so the behavior is clear. The builder's
 unsaved-change check should ignore character changes.
@@ -935,54 +1318,60 @@ clicked, and the current code then navigates to `/gm`. A Characters section on a
 new campaign has nowhere to attach data, and after saving the GM is sent away
 from the editor.
 
-**Recommendation:** Do one of these:
+**Recommendation (confirmed):** After Save Campaign, stay on the editor,
+replace the URL with `/gm/campaigns/:id/edit`, and show a small check icon plus
+"Saved." Exit and the Dashboard link are the ways back. The Characters section
+enables immediately after the first save, so the GM can add characters without
+reopening the campaign.
 
-- **Recommended:** After Save Campaign, stay on the editor and replace the URL
-  with `/gm/campaigns/:id/edit`, showing a "Saved" confirmation. The Exit button
-  remains the way back to the dashboard. This makes the Characters section
-  usable immediately and matches common editor behavior.
-- Alternative: Keep navigating to `/gm`, disable **Add character** on unsaved
-  campaigns, and tell the GM to reopen the campaign. This works but is clunky.
+### 11.6 Player editing rights are broad
 
-I recommend the first option and will treat it as a small, intentional behavior
-change.
+**Concern:** The review confirms a player gets write access to the character
+assigned to them. That is simple, but it also means a player can rewrite a
+GM-created pregen, including class, heritage, traits, cards, and image.
 
-### 11.6 Player editing rights are ambiguous
+**Recommendation (confirmed):** The GM can edit any character. A player can edit
+only the character currently assigned to them, and only while the session is
+active. Allow full editing for now, because it matches the stated decision and
+avoids a second permission tier. An unassigned character is read-only to players
+until they select it. After the session ends, the GM handles edits. Consider a
+`gmLocked` flag later if the GM needs to protect pregens from changes.
 
-**Concern:** The request says players can create characters, but not whether
-they can edit them later. Without a rule, players could edit each other's
-sheets.
+### 11.7 Character image uploads need two permission paths
 
-**Recommendation:** The GM can edit any character. A player can edit only the
-character currently assigned to them. An unassigned character is read-only to
-players until they select it. This avoids cross-player edits and needs no
-persistent identity. If you prefer stricter behavior, players can edit only at
-creation time; the GM handles corrections.
-
-### 11.7 Player portrait uploads need a new permission path
-
-**Concern:** The existing `/api/uploads` route is GM-only. Players cannot upload
-a character portrait through it. Accepting arbitrary image URLs is unsafe and
+**Concern:** Players do not have portraits, but characters can have an image.
+The existing `/api/uploads` route is GM-only, so a player cannot upload their
+character's image through it. Accepting arbitrary image URLs is unsafe and
 fragile.
 
-**Recommendation:** Add `POST /api/rooms/:id/uploads` with participant-token
-auth, reusing the existing multer limits and file validation, and store the
-returned `/uploads/...` URL on the character. Add a "Remove portrait" action.
-Defer orphan-file cleanup; the alpha already leaves unused background uploads
-behind. If you want to avoid the extra endpoint in phase one, use generated
-initials icons and add portraits in phase two.
+**Recommendation:** Keep two upload paths:
 
-### 11.8 The "icon image" could mean two different things
+- **GM:** the existing `POST /api/uploads` route with GM auth.
+- **Player:** `POST /api/rooms/:id/uploads` with participant-token auth.
 
-**Concern:** "Icon image from the character" could mean a portrait on the
-character sheet, a portrait on the board token, or both. Token portraits affect
-the map's visual language and the existing shape system.
+Both return a `/uploads/...` URL that is stored on the character as `imageUrl`.
+Reuse the existing multer MIME, extension, and size checks. Add a "Remove image"
+action. Defer orphan-file cleanup; the alpha already leaves unused background
+uploads behind. If no image exists, use the character's initials.
 
-**Recommendation:** Do both in phase one, but keep the map simple: a circular
-portrait with the participant's color ring. Keep the participant's shape for
-pointers and pings. If no portrait exists, keep the current shape and initials.
-Do not attempt per-shape image clipping yet; the heart, teardrop, and star
-clipping paths are extra work for little phase-one value.
+### 11.8 The character image and the player marker are separate
+
+**Concern:** The token has two identities: the player's login marker and the
+character's face. Mixing them could make the character editor control shape or
+color, which is explicitly not wanted.
+
+**Recommendation (confirmed):**
+
+- Player shape and color come from login and never change via the character.
+- The character supplies the token label, initials, optional image, stats, and
+  placement.
+- Character avatars in the selector, sheet, and GM list are circles.
+- Board tokens use the player's shape with the character's initials/image
+  clipped inside. The player color remains as the outline or outer ring.
+- If no image exists, the shape is filled with the player color and shows the
+  character's initials.
+- The player name remains in the Table bar.
+- Pings and pointers keep the player's shape and color.
 
 ### 11.9 Live edits and deletes can leave stale sheets
 
@@ -990,10 +1379,12 @@ clipping paths are extra work for little phase-one value.
 Without a notification, the player sees stale data or a broken sheet.
 
 **Recommendation:** Broadcast `characters:changed` to the active room and refetch
-open sheets. On delete, clear the assignment, reset the token label, and show
-"This character was removed. Choose another character." The in-memory room
-state must be updated at the same time as the database, or a reconnect would
-show a character that no longer exists.
+open sheets. On delete, clear the assignment, reset the token label and face to
+the player's initials, and show "This character was removed. Choose another
+character." The in-memory room state must be updated at the same time as the
+database, or a reconnect would show a character that no longer exists. The
+character's placements are deleted with it; the player's token keeps its current
+cell until they choose another character.
 
 ### 11.10 Campaign copy and delete behavior
 
@@ -1001,9 +1392,10 @@ show a character that no longer exists.
 a campaign cascades to them. If copy forgets characters, the GM loses
 preparation work.
 
-**Recommendation:** Copy characters with new ids, keep portrait URLs, copy the
-hidden flag, and leave assignments empty. Document that deleting a campaign
-deletes its characters. The existing cascade does this once the FK is added.
+**Recommendation:** Copy characters with new ids, keep image URLs, copy the
+hidden flag, remap placements to the copy's new scene ids, and leave assignments
+empty. Document that deleting a campaign deletes its characters. The existing
+cascade does this once the FK is added.
 
 ### 11.11 A room can outlive its campaign
 
@@ -1037,10 +1429,10 @@ the attribution text to use.
 domain-card effects, conditions, Hope/Stress spending, and leveling. Trying to
 implement them now would delay the flow.
 
-**Recommendation:** Store the real class, heritage, and level-1 card names, and
-use the real starting Evasion, HP, and suggested traits. Keep the rest as
-display-only, simplified values. Label the sheet as alpha content. Do not add
-combat automation in this pass.
+**Recommendation:** Store the starter catalog's class, heritage, and level-1
+card names, and use the real starting Evasion, HP, and suggested traits. Keep
+the rest as display-only, simplified values. Label the sheet as alpha content.
+Do not add combat automation in this pass.
 
 ### 11.14 Display-only stats may surprise players
 
@@ -1090,63 +1482,180 @@ before the basic flow is proven.
 and assignment system have enough rules that manual testing alone is risky.
 
 **Recommendation:** Add a `validateDaggerheartCatalog()` function that throws on
-duplicate ids, missing references, wrong subclass/class pairs, or a domain
-without three level-1 cards. Call it at server startup and expose it as
-`npm run check:catalog` via `tsx`. Keep the HTTP/UI verification manual for now,
-with the matrix in section 15. If the project later adds Vitest, these pure
-functions are easy to unit test.
+duplicate ids, missing references, wrong subclass/class pairs, an enabled domain
+without three level-1 cards, or an enabled id that does not exist. Call it at
+server startup and expose it as `npm run check:catalog` via `tsx`. Keep the
+HTTP/UI verification manual for now, with the matrix in section 15. If the
+project later adds Vitest, these pure functions and the placement resolver are
+easy to unit test.
 
 ### 11.19 Header and drawer crowding
 
 **Concern:** The Spotlight plan already noted header crowding. Adding a
-character name, portrait, and class to the player header could make it worse.
+character name, avatar, and class to the player header could make it worse.
 
 **Recommendation:** Keep the character identity in the Character drawer and the
 participant strip, not in the top header. The header keeps the session title,
 Spotlight badge, and GM controls. The drawer is the place for the full sheet.
 
+### 11.20 Persistent character placement is the biggest new complexity
+
+**Concern:** Player tokens are room-scoped and start unplaced. Moving token
+management to the Character could accidentally move shape/color control there
+too, or duplicate token state between the campaign and the room.
+
+**Proposed model:** Split ownership.
+
+- The **player login** owns the room token's shape and color.
+- The **character** owns the token's name, face, stats, and a placement map per
+  campaign scene.
+- Store `campaign_characters.placements` keyed by campaign scene id.
+- Add `room_scenes.campaign_scene_id` at launch so the server can resolve the
+  key.
+- Restore the placement on selection and scene switch.
+- Update it on player move, GM move, and unplace.
+- Do not add character placement to the campaign editor in phase one.
+
+**Why this is the least complex option:**
+
+- No character tokens in the campaign scene tables.
+- No shape or color on the character.
+- No player accounts.
+- No FK that breaks the campaign save.
+- Reuses the existing room token and collision code.
+
+**Alternatives considered:**
+
+- *Move all token management to the character.* This duplicates room tokens and
+  forces shape/color into the character, which the review explicitly does not
+  want. Rejected.
+- *Persist the whole room token table.* This ties positions to players, not
+  characters, and breaks when a different character is selected. Rejected.
+- *Store placements by scene position.* This breaks when scenes are reordered.
+  Rejected.
+
+**Phasing:** implement this after the basic creator and sheet flow. It can ship
+as its own PR so a placement bug cannot block the character creator itself. The
+basic flow can ship with unplaced tokens and no persistence; the placement phase
+adds the restore/update behavior.
+
+### 11.21 Placement collisions, stale cells, and grid changes
+
+**Concern:** A saved cell may be occupied, out of bounds, or on a grid that was
+resized or removed. Restoring blindly could overwrite a token or place a token
+off the map.
+
+**Recommendation:**
+
+- Validate the cell against the current grid.
+- Exclude the moving token from the occupancy check.
+- Use the existing nearest-free-cell search; if no cell is free, leave the token
+  unplaced.
+- Never overwrite another visible token.
+- Clear or ignore invalid placements lazily.
+- Hidden GM tokens do not count until revealed; the existing reveal push still
+  applies.
+- If a scene is deleted, its placement key becomes an ignored orphan.
+
+### 11.22 Campaign saves delete and recreate scenes
+
+**Concern:** `updateCampaign` deletes and reinserts scenes. A foreign key from
+placements or room-scene mappings to `campaign_scenes` could wipe mappings or
+block the save.
+
+**Recommendation:**
+
+- Key placements by the campaign scene id, which the builder preserves for
+  existing scenes.
+- Do not add an FK on `room_scenes.campaign_scene_id`.
+- Do not add an FK for `campaign_characters.placements`; it is a jsonb map.
+- When copying a campaign, remap placements to the copy's new scene ids.
+- When a scene is deleted, ignore its placement key.
+- If the builder ever stops preserving scene ids, add a remap step before save.
+
+### 11.23 Should a character be required before token placement?
+
+**Concern:** If a player can place or move before selecting a character, there
+is no character to persist the cell to, and the token has no character face yet.
+
+**Recommendation:** Require selection before placing or moving a player token.
+The Character tab makes the selector prominent; the GM is unrestricted. If you
+prefer to allow pre-selection placement, the plan already supports saving the
+current cell to the character when they select. Question 5 asks which behavior
+you want.
+
+### 11.24 Image clipping and upload size
+
+**Concern:** Clipping an uploaded image into seven shapes adds SVG clip-path
+work, and large images can bloat payloads.
+
+**Recommendation:**
+
+- Use SVG `<clipPath>` with the existing shape geometry; draw the player-color
+  outline on top.
+- Use `preserveAspectRatio="xMidYMid slice"` for a square crop.
+- Keep the existing upload limit or lower it to 5 MB; add client-side
+  downscaling later.
+- No new animation; respect reduced motion if a fade is added.
+- Test the heart, teardrop, star, and diamond, which have the most complex
+  outlines.
+
+### 11.25 Player name vs character name in the Table bar
+
+**Concern:** The decision says the player name remains associated with the
+shape in the Table bar. If the bar shows only the player name, the table loses
+the character name; if it shows both, the bar gets busier.
+
+**Recommendation:** Player name primary, character name secondary in small text
+or a title. The board token uses the character name for its label and aria. This
+keeps the player association visible without putting the player name back on the
+token. Question 9 asks for your preference.
+
 ## 12. Clarification questions
 
-Each question has my recommended default. The blocking ones are marked.
+Each question has my recommended default. Blocking questions are marked.
 
-1. **Heritage terms (blocking):** Should we use **Ancestry** and **Community**
-   instead of "race"? Recommended: yes, both required.
-2. **Selection exclusivity (blocking):** Should a character be selectable by only
-   one player per live room? Recommended: yes, with a 409 conflict and automatic
-   release on switch or kick.
-3. **Player editing (blocking):** Should a player be able to edit the character
-   assigned to them? Recommended: yes; otherwise the GM must fix every typo.
-4. **Portraits (blocking):** Do you want portrait upload plus a circular portrait
-   on the player token in phase one? Recommended: yes. If not, we use generated
-   initials and keep the existing token shapes.
-5. **Stats scope (blocking):** Is the phase-one sheet display-only, with no live
-   HP/Stress/Hope/Armor tracking? Recommended: yes.
-6. **Save Campaign behavior:** May Save Campaign keep the GM on the editor after
-   saving (with a Saved confirmation) so characters can be added immediately?
-   Recommended: yes. The Exit button still returns to the dashboard.
-7. **Campaign characters for new campaigns:** If we keep the current
-   navigate-to-dashboard behavior, is it acceptable that a new campaign must be
-   saved and reopened before adding characters? Recommended: avoid this by
-   adopting question 6.
-8. **Domain cards:** Should the creator require exactly two level-1 cards from
-   the class's two domains? Recommended: yes, with a six-card choice.
-9. **Hidden characters:** Should the GM get a **Visible to players** toggle?
-   Recommended: yes, default visible.
-10. **Content depth:** Is it acceptable for phase one to show names, class
-    numbers, and short original summaries rather than full SRD card text?
-    Recommended: yes. Full text can follow under the DPCGL attribution.
-11. **Creator layout:** Do you prefer a four-step wizard or one long form?
-    Recommended: wizard, especially for phones.
-12. **GM assignment:** Does the GM need to assign a character to a specific
-    player in phase one, or is player self-selection enough? Recommended:
-    self-selection only; the GM can kick a participant to free a character.
-13. **Cross-session identity:** Is re-selecting a character each new session
-    acceptable for now? Recommended: yes; accounts are a later feature.
-14. **Multiple characters:** Is a shared campaign pool with one active character
-    per player per session the right model, rather than each player owning a
-    private list? Recommended: yes.
-15. **Portrait cleanup:** Is it acceptable to leave unused portrait files in
-    `uploads/` during alpha? Recommended: yes; add cleanup later.
+1. **Heritage terms (blocking):** Decision 1 says "Ancestry and race." Confirm
+   this means **Ancestry** and **Community**, both required, with no separate
+   race field. Recommended: yes.
+2. **Catalog size (blocking):** Use the 4-class starter (Bard, Guardian, Witch,
+   Warlock) with 6 ancestries, 4 communities, 6 domains, and 18 level-1 cards?
+   Or include all 13 classes with the same limited heritage/cards? Recommended:
+   4-class starter for the first slice, expanded later.
+3. **Placement ownership (blocking):** Adopt the proposed character-owned
+   placement map per campaign scene (sections 6.7 and 11.20)? Recommended: yes.
+4. **Placement restore:** Restore a character's saved cell automatically on
+   selection and scene switch, or ask the player each time? Recommended:
+   automatic.
+5. **Selection before movement (blocking):** Require a character before a player
+   can place or move their token? Recommended: yes; the GM is unrestricted.
+6. **Player editing:** Allow the assigned player to edit all fields (class,
+   heritage, traits, cards, image), or only cosmetic fields (name, pronouns,
+   image)? Recommended: all fields for now, with a `gmLocked` option later.
+7. **Hidden characters:** Add a **Visible to players** toggle, default on?
+   Recommended: yes.
+8. **Campaign-editor placement:** Defer character-token placement or preview in
+   the builder to a later pass? Recommended: yes.
+9. **Table bar:** Show the player name only, or player name plus the character
+   name as a secondary line? Recommended: player primary, character secondary.
+10. **Token image outline:** Use the player color as the token outline/ring when
+    an image is present? Recommended: yes.
+11. **Image upload limit:** Keep the existing 10 MB limit, or use 5 MB for
+    character images? Recommended: 5 MB; add client-side downscaling later.
+12. **Clear selection:** Can a player clear their character without selecting
+    another? Recommended: yes, a **Leave character** action; the token keeps its
+    cell and reverts to the player initials.
+13. **GM assignment:** Does the GM need to assign a character to a specific
+    player in phase one? Recommended: no; self-selection is enough, and the GM
+    can kick to free a character.
+14. **Creator layout:** Four-step wizard or one long form? Recommended: wizard.
+15. **Image optional:** Is the character image optional, with initials as the
+    fallback? Recommended: yes.
+16. **Avatar vs board shape:** Confirm the reading that "default to a circle"
+    applies to character avatars in the selector, sheet, and GM list, while the
+    board token always uses the player's chosen shape. Recommended: yes.
+
+The blocking questions are 1, 2, 3, and 5.
 
 ## 13. Step-by-step implementation plan
 
@@ -1158,39 +1667,46 @@ Each question has my recommended default. The blocking ones are marked.
 
 Exit criteria: no open blocking questions.
 
-### Phase 1 — Shared types and Daggerheart catalog
+### Phase 1 — Shared types and starter catalog
 
 Deliverables:
 
 - `src/shared/daggerheart/types.ts`: catalog types and character types.
-- `src/shared/daggerheart/catalog.ts`: 13 classes, 26 subclasses, 24
-  ancestries, 15 communities, 10 domains, 30 level-1 cards, armor table.
-- `src/shared/daggerheart/derive.ts`: `deriveCharacterSheet`, `validateCharacterInput`.
+- `src/shared/daggerheart/catalog.ts`: the starter catalog plus a
+  `PHASE_ONE_CATALOG` enabled-id list. The recommended starter is 4 classes
+  (Bard, Guardian, Witch, Warlock), 8 subclasses, 6 ancestries, 4 communities,
+  6 domains, 18 level-1 cards, and the armor table.
+- `src/shared/daggerheart/derive.ts`: `deriveCharacterSheet`,
+  `validateCharacterInput`.
 - `src/shared/daggerheart/validate.ts`: `validateDaggerheartCatalog`.
 - `src/shared/daggerheart/attribution.ts`: attribution text.
 - Extend `src/shared/types.ts` with `PublicCharacterSummary`,
-  `CharacterListItem`, and `PublicParticipant.character`.
+  `CharacterListItem`, `PublicParticipant.character`, and the `imageUrl` /
+  `placements` fields.
 - Call the catalog validator at server startup; add `npm run check:catalog`.
 
 Exit criteria:
 
 - `npm run typecheck` passes.
 - Catalog validation passes.
-- Every class has two subclasses and two domains.
-- Every class has six level-1 cards available (three per domain).
+- Every enabled class has two subclasses and two domains.
+- Every enabled class has six level-1 cards available (three per domain).
+- Every enabled ancestry, community, and card exists.
 - No duplicate ids.
 
 ### Phase 2 — Database and hydration
 
 Deliverables:
 
-- `campaignCharacters` table and `characterSource` enum in
-  `server/db/schema.ts`.
+- `campaignCharacters` table (including `image_url` and `placements`) and
+  `characterSource` enum in `server/db/schema.ts`.
 - `roomParticipants.characterId` and the unique partial index.
+- `roomScenes.campaignSceneId` (plain uuid, no FK).
 - Migration `0002_campaign_characters.sql`.
 - `loadRoomAggregate` left-joins character summaries.
 - `ServerParticipant` carries the assigned summary.
-- `copyCampaign` duplicates characters with new ids.
+- `copyCampaign` duplicates characters with new ids and remaps placements to
+  the copy's new scene ids.
 
 Exit criteria:
 
@@ -1198,39 +1714,47 @@ Exit criteria:
   database.
 - Existing campaigns, scenes, tokens, and the active room are unchanged.
 - A room with no assignments hydrates with `character: null`.
-- Copying a campaign copies its characters.
+- Copying a campaign copies its characters and placement map.
 
 ### Phase 3 — Server character service and GM API
 
 Deliverables:
 
 - `server/characters.ts` with list/get/create/update/delete.
-- Validation and derived-stat calculation.
-- GM routes in `server/index.ts`.
+- Placement helpers: `getCharacterPlacement`, `setCharacterPlacement`,
+  `clearCharacterPlacement`.
+- Validation, derived-stat calculation, and `imageUrl` handling.
+- GM routes in `server/index.ts`; character images reuse the existing GM upload
+  route.
 - `characters:changed` broadcast for the active room.
 - Max 100 characters per campaign.
-- Delete clears live assignments and resets token labels.
+- Delete clears live assignments, resets token labels, and returns the token
+  face to the player initials.
 
 Exit criteria:
 
 - GM can create, read, update, and delete characters over HTTP.
 - Invalid class/subclass/card combinations are rejected.
 - A character from another campaign returns 404/403.
-- Deleting an assigned character clears the assignment and token labels.
+- Deleting an assigned character clears the assignment, token label, and face.
+- A character image URL is stored and resolved; initials are the fallback.
 - No browser console errors during the GM flow.
 
-### Phase 4 — Player API and assignment
+### Phase 4 — Player API, assignment, and player image upload
 
 Deliverables:
 
 - `requireParticipant` helper.
 - Room character list/get/create/update routes.
+- `POST /api/rooms/:id/uploads` for character images.
 - `PUT/DELETE /api/rooms/:id/character` assignment.
 - `setParticipantCharacter` and `clearParticipantCharacter` in `server/rooms.ts`.
 - Unique-violation handling.
-- Token label updates across every scene.
+- Token label and face updates across every scene.
+- Restore the assigned character's active-scene placement on selection.
 - `participants:update`, `tokens:changed`, and `characters:changed` broadcasts.
 - GM cookie access on room read routes.
+- Player update allowed only for the assigned character.
 
 Exit criteria:
 
@@ -1238,25 +1762,28 @@ Exit criteria:
 - Switching releases the previous character.
 - Reload and reconnect restore the assignment.
 - Kicking a participant frees the character.
-- The token label changes in all scenes.
+- The token label and face change in all scenes.
+- A player can upload a character image.
 - A player cannot create a character in a room without a campaign.
 - A player cannot edit another player's character.
+- A player can edit the character assigned to them.
 
 ### Phase 5 — Campaign builder Characters section
 
 Deliverables:
 
-- `CharacterSection`, `CharacterEditorDialog`, `CharacterPortrait`.
+- `CharacterSection`, `CharacterEditorDialog`, `CharacterAvatar`.
 - Full-width Characters card below the scene layout and above the Campaign
   action bar.
 - Campaign action bar moved to the footer; Scene actions stay in the scene
   card.
 - Modal through a portal.
 - Add/Edit/Delete with independent immediate persistence.
+- Character image upload through the GM route.
 - Hidden/visible toggle.
 - Live assignment badge.
-- New-campaign disabled state.
-- Optional Save Campaign stay-on-editor change per question 6.
+- New-campaign disabled state until the first save.
+- Save Campaign stays on the editor with a small check and "Saved" feedback.
 
 Exit criteria:
 
@@ -1264,6 +1791,7 @@ Exit criteria:
 - The campaign Save button does not modify characters.
 - Character changes alone do not trigger the unsaved-changes prompt.
 - Deleting an assigned character warns and clears the assignment.
+- Save Campaign shows the success check and does not navigate away.
 - The layout works at desktop and narrow widths.
 - No nested-form warnings or console errors.
 
@@ -1273,20 +1801,23 @@ Deliverables:
 
 - `/session/:roomId/characters` route.
 - `CharacterSelectorPage`.
-- List, availability, selected-by-you, taken-by-other, empty, loading, and error
-  states.
+- Circular character avatars with initials or image.
+- List, availability, selected-by-you, taken-by-other, hidden, empty, loading,
+  and error states.
 - Select and switch actions.
 - Participant-token auth and join redirect.
 - Created-character highlight via `?created=<id>`.
+- Placement restore after selection.
 
 Exit criteria:
 
 - A player can select an available character.
 - A taken character is disabled with the owner's name.
+- Hidden characters do not appear.
 - A 409 conflict refreshes the list and shows the message.
 - Reloading the selector preserves the selected state.
 - Selecting returns to the session with the character visible in the Character
-  tab.
+  tab and the saved cell restored.
 - A player without a participant token is redirected to join.
 
 ### Phase 7 — Creator wizard
@@ -1297,33 +1828,40 @@ Deliverables:
   `/session/:roomId/characters/:characterId/edit` routes.
 - Four-step wizard with sticky summary.
 - Identity, class, heritage, details/review steps.
-- Portrait upload and removal (if approved).
-- Trait editing, two experiences, two level-1 domain cards.
+- Character image upload and removal through the player upload route.
+- Trait editing, two experiences, two level-1 domain cards from the starter
+  catalog.
 - Shared derivation preview.
 - Validation and error summary.
 - Create/update API calls.
 - Post-save highlight in the selector.
+- Edit access only while the character is assigned to the player.
 
 Exit criteria:
 
-- A player can create a valid character for every class.
+- A player can create a valid character for every enabled class.
 - Invalid combinations are blocked client-side and server-side.
 - Changing class clears invalid subclass/card selections.
 - The review step matches the saved sheet.
 - The new character appears in the selector and the GM campaign list.
+- A player can upload a character image; initials are the fallback.
+- A player can edit the assigned character.
 - The form is usable at 390 px and with the keyboard.
 - Double-submit is prevented.
 
-### Phase 8 — Session sheet, domain cards, and tokens
+### Phase 8 — Session sheet, domain cards, and token face
 
 Deliverables:
 
-- `CharacterSheet`, `CharacterDomainCards`, `CharacterPortrait`.
+- `CharacterSheet`, `CharacterDomainCards`, `CharacterAvatar`,
+  `CharacterTokenFace`.
 - Player Character drawer integration with empty/selected/error states.
 - Domain cards drawer.
 - GM Stats drawer uses the assigned character sheet.
-- Token label updates and circular portrait rendering.
-- Participant strip secondary character name.
+- Board token label becomes the character name.
+- Token face becomes the character initials or image, clipped to the player's
+  shape. Player shape/color remain unchanged.
+- Participant strip: player name primary, character name optional secondary.
 - `characters:changed` refresh in `useRoomSocket`.
 - Keep Spotlight locks and movement controls unchanged.
 
@@ -1331,17 +1869,52 @@ Exit criteria:
 
 - The selected character's stats appear in the Character tab.
 - The two domain cards appear in the Domain cards tab.
-- The player's token label and portrait update.
+- The player's token label and face update; shape and color do not.
+- The image, when present, is clipped to the player's shape; otherwise the
+  player color and character initials show.
 - The GM can open a player's assigned sheet from the token Stats button.
 - Deleting the character while selected shows a clear choose-another state.
 - Spotlight behavior and player movement are unchanged.
 - Pings, pointers, drawers, notes, and stats remain usable.
+- Placement persistence is not required yet; the token cell remains
+  room-scoped until Phase 9.
 
-### Phase 9 — Documentation, polish, and verification
+### Phase 9 — Persistent character placement
 
 Deliverables:
 
-- README: setup, character flow, test steps, attribution.
+- Wire the placement helpers into `placeToken`, `unplaceToken`,
+  `setParticipantCharacter`, and `switchScene`.
+- Restore a character's saved cell on selection and scene switch.
+- Save the cell when a new character has no placement and the token is already
+  placed.
+- Update the character's placement on player move, GM move, and unplace.
+- Resolve collisions with the existing nearest-free-cell search; never
+  overwrite another token.
+- Validate against the current grid; ignore or clear invalid placements.
+- Skip persistence when the room scene has no `campaignSceneId`.
+- If adopted, gate player placement/movement until a character is selected.
+- Broadcast the existing `tokens:changed` / `scene:changed` events; no new
+  socket event.
+
+Exit criteria:
+
+- A character's cell survives session end, a new launch, and re-selection.
+- Placement restores on scene switch.
+- GM moves persist to the assigned character.
+- Unplacing clears the saved cell.
+- Switching characters applies the new character's cell or saves the current
+  one.
+- A collision or invalid cell resolves safely without overwriting another
+  token.
+- Shape/color remain player-driven throughout.
+- Old rooms without a campaign scene mapping still work.
+
+### Phase 10 — Documentation, polish, and verification
+
+Deliverables:
+
+- README: setup, character flow, placement behavior, test steps, attribution.
 - `ALPHA_IMPLEMENTATION.md`: schema, API, socket events, persistence, security.
 - `ATTRIBUTION.md` or the README attribution block.
 - Styling polish, responsive checks, reduced-motion check.
@@ -1363,6 +1936,7 @@ Exit criteria:
 
 - The campaign editor shows a Characters section between the scene editor and
   the Campaign buttons.
+- Save Campaign keeps the GM on the editor and shows a small check and "Saved."
 - The GM can create, edit, and delete playable characters.
 - Player-created characters appear in the GM campaign list.
 - The GM can hide a character from players.
@@ -1374,17 +1948,28 @@ Exit criteria:
 - The Character tab shows the selected character's name, class/subclass,
   ancestry/community, vitals, traits, experiences, equipment, and features.
 - The Domain cards tab shows the two chosen cards.
-- The player's token label becomes the character name.
-- If portraits are enabled, the token shows the portrait; otherwise it keeps
-  the shape and initials.
+- Character avatars in the selector, sheet, and GM list are circles.
+- The board token keeps the player's login shape and color.
+- The token face becomes the character's initials or uploaded image.
+- The token label becomes the character name.
+- The player name remains in the session Table bar.
+- The character image is optional; initials are the fallback.
+- Players do not have portraits.
+- A player can upload a character image; the GM can upload for any character.
 - The GM can view a player's character sheet from the token Stats button.
-- Deleting an assigned character clears the assignment and shows a choose-another
-  state.
-- Copying a campaign copies its characters.
+- A player can edit the character assigned to them.
+- Players cannot edit another player's character or set hidden/source/derived
+  fields.
+- Deleting an assigned character clears the assignment and shows a
+  choose-another state.
+- A character's grid position persists across session end and the next launch.
+- Placement restores on selection and scene switch.
+- GM moves of player tokens persist to the assigned character.
+- Unplacing clears the saved cell.
+- A collision or invalid cell resolves without overwriting another token.
+- Copying a campaign copies its characters and placement map.
 - A room without a campaign rejects player character creation with a clear
   error.
-- Players cannot edit another player's character.
-- Players cannot set hidden/source/derived fields.
 - The campaign Save button does not wipe characters.
 - The Spotlight, scene switching, token movement, pings, and pointers still work.
 - `npm run typecheck`, `npm run build`, and `npm audit --omit=dev` pass.
@@ -1411,41 +1996,63 @@ exact issue. Do not substitute a different database or port.
 | 1 | GM opens the campaign editor | Characters section is visible in the right order |
 | 2 | GM adds a Core character | It appears in the list and persists after reload |
 | 3 | GM adds a Hope & Fear character | Ruleset badge is correct |
-| 4 | GM edits a character | Name, class, heritage, and cards update |
-| 5 | GM deletes a character | It disappears; confirmation was required |
-| 6 | GM hides a character | Player selector does not show it; GM list does |
-| 7 | Player opens the selector | Visible characters and statuses are correct |
-| 8 | Player creates a character | Saved, returned to selector, highlighted |
-| 9 | Player selects a character | Token label and sheet update |
-| 10 | Second player tries the same character | Disabled card; direct request returns 409 |
-| 11 | Player switches characters | Old character is released; new sheet appears |
-| 12 | Player reloads the session | Selection survives |
-| 13 | Player reconnects after a network drop | Selection survives |
-| 14 | GM views a player's sheet | Read-only sheet matches the player's |
-| 15 | GM edits an assigned character | Player sheet refreshes; token label updates if renamed |
-| 16 | GM deletes an assigned character | Player gets a choose-another state; token resets |
-| 17 | GM kicks a player | Character is freed and selectable again |
-| 18 | Player tries to edit another player's character | Rejected |
-| 19 | Player tries to set hidden/source/stats | Server ignores or rejects |
-| 20 | Room without a campaign | Player creation is rejected with a clear message |
-| 21 | Copy campaign | Characters are copied, unassigned |
-| 22 | Delete campaign | Characters are deleted by cascade |
-| 23 | Save campaign after adding characters | Characters remain |
-| 24 | Old builder tab saves scenes | Characters remain |
-| 25 | Scene switch | Token labels are correct in the new scene |
-| 26 | Spotlight on/off | Character movement lock still works |
-| 27 | Ping and pointer | Still work with character tokens |
-| 28 | Narrow width (390 px) | Selector, creator, and sheet are usable |
-| 29 | Keyboard-only creator | All steps and cards are reachable |
-| 30 | Server restart | Characters, assignments, and sheets survive |
+| 4 | GM uploads a character image | Circular avatar shows the image |
+| 5 | GM removes a character image | Avatar returns to initials |
+| 6 | GM edits a character | Name, class, heritage, and cards update |
+| 7 | GM deletes a character | It disappears; confirmation was required |
+| 8 | GM hides a character | Player selector does not show it; GM list does |
+| 9 | GM saves a campaign | Stays on the editor; check + "Saved" appears |
+| 10 | GM saves a new campaign | URL becomes the edit route; Add character enables |
+| 11 | Player opens the selector | Visible characters and statuses are correct |
+| 12 | Player creates a Core character | Saved, returned to selector, highlighted |
+| 13 | Player creates a Hope & Fear character | Saved with the correct ruleset |
+| 14 | Player uploads a character image | Token and avatar show the image |
+| 15 | Player selects a character | Token label/face update; shape/color unchanged |
+| 16 | Second player tries the same character | Disabled card; direct request returns 409 |
+| 17 | Player switches characters | Old character released; new sheet/face/placement |
+| 18 | Player reloads the session | Selection survives |
+| 19 | Player reconnects after a network drop | Selection survives |
+| 20 | GM views a player's sheet | Read-only sheet matches the player's |
+| 21 | GM edits an assigned character | Player sheet refreshes; token label/face update |
+| 22 | GM deletes an assigned character | Choose-another state; token face resets |
+| 23 | GM kicks a player | Character is freed and selectable again |
+| 24 | Player edits their assigned character | Allowed; validation enforced |
+| 25 | Player edits another player's character | Rejected |
+| 26 | Player tries to set hidden/source/stats | Server ignores or rejects |
+| 27 | Room without a campaign | Player creation is rejected with a clear message |
+| 28 | Copy campaign | Characters copied; placements remapped |
+| 29 | Delete campaign | Characters are deleted by cascade |
+| 30 | Save campaign after adding characters | Characters remain |
+| 31 | Old builder tab saves scenes | Characters remain |
+| 32 | Scene switch | Token labels/faces are correct in the new scene |
+| 33 | Placement across sessions | Place token, end session, relaunch, reselect: same cell |
+| 34 | Placement per scene | Different saved cells per scene are restored |
+| 35 | GM moves a player token | End and relaunch: GM's cell is restored |
+| 36 | Unplace a token | End and relaunch: token is unplaced |
+| 37 | Saved cell is occupied | Resolves to nearest free cell; no overwrite |
+| 38 | Grid removed or resized | Invalid placement is ignored safely |
+| 39 | Selection before movement (if adopted) | Player cannot place/move until selected |
+| 40 | Spotlight on/off | Character movement lock still works |
+| 41 | Ping and pointer | Still use the player's shape/color |
+| 42 | Table bar | Player name shows; character name optional secondary |
+| 43 | Player leaves character | Face reverts to player initials; cell stays |
+| 44 | Character image shapes | Image clips correctly to heart, teardrop, star, diamond |
+| 45 | Narrow width (390 px) | Selector, creator, and sheet are usable |
+| 46 | Keyboard-only creator | All steps and cards are reachable |
+| 47 | Server restart | Characters, assignments, and placements survive |
 
 ### Database checks
 
 - `campaign_characters` rows match the UI.
+- `image_url` stores the uploaded path; removing the image clears it.
+- `placements` updates on move/unplace and restores correctly.
 - `room_participants.character_id` is set and cleared correctly.
 - The unique index rejects a duplicate assignment.
-- Deleting a character sets `character_id` to null.
+- Deleting a character sets `character_id` to null and removes its placements.
 - Deleting a campaign cascades to its characters.
+- `room_scenes.campaign_scene_id` is populated for new launches and null for old
+  rooms.
+- Copying a campaign remaps placements to the copy's scene ids.
 - Existing scene and token rows are unchanged by the migration.
 
 ## 16. Risks and rollback
@@ -1455,11 +2062,17 @@ exact issue. Do not substitute a different database or port.
 | Stale builder tab deletes characters | Characters use independent CRUD; campaign save ignores them |
 | Two players share a sheet | Unique partial index + 409 handling |
 | Player edits another sheet | Server checks assignment; GM-only campaign routes |
+| Player edits a GM pregen | Accepted for now; add a `gmLocked` flag if needed |
 | Player uploads malicious files | Reuse multer MIME/extension/size checks; validate URL |
 | SRD licensing mistake | Use SRD 2.0 only; add attribution; no official art/logos |
 | Catalog typo breaks creation | Startup catalog validator + `check:catalog` |
 | Migration breaks existing data | Additive migration; test on the Docker DB; no destructive SQL |
-| Orphan portrait files | Accept for alpha; add cleanup later |
+| Orphan character image files | Accept for alpha; add cleanup/resizing later |
+| Placement restore overwrites a token | Validate and use nearest-free; never overwrite |
+| Placement lost on campaign save | Key by campaign scene id; no FK; remap on copy |
+| Placement invalid after grid change | Validate on restore; leave unplaced or use nearest free |
+| Image clipping looks wrong on a shape | Use the existing SVG geometry as a clip path; test complex shapes |
+| Player moves before selecting | Require selection or save the cell on selection |
 | Scope creep into combat automation | Phase-one non-goals are explicit |
 | Header crowding | Keep identity in the drawer and participant strip |
 
@@ -1474,20 +2087,26 @@ Rollback:
 
 Keep each branch focused, per `AGENTS.md`.
 
-1. **PR 1 — Character catalog and backend**
-   - Shared types and catalog.
-   - Schema and migration.
-   - Character service, GM API, player API, assignment, broadcasts.
-   - Catalog validator and server-side tests-by-script.
+1. **PR 1 — Starter catalog and backend**
+   - Shared types and starter catalog.
+   - Schema and migration, including `image_url`, `placements`, and
+     `campaign_scene_id`.
+   - Character service, placement helpers, GM API, player API, assignment,
+     image upload, broadcasts.
+   - Catalog validator and server-side checks.
    - No user-facing UI yet.
 2. **PR 2 — GM campaign editor**
-   - Characters section, modal form, delete, hidden toggle, layout change,
-     Save Campaign behavior.
+   - Characters section, modal form, image upload, delete, hidden toggle, layout
+     change, Save Campaign stay-and-check.
 3. **PR 3 — Player selector and creator**
-   - Selector page, creator wizard, portrait upload, assignment UI, validation.
-4. **PR 4 — Session display and docs**
-   - Character sheet, domain cards, GM Stats drawer, token label/portrait,
-     participant strip, README/implementation notes/attribution.
+   - Selector page, creator wizard, character image upload, assignment UI,
+     validation, assigned-player editing.
+4. **PR 4 — Session sheet and token face**
+   - Character sheet, domain cards, GM Stats drawer, circular avatars, token
+     label/face, participant strip, README/implementation notes.
+5. **PR 5 — Persistent placement and final polish**
+   - Character-owned placement restore/update, collision handling, scene-switch
+     reconciliation, placement tests, final docs/attribution.
 
 If PR 3 becomes too large, split the selector from the creator wizard. Each PR
 should merge before the next branch is created, unless a deliberate stack is
@@ -1495,7 +2114,7 @@ approved.
 
 ## 18. Future passes
 
-- Full SRD domain-card text and rules.
+- Full SRD catalog and domain-card text.
 - Live HP, Stress, Hope, and Armor tracking with server events.
 - Conditions, rests, and Hope/Stress spending.
 - Leveling and level-gated cards.
@@ -1503,10 +2122,12 @@ approved.
 - Persistent player accounts and cross-session character ownership.
 - Character import/export and printable sheets.
 - Homebrew classes, ancestries, communities, and cards.
-- Portrait clipping inside every token shape.
+- Character-token placement and preview in the campaign editor.
+- A GM lock for pregenerated characters.
+- Image resizing, cleanup, and a character image gallery.
 - NPC and adversary stat blocks.
 - GM assignment override and a character roster in the session drawer.
-- Automated tests for catalog, derivation, and assignment.
+- Automated tests for catalog, derivation, placement, and assignment.
 
 ## Appendix A — SRD attribution
 
@@ -1524,15 +2145,18 @@ distributed as a product, review the DPCGL's logo and format requirements.
 
 ## Appendix B — Phase-one content inventory
 
-| Content | Count | Notes |
-|---|---|---|
-| Classes | 13 | 9 core + 4 Hope & Fear |
-| Subclasses | 26 | 2 per class |
-| Ancestries | 24 | 18 core + 6 Hope & Fear |
-| Communities | 15 | 9 core + 6 Hope & Fear |
-| Domains | 10 | Includes Dread from SRD 2.0 |
-| Level-1 domain cards | 30 | 3 per domain |
-| Sheet fields | ~20 | Identity, vitals, traits, experiences, equipment, features, cards |
+| Content | Starter slice | Full SRD 2.0 | Notes |
+|---|---|---|---|
+| Classes | 4 | 13 | Bard, Guardian, Witch, Warlock in the starter |
+| Subclasses | 8 | 26 | 2 per class |
+| Ancestries | 6 | 24 | Human, Elf, Dwarf, Aetheris, Gnome, Skykin in the starter |
+| Communities | 4 | 15 | Highborne, Wanderborne, Duneborne, Hearthborne in the starter |
+| Domains | 6 | 10 | Codex, Grace, Blade, Valor, Dread, Sage in the starter |
+| Level-1 domain cards | 18 | 30 | 3 per domain |
+| Sheet fields | ~20 | ~20 | Identity, vitals, traits, experiences, equipment, features, image, cards |
+
+The full column is the later expansion target. `PHASE_ONE_CATALOG` controls what
+the creator shows; the data model does not change.
 
 ## Appendix C — Suggested file map
 
@@ -1547,7 +2171,8 @@ src/shared/daggerheart/
 
 server/
   characters.ts
-  db/schema.ts
+  characterPlacements.ts   // optional split; otherwise keep helpers here
+  db/schema.ts             // includes campaign_characters and room_scenes.campaign_scene_id
   db/migrations/0002_campaign_characters.sql
   rooms.ts
   index.ts
@@ -1559,7 +2184,8 @@ src/client/
   pages/CampaignBuilderPage.tsx
   pages/SessionPage.tsx
   pages/GmSessionPage.tsx
-  components/CharacterPortrait.tsx
+  components/CharacterAvatar.tsx
+  components/CharacterTokenFace.tsx
   components/CharacterSummaryCard.tsx
   components/CharacterSheet.tsx
   components/CharacterDomainCards.tsx
@@ -1578,13 +2204,16 @@ src/client/
 
 ## Appendix D — Open review checklist
 
-- [ ] Confirm Ancestry + Community terminology.
-- [ ] Confirm per-room exclusivity.
-- [ ] Confirm player editing scope.
-- [ ] Confirm portrait upload and circular token portrait.
-- [ ] Confirm display-only stats for phase one.
-- [ ] Confirm Save Campaign stay-on-editor behavior.
-- [ ] Confirm hidden-character toggle.
-- [ ] Confirm short summaries instead of full SRD card text.
+- [ ] Confirm Ancestry + Community terminology and no separate race field.
+- [ ] Confirm the starter catalog size and the 4-class starter list.
+- [ ] Confirm the character-owned placement model.
+- [ ] Confirm whether a character is required before token placement.
+- [ ] Confirm full versus cosmetic player editing of the assigned character.
+- [ ] Confirm the hidden-character toggle.
+- [ ] Confirm the Table bar shows the player name plus an optional character
+      secondary line.
+- [ ] Confirm the player-color token outline when an image is present.
+- [ ] Confirm the 5 MB character-image limit.
+- [ ] Confirm deferring character-token placement in the campaign editor.
 - [ ] Confirm the four-step wizard.
-- [ ] Confirm the PR breakdown and merge order.
+- [ ] Confirm the phase order and PR breakdown.
