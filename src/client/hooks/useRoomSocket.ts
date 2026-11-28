@@ -8,6 +8,7 @@ import type {
   Role,
   RoomState,
   SocketAck,
+  SpotlightMode,
   TokenInfo,
 } from '../../shared/types';
 
@@ -88,6 +89,10 @@ export function useRoomSocket({
       setRoom((previous) => (previous ? { ...previous, gridVisible: visible } : previous));
     };
 
+    const handleSpotlightChanged = ({ spotlight }: { spotlight: SpotlightMode }) => {
+      setRoom((previous) => (previous ? { ...previous, spotlight } : previous));
+    };
+
     const handleParticipants = (payload: ParticipantsUpdate) => {
       setRoom((previous) =>
         previous
@@ -155,6 +160,7 @@ export function useRoomSocket({
     nextSocket.on('pointer:ping', handlePing);
     nextSocket.on('tokens:changed', handleTokensChanged);
     nextSocket.on('grid:changed', handleGridChanged);
+    nextSocket.on('spotlight:changed', handleSpotlightChanged);
     nextSocket.on('scene:changed', handleSceneChanged);
     nextSocket.on('session:ended', handleEnded);
     nextSocket.on('participant:kicked', handleKicked);

@@ -41,6 +41,7 @@ export const tokenKindEnum = pgEnum('token_kind', [
 export const playerShapeEnum = pgEnum('player_shape', PLAYER_SHAPES);
 export const tokenShapeEnum = pgEnum('token_shape', TOKEN_SHAPES);
 export const roomStatusEnum = pgEnum('room_status', ['active', 'ended']);
+export const spotlightModeEnum = pgEnum('spotlight_mode', ['players', 'gm']);
 
 export const campaigns = pgTable('campaigns', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -120,6 +121,7 @@ export const rooms = pgTable(
     status: roomStatusEnum('status').notNull().default('active'),
     activeSceneIndex: integer('active_scene_index').notNull().default(0),
     gridVisible: boolean('grid_visible').notNull().default(false),
+    spotlight: spotlightModeEnum('spotlight').notNull().default('players'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

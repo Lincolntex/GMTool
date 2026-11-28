@@ -6,6 +6,7 @@ import type {
   PublicParticipant,
   PublicRoom,
   SceneInfo,
+  SpotlightMode,
   TokenCell,
   TokenInfo,
 } from '../src/shared/types';
@@ -43,6 +44,7 @@ export interface Room {
   scenes: RoomScene[];
   activeSceneIndex: number;
   gridVisible: boolean;
+  spotlight: SpotlightMode;
   participants: Map<string, ServerParticipant>;
   pointers: Map<string, PointerInfo>;
   gmSocketId: string | null;
@@ -85,9 +87,25 @@ function activeScene(room: Room): RoomScene {
   return scene;
 }
 
-function canControlToken(actor: TokenActor, token: TokenInfo): boolean {
+function canControlToken(room: Room, actor: TokenActor, token: TokenInfo): boolean {
   if (actor.role === 'gm') return true;
+  if (room.spotlight !== 'players') return false;
   return token.kind === 'player' && token.ownerId === actor.participantId;
+}
+
+function tokenControlError(
+  room: Room,
+  actor: TokenActor,
+  action: 'move' | 'remove',
+): string {
+  if (actor.role === 'player' && room.spotlight === 'gm') {
+    return action === 'move'
+      ? 'The GM has the spotlight. You cannot move your token right now.'
+      : 'The GM has the spotlight. You cannot remove your token right now.';
+  }
+  return action === 'move'
+    ? 'You cannot move that token.'
+    : 'You cannot remove that token.';
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -210,6 +228,7 @@ async function loadRoomAggregate(
         ? 0
         : Math.min(Math.max(0, row.activeSceneIndex), scenes.length - 1),
     gridVisible: row.gridVisible,
+    spotlight: row.spotlight,
     participants,
     pointers: new Map(),
     gmSocketId: null,
@@ -285,6 +304,7 @@ export async function createRoom(input: {
       status: 'active',
       activeSceneIndex: 0,
       gridVisible: false,
+      spotlight: 'players',
       createdAt: now,
       endedAt: null,
     });
@@ -639,8 +659,8 @@ export async function placeToken(
   const scene = activeScene(room);
   const token = scene.tokens.find((candidate) => candidate.id === tokenId);
   if (!token) throw new Error('Token not found on this scene.');
-  if (!canControlToken(actor, token)) {
-    throw new Error('You cannot move that token.');
+  if (!canControlToken(room, actor, token)) {
+    throw new Error(tokenControlError(room, actor, 'move'));
   }
   if (!scene.grid) {
     throw new Error('Add a grid to this scene before placing tokens.');
@@ -716,8 +736,8 @@ export async function unplaceToken(
   const scene = activeScene(room);
   const token = scene.tokens.find((candidate) => candidate.id === tokenId);
   if (!token) throw new Error('Token not found on this scene.');
-  if (!canControlToken(actor, token)) {
-    throw new Error('You cannot remove that token.');
+  if (!canControlToken(room, actor, token)) {
+    throw new Error(tokenControlError(room, actor, 'remove'));
   }
 
   await db
@@ -896,6 +916,20 @@ export async function setGridVisible(room: Room, visible: boolean): Promise<void
   room.gridVisible = visible;
 }
 
+export async function setSpotlightMode(
+  room: Room,
+  spotlight: SpotlightMode,
+): Promise<void> {
+  const previous = room.spotlight;
+  room.spotlight = spotlight;
+  try {
+    await db.update(rooms).set({ spotlight }).where(eq(rooms.id, room.id));
+  } catch (error) {
+    room.spotlight = previous;
+    throw error;
+  }
+}
+
 export function publicRoom(room: Room): PublicRoom {
   const scene = activeScene(room);
   const sceneInfo: SceneInfo = {
@@ -915,6 +949,7 @@ export function publicRoom(room: Room): PublicRoom {
     sceneCount: room.scenes.length,
     activeSceneIndex: room.activeSceneIndex,
     gridVisible: room.gridVisible,
+    spotlight: room.spotlight,
     tokens: publicTokens(room),
     participants: publicParticipants(room),
     gmConnected: Boolean(room.gmSocketId),

@@ -1,5 +1,7 @@
 export type Role = 'gm' | 'player';
 
+export type SpotlightMode = 'players' | 'gm';
+
 export type PresetId = 'snow' | 'grass' | 'dungeon';
 
 export type SceneBackground =
@@ -90,6 +92,7 @@ export interface PublicRoom {
   sceneCount: number;
   activeSceneIndex: number;
   gridVisible: boolean;
+  spotlight: SpotlightMode;
   tokens: TokenInfo[];
   participants: PublicParticipant[];
   gmConnected: boolean;

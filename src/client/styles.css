@@ -1062,10 +1062,84 @@ input[type="file"]::file-selector-button {
 
 .session-header-actions {
   display: flex;
+  flex-wrap: wrap;
   grid-area: actions;
   align-items: center;
   justify-self: end;
   gap: 8px;
+}
+
+.spotlight-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spotlight-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.spotlight-segments {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.spotlight-segment {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.spotlight-segment + .spotlight-segment {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.spotlight-segment.is-active {
+  background: rgba(216, 173, 87, 0.16);
+  color: var(--accent-strong);
+}
+
+.spotlight-segment:hover:not(:disabled):not(.is-active) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.spotlight-segment:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.spotlight-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.spotlight-badge.is-gm {
+  border-color: rgba(216, 173, 87, 0.45);
+  background: rgba(216, 173, 87, 0.12);
+  color: var(--accent-strong);
 }
 
 .notice-actions {
@@ -1480,6 +1554,20 @@ input[type="file"]::file-selector-button {
 
 .grid-overlay-faint line {
   stroke: rgba(255, 255, 255, 0.18);
+}
+
+.scene-spotlight-tint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: rgba(6, 10, 15, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.scene-spotlight-tint.is-visible {
+  opacity: 1;
 }
 
 .token-layer {
@@ -2571,6 +2659,10 @@ input[type="file"]::file-selector-button {
   }
 
   .session-nav-button::after {
+    transition: none;
+  }
+
+  .scene-spotlight-tint {
     transition: none;
   }
 }
