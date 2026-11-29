@@ -22,6 +22,7 @@ import {
 import {
   addParticipant,
   changeRoomScene,
+  clearCharacterAssignments,
   createRoom,
   endRoom,
   getActiveRoom,
@@ -29,6 +30,7 @@ import {
   publicParticipants,
   publicRoom,
   publicTokens,
+  refreshCharacterInRoom,
   removeParticipant,
   setRoomScene,
 } from './rooms';
@@ -40,6 +42,18 @@ import {
   listCampaigns,
   updateCampaign,
 } from './campaigns';
+import {
+  CharacterServiceError,
+  createCampaignCharacter,
+  deleteCampaignCharacter,
+  getCampaignCharacter,
+  listCampaignCharacters,
+  publicCharacterSummary,
+  updateCampaignCharacter,
+  type CampaignCharacterSummary,
+} from './characters';
+import { CharacterValidationError } from '../src/shared/daggerheart/derive';
+import type { GmCharacterListItem } from '../src/shared/types';
 import { registerSocketHandlers } from './socket';
 import { pool } from './db/client';
 import { runMigrations } from './db/migrate';
@@ -70,18 +84,32 @@ app.use((req, res, next) => {
   next();
 });
 
+const imageStorage = multer.diskStorage({
+  destination: uploadDir,
+  filename: (_req, file, callback) => {
+    const extension = MIME_EXTENSIONS[file.mimetype] || '';
+    callback(null, `${crypto.randomUUID()}${extension}`);
+  },
+});
+
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: uploadDir,
-    filename: (_req, file, callback) => {
-      const extension = MIME_EXTENSIONS[file.mimetype] || '';
-      callback(null, `${crypto.randomUUID()}${extension}`);
-    },
-  }),
+  storage: imageStorage,
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => {
     if (!MIME_EXTENSIONS[file.mimetype]) {
       callback(new Error('Background must be a PNG, JPEG, or WebP image.'));
+      return;
+    }
+    callback(null, true);
+  },
+});
+
+const characterImageUpload = multer({
+  storage: imageStorage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => {
+    if (!MIME_EXTENSIONS[file.mimetype]) {
+      callback(new Error('Character image must be a PNG, JPEG, or WebP image.'));
       return;
     }
     callback(null, true);
@@ -100,6 +128,38 @@ function asyncHandler(
   return (req: Request, res: Response, next: NextFunction): void => {
     handler(req, res, next).catch(next);
   };
+}
+
+function activeRoomForCampaign(campaignId: string) {
+  const room = getActiveRoom();
+  return room && !room.ended && room.campaignId === campaignId ? room : null;
+}
+
+function gmCharacterItems(
+  campaignId: string,
+  characters: CampaignCharacterSummary[],
+): GmCharacterListItem[] {
+  const room = activeRoomForCampaign(campaignId);
+  const assignments = new Map<
+    string,
+    { participantId: string; participantName: string }
+  >();
+
+  if (room) {
+    for (const participant of room.participants.values()) {
+      if (participant.character) {
+        assignments.set(participant.character.id, {
+          participantId: participant.id,
+          participantName: participant.name,
+        });
+      }
+    }
+  }
+
+  return characters.map((character) => ({
+    ...character,
+    assignedTo: assignments.get(character.id) ?? null,
+  }));
 }
 
 app.get(
@@ -185,6 +245,29 @@ app.post(
 app.post('/api/uploads', requireGm, (req, res, next) => {
   upload.single('image')(req, res, (error) => {
     if (error) {
+      next(error);
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: 'An image is required.' });
+      return;
+    }
+    res.status(201).json({ url: `/uploads/${req.file.filename}` });
+  });
+});
+
+app.post('/api/character-images', requireGm, (req, res, next) => {
+  characterImageUpload.single('image')(req, res, (error) => {
+    if (error) {
+      if (
+        error instanceof multer.MulterError &&
+        error.code === 'LIMIT_FILE_SIZE'
+      ) {
+        res.status(400).json({
+          error: 'Character image must be 5 MB or smaller.',
+        });
+        return;
+      }
       next(error);
       return;
     }
@@ -319,6 +402,137 @@ app.post(
   }),
 );
 
+app.get(
+  '/api/campaigns/:id/characters',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const characters = await listCampaignCharacters(req.params.id);
+    res.json({ characters: gmCharacterItems(req.params.id, characters) });
+  }),
+);
+
+app.post(
+  '/api/campaigns/:id/characters',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const selectable =
+      typeof req.body?.selectable === 'boolean' ? req.body.selectable : true;
+
+    const character = await createCampaignCharacter(
+      req.params.id,
+      req.body,
+      'gm',
+      selectable,
+    );
+
+    const room = activeRoomForCampaign(req.params.id);
+    if (room) {
+      io.to(room.id).emit('characters:changed', {
+        characterId: character.id,
+        reason: 'created',
+      });
+    }
+
+    res.status(201).json({ character });
+  }),
+);
+
+app.get(
+  '/api/campaigns/:id/characters/:characterId',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const character = await getCampaignCharacter(
+      req.params.id,
+      req.params.characterId,
+    );
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    res.json({ character });
+  }),
+);
+
+app.put(
+  '/api/campaigns/:id/characters/:characterId',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const character = await updateCampaignCharacter(
+      req.params.id,
+      req.params.characterId,
+      req.body,
+      {
+        selectable:
+          typeof req.body?.selectable === 'boolean'
+            ? req.body.selectable
+            : undefined,
+      },
+    );
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+
+    const room = activeRoomForCampaign(req.params.id);
+    if (room) {
+      const changed = await refreshCharacterInRoom(
+        room,
+        publicCharacterSummary(character),
+      );
+
+      if (changed > 0) {
+        io.to(room.id).emit('participants:update', {
+          participants: publicParticipants(room),
+          gmConnected: Boolean(room.gmSocketId),
+        });
+        io.to(room.id).emit('tokens:changed', publicTokens(room));
+      }
+
+      io.to(room.id).emit('characters:changed', {
+        characterId: character.id,
+        reason: 'updated',
+      });
+    }
+
+    res.json({ character });
+  }),
+);
+
+app.delete(
+  '/api/campaigns/:id/characters/:characterId',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const character = await deleteCampaignCharacter(
+      req.params.id,
+      req.params.characterId,
+    );
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+
+    const room = activeRoomForCampaign(req.params.id);
+    if (room) {
+      const changed = await clearCharacterAssignments(room, character.id);
+
+      if (changed > 0) {
+        io.to(room.id).emit('participants:update', {
+          participants: publicParticipants(room),
+          gmConnected: Boolean(room.gmSocketId),
+        });
+        io.to(room.id).emit('tokens:changed', publicTokens(room));
+      }
+
+      io.to(room.id).emit('characters:changed', {
+        characterId: character.id,
+        reason: 'deleted',
+      });
+    }
+
+    res.json({ ok: true });
+  }),
+);
+
 app.get('/api/rooms/:id', (req, res) => {
   const room = getActiveRoom();
   if (!room || room.id !== req.params.id || room.ended) {
@@ -449,6 +663,17 @@ if (existsSync(clientDist)) {
 
 app.use(
   (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof CharacterValidationError) {
+      res.status(422).json({
+        error: error.errors[0] ?? 'Invalid character data.',
+        errors: error.errors,
+      });
+      return;
+    }
+    if (error instanceof CharacterServiceError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     if (error instanceof multer.MulterError) {
       res.status(400).json({ error: error.message });
       return;
