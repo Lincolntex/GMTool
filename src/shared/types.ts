@@ -1,3 +1,11 @@
+import type { PublicCharacterSummary } from './daggerheart/types';
+
+export type {
+  CharacterListItem,
+  GmCharacterListItem,
+  PublicCharacterSummary,
+} from './daggerheart/types';
+
 export type Role = 'gm' | 'player';
 
 export type PresetId = 'snow' | 'grass' | 'dungeon';
@@ -75,6 +83,7 @@ export interface PublicParticipant {
   color: string;
   shape: PlayerShape;
   connected: boolean;
+  character: PublicCharacterSummary | null;
 }
 
 export interface SceneSummary {

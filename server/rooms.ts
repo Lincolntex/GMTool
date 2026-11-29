@@ -572,6 +572,7 @@ export function publicParticipants(room: Room): PublicParticipant[] {
       color: participant.color,
       shape: participant.shape,
       connected: Boolean(participant.socketId),
+      character: null,
     }));
 }
 

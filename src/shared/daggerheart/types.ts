@@ -1,0 +1,201 @@
+export type CharacterRuleset = 'core' | 'hope-and-fear';
+
+export type CharacterSource = 'gm' | 'player';
+
+export type CharacterTrait =
+  | 'agility'
+  | 'strength'
+  | 'finesse'
+  | 'instinct'
+  | 'presence'
+  | 'knowledge';
+
+export type CharacterDomainCardType = 'ability' | 'spell' | 'grimoire';
+
+export interface CharacterTraits {
+  agility: number;
+  strength: number;
+  finesse: number;
+  instinct: number;
+  presence: number;
+  knowledge: number;
+}
+
+export interface CharacterExperience {
+  name: string;
+  modifier: number;
+}
+
+export interface CharacterEquipment {
+  primaryWeapon: string;
+  secondaryWeapon: string | null;
+  armor: string;
+}
+
+export interface CharacterVital {
+  current: number;
+  max: number;
+}
+
+export interface CharacterFeature {
+  name: string;
+  source: string;
+  summary: string;
+}
+
+/** Fields the creator and server accept when creating or editing a character. */
+export interface CharacterInput {
+  name: string;
+  pronouns: string | null;
+  classId: string;
+  subclassId: string;
+  ancestryId: string;
+  communityId: string;
+  level: number;
+  traits: CharacterTraits;
+  experiences: CharacterExperience[];
+  domainCardIds: string[];
+  imageUrl: string | null;
+}
+
+/** Numbers and feature labels derived from the catalog and the character's choices. */
+export interface DerivedCharacterSheet {
+  ruleset: CharacterRuleset;
+  level: number;
+  evasion: number;
+  hp: CharacterVital;
+  stress: CharacterVital;
+  hope: CharacterVital;
+  armor: CharacterVital & { name: string };
+  traits: CharacterTraits;
+  experiences: CharacterExperience[];
+  equipment: CharacterEquipment;
+  domainCardIds: string[];
+  features: CharacterFeature[];
+}
+
+/** Durable row shape returned by the server for a campaign character. */
+export interface CampaignCharacter extends DerivedCharacterSheet {
+  id: string;
+  campaignId: string;
+  name: string;
+  pronouns: string | null;
+  classId: string;
+  subclassId: string;
+  ancestryId: string;
+  communityId: string;
+  imageUrl: string | null;
+  source: CharacterSource;
+  selectable: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PublicCharacterSummary {
+  id: string;
+  name: string;
+  classId: string;
+  subclassId: string;
+  ancestryId: string;
+  communityId: string;
+  imageUrl: string | null;
+  source: CharacterSource;
+}
+
+export interface CharacterListItem extends PublicCharacterSummary {
+  assignedTo: { participantId: string; participantName: string } | null;
+}
+
+export interface GmCharacterListItem extends CharacterListItem {
+  selectable: boolean;
+}
+
+export interface DaggerheartFeature {
+  name: string;
+  summary: string;
+}
+
+export interface DaggerheartSubclass {
+  id: string;
+  classId: string;
+  name: string;
+  summary: string;
+}
+
+export interface DaggerheartClass {
+  id: string;
+  name: string;
+  ruleset: CharacterRuleset;
+  summary: string;
+  domains: [string, string];
+  startingEvasion: number;
+  startingHp: number;
+  suggestedTraits: CharacterTraits;
+  subclassIds: [string, string];
+  hopeFeature: DaggerheartFeature;
+  classFeatures: DaggerheartFeature[];
+  armorId: string;
+  suggestedEquipment: CharacterEquipment;
+}
+
+export interface DaggerheartAncestry {
+  id: string;
+  name: string;
+  ruleset: CharacterRuleset;
+  summary: string;
+  features: DaggerheartFeature[];
+}
+
+export interface DaggerheartCommunity {
+  id: string;
+  name: string;
+  ruleset: CharacterRuleset;
+  summary: string;
+  features: DaggerheartFeature[];
+}
+
+export interface DaggerheartDomain {
+  id: string;
+  name: string;
+  ruleset: CharacterRuleset;
+  summary: string;
+}
+
+export interface DaggerheartDomainCard {
+  id: string;
+  name: string;
+  domainId: string;
+  level: number;
+  recallCost: number;
+  type: CharacterDomainCardType;
+  summary: string;
+}
+
+export interface DaggerheartArmor {
+  id: string;
+  name: string;
+  baseScore: number;
+  majorThreshold: number;
+  severeThreshold: number;
+  feature: string | null;
+}
+
+export interface DaggerheartCatalog {
+  classes: DaggerheartClass[];
+  subclasses: DaggerheartSubclass[];
+  ancestries: DaggerheartAncestry[];
+  communities: DaggerheartCommunity[];
+  domains: DaggerheartDomain[];
+  cards: DaggerheartDomainCard[];
+  armor: DaggerheartArmor[];
+}
+
+/** The ids enabled for the phase-one creator. Expanding later adds ids here. */
+export interface PhaseOneCatalog {
+  classIds: readonly string[];
+  ancestryIds: readonly string[];
+  communityIds: readonly string[];
+  domainIds: readonly string[];
+  cardIds: readonly string[];
+  armorIds: readonly string[];
+}
