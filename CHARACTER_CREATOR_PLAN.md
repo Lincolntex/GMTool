@@ -288,7 +288,8 @@ Proposed behavior:
 Route: `/session/:roomId/characters`
 
 - Header: **Select character** and a **Back to session** link.
-- A **Create a character** primary button.
+- A **Create a character** primary button is added with the Phase 7 creator;
+  Phase 6 lists existing characters only.
 - A grid or list of **selectable** campaign characters. Non-selectable
   characters are absent.
 - Each card shows the circular character avatar (initials or image), name,
@@ -903,12 +904,14 @@ route. The returned `/uploads/...` URL is included in the create/update payload.
 ### 9.3 Player HTTP API
 
 Player routes require a participant token in the `x-participant-token` header.
-The GM cookie is also accepted on read-only routes so the GM session can open a
-player's sheet.
+A valid participant token takes precedence on the shared read routes; the GM
+cookie is used only when no participant token is supplied, so the GM can open a
+player's sheet. The room character list also returns the caller's participant
+summary so the selector can identify **Selected by you**.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/rooms/:id/characters` | List selectable characters + assignment status |
+| GET | `/api/rooms/:id/characters` | List selectable characters + assignment status + the caller's participant summary |
 | GET | `/api/rooms/:id/characters/:characterId` | Full sheet |
 | POST | `/api/rooms/:id/characters` | Create a character in the room's campaign |
 | PUT | `/api/rooms/:id/characters/:characterId` | Update, only if assigned to the caller |
@@ -1142,7 +1145,8 @@ Changed client:
   unavailable to other players until released.
 - A small **Clear selection** action releases the current character.
 - A 409 conflict refreshes the list and shows the message.
-- The create button links to `/session/:roomId/characters/new`.
+- The create button links to `/session/:roomId/characters/new` once the Phase 7
+  creator exists; Phase 6 lists existing characters only.
 - Non-selectable characters are absent from the player list. If the GM makes a
   character non-selectable while it is already assigned, the assigned player
   keeps it; the toggle only removes it from the selector for players who have not
@@ -1834,12 +1838,17 @@ Deliverables:
 - Participant-token auth and join redirect.
 - Created-character highlight via `?created=<id>`.
 - Last-played localStorage highlight.
+- Room characters response includes the caller's participant summary so the page
+  can distinguish **Selected by you** from **Selected by another player**.
 - `POST /api/rooms/:id/character-images` with participant auth, the 5 MB limit,
   MIME/extension checks, and `{ url }` response.
 - Shared client upload helper used by the selector and the Phase 7 creator.
 - **Add image** / **Change image** / **Remove image** on the player's selected
   character card, updating `imageUrl` through the player update route and
   refreshing the avatar, token face, and GM list.
+- **Select character** entry point in the player Character tab for both the empty
+  and selected states; the tab shows the assigned character's avatar, name, and
+  class/heritage summary.
 
 Exit criteria:
 

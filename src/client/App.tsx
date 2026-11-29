@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from 'react-router-dom';
 import { CampaignBuilderPage } from './pages/CampaignBuilderPage';
+import { CharacterSelectorPage } from './pages/CharacterSelectorPage';
 import { GmPage } from './pages/GmPage';
 import { GmSessionPage } from './pages/GmSessionPage';
 import { JoinPage } from './pages/JoinPage';
@@ -44,6 +45,10 @@ export function App() {
       <Route path="/gm/campaigns/:campaignId/edit" element={<CampaignBuilderPage />} />
       <Route path="/gm/session" element={<GmSessionPage />} />
       <Route path="/join/:roomId" element={<JoinPage />} />
+      <Route
+        path="/session/:roomId/characters"
+        element={<CharacterSelectorPage />}
+      />
       <Route path="/session/:roomId" element={<SessionPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

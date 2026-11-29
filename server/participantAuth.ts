@@ -78,6 +78,20 @@ export function requireParticipantOrGm(
   const room = loadRoom(req, res);
   if (!room) return;
 
+  // A valid participant token is the most specific identity. This lets a GM
+  // who joined the table (or is testing in the same browser) see the player
+  // view and its selectable-only rules.
+  const participant = participantFromRequest(req, room);
+  if (participant) {
+    (req as ContextRequest).participantContext = {
+      room,
+      participant,
+      gmReader: false,
+    };
+    next();
+    return;
+  }
+
   if (isGmRequest(req)) {
     (req as ContextRequest).participantContext = {
       room,
@@ -88,18 +102,7 @@ export function requireParticipantOrGm(
     return;
   }
 
-  const participant = participantFromRequest(req, room);
-  if (!participant) {
-    res.status(401).json({
-      error: 'Join the session before choosing a character.',
-    });
-    return;
-  }
-
-  (req as ContextRequest).participantContext = {
-    room,
-    participant,
-    gmReader: false,
-  };
-  next();
+  res.status(401).json({
+    error: 'Join the session before choosing a character.',
+  });
 }

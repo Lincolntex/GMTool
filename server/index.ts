@@ -1,6 +1,5 @@
 import 'dotenv/config';
-import crypto from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express, {
@@ -65,19 +64,17 @@ import {
 } from './participantAuth';
 import { getRoomCharacter, listRoomCharacters } from './roomCharacters';
 import { registerSocketHandlers } from './socket';
+import { playerCharacterBody } from './playerCharacterBody';
+import {
+  backgroundImageUpload,
+  characterImageUpload,
+  uploadDir,
+} from './uploads';
 import { pool } from './db/client';
 import { runMigrations } from './db/migrate';
 import { validateDaggerheartCatalog } from '../src/shared/daggerheart/validate';
 
 const PORT = Number(process.env.PORT || 3001);
-const uploadDir = path.resolve('uploads');
-mkdirSync(uploadDir, { recursive: true });
-
-const MIME_EXTENSIONS: Record<string, string> = {
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/webp': '.webp',
-};
 
 const app = express();
 app.disable('x-powered-by');
@@ -92,38 +89,6 @@ app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
   }
   next();
-});
-
-const imageStorage = multer.diskStorage({
-  destination: uploadDir,
-  filename: (_req, file, callback) => {
-    const extension = MIME_EXTENSIONS[file.mimetype] || '';
-    callback(null, `${crypto.randomUUID()}${extension}`);
-  },
-});
-
-const upload = multer({
-  storage: imageStorage,
-  limits: { fileSize: 10 * 1024 * 1024 },
-  fileFilter: (_req, file, callback) => {
-    if (!MIME_EXTENSIONS[file.mimetype]) {
-      callback(new Error('Background must be a PNG, JPEG, or WebP image.'));
-      return;
-    }
-    callback(null, true);
-  },
-});
-
-const characterImageUpload = multer({
-  storage: imageStorage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, callback) => {
-    if (!MIME_EXTENSIONS[file.mimetype]) {
-      callback(new Error('Character image must be a PNG, JPEG, or WebP image.'));
-      return;
-    }
-    callback(null, true);
-  },
 });
 
 const httpServer = createServer(app);
@@ -178,18 +143,6 @@ function broadcastParticipantsAndTokens(room: Room): void {
     gmConnected: Boolean(room.gmSocketId),
   });
   io.to(room.id).emit('tokens:changed', publicTokens(room));
-}
-
-function playerCharacterBody(input: unknown): Record<string, unknown> {
-  const body: Record<string, unknown> =
-    input && typeof input === 'object' && !Array.isArray(input)
-      ? { ...(input as Record<string, unknown>) }
-      : {};
-
-  delete body.imageUrl;
-  delete body.source;
-  delete body.selectable;
-  return body;
 }
 
 app.get(
@@ -273,7 +226,7 @@ app.post(
 );
 
 app.post('/api/uploads', requireGm, (req, res, next) => {
-  upload.single('image')(req, res, (error) => {
+  backgroundImageUpload.single('image')(req, res, (error) => {
     if (error) {
       next(error);
       return;
@@ -286,7 +239,11 @@ app.post('/api/uploads', requireGm, (req, res, next) => {
   });
 });
 
-app.post('/api/character-images', requireGm, (req, res, next) => {
+function uploadCharacterImageRoute(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
   characterImageUpload.single('image')(req, res, (error) => {
     if (error) {
       if (
@@ -307,7 +264,15 @@ app.post('/api/character-images', requireGm, (req, res, next) => {
     }
     res.status(201).json({ url: `/uploads/${req.file.filename}` });
   });
-});
+}
+
+app.post('/api/character-images', requireGm, uploadCharacterImageRoute);
+
+app.post(
+  '/api/rooms/:id/character-images',
+  requireParticipant,
+  uploadCharacterImageRoute,
+);
 
 app.get(
   '/api/campaigns',
@@ -567,9 +532,12 @@ app.get(
   '/api/rooms/:id/characters',
   requireParticipantOrGm,
   asyncHandler(async (req, res) => {
-    const { room, gmReader } = getParticipantContext(req);
+    const { room, participant, gmReader } = getParticipantContext(req);
     const characters = await listRoomCharacters(room, gmReader);
-    res.json({ characters });
+    res.json({
+      characters,
+      participant: participant ? publicParticipant(participant) : null,
+    });
   }),
 );
 
@@ -654,8 +622,7 @@ app.put(
       return;
     }
 
-    const body = playerCharacterBody(req.body);
-    body.imageUrl = existing.imageUrl;
+    const body = playerCharacterBody(req.body, existing.imageUrl);
 
     const character = await updateCampaignCharacter(
       existing.campaignId,

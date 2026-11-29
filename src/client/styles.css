@@ -3220,3 +3220,201 @@ input[type="file"]::file-selector-button {
     justify-content: flex-end;
   }
 }
+
+/* Player character selector */
+
+.notice.success {
+  border-color: rgba(120, 211, 159, 0.4);
+  background: rgba(120, 211, 159, 0.08);
+  color: #b8f0cd;
+}
+
+.selector-page {
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  padding: 24px clamp(14px, 3vw, 28px) 40px;
+}
+
+.selector-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.selector-head h1 {
+  margin: 4px 0 8px;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+}
+
+.selector-head p {
+  margin: 0;
+  max-width: 62ch;
+}
+
+.selector-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.selector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.selector-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.selector-card.is-selected {
+  border-color: rgba(216, 173, 87, 0.55);
+  background: rgba(216, 173, 87, 0.06);
+}
+
+.selector-card.is-taken {
+  opacity: 0.72;
+}
+
+.selector-card.is-created {
+  border-color: rgba(120, 211, 159, 0.45);
+}
+
+.selector-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.selector-card-identity {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.selector-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.selector-card-title h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.selector-card-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.selector-card-badges,
+.selector-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.selector-card-badges:empty {
+  display: none;
+}
+
+.selector-card-actions {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.selector-status {
+  color: #9fe6bd;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.badge.selected-badge {
+  border-color: rgba(111, 207, 151, 0.4);
+  color: #9fe6bd;
+}
+
+.badge.created-badge {
+  border-color: rgba(216, 173, 87, 0.5);
+  color: var(--accent-strong);
+}
+
+.badge.last-played-badge {
+  border-color: rgba(86, 204, 242, 0.4);
+  color: #9fdcf5;
+}
+
+.character-image-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.character-image-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.character-image-input {
+  display: none;
+}
+
+.character-image-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #ffc4c4;
+  font-size: 0.78rem;
+}
+
+.drawer-character-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+}
+
+.drawer-character-identity p {
+  margin: 0;
+}
+
+.drawer-character-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+@media (max-width: 700px) {
+  .selector-head {
+    flex-direction: column;
+  }
+
+  .selector-head .button {
+    width: 100%;
+  }
+
+  .selector-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .selector-card-actions .button {
+    width: 100%;
+  }
+}
