@@ -14,7 +14,7 @@
           // {env:...} resolves empty and plane-mcp-server exits with
           // "PLANE_WORKSPACE_SLUG is not set" (or silently falls back to the
           // Plane cloud API when PLANE_BASE_URL is missing).
-          "PLANE_WORKSPACE_SLUG": "gmtool",
+          "PLANE_WORKSPACE_SLUG": "gm-tool",
           "PLANE_BASE_URL": "https://plane.ldlabs.diy"
         }
       }
