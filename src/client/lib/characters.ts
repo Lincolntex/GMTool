@@ -151,6 +151,26 @@ export function draftToInput(draft: CharacterDraft): CharacterInput {
   };
 }
 
+/** Converts a stored character back to a complete update payload. */
+export function characterToInput(character: CampaignCharacter): CharacterInput {
+  return {
+    name: character.name,
+    pronouns: character.pronouns,
+    classId: character.classId,
+    subclassId: character.subclassId,
+    ancestryId: character.ancestryId,
+    communityId: character.communityId,
+    level: character.level,
+    traits: { ...character.traits },
+    experiences: character.experiences.map((entry) => ({
+      name: entry.name,
+      modifier: entry.modifier,
+    })),
+    domainCardIds: [...character.domainCardIds],
+    imageUrl: character.imageUrl,
+  };
+}
+
 export function validateDraft(draft: CharacterDraft): DraftValidation {
   try {
     const input = validateCharacterInput(draftToInput(draft));
