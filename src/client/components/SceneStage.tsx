@@ -37,6 +37,7 @@ import {
   type SceneCamera,
 } from '../lib/sceneCamera';
 import { tokenInitials, tokenShapeForToken } from '../lib/tokens';
+import { CharacterTokenFace } from './CharacterTokenFace';
 import { GridOverlay } from './GridOverlay';
 import { ShapeIcon, TokenGlyph } from './ShapeIcon';
 
@@ -124,6 +125,37 @@ export function SceneStage({
   const selectedToken = placingTokenId
     ? tokens.find((token) => token.id === placingTokenId) ?? null
     : null;
+
+  function characterForToken(token: TokenInfo) {
+    if (token.kind !== 'player' || !token.ownerId) return null;
+    return (
+      room.participants.find(
+        (participant) => participant.id === token.ownerId,
+      )?.character ?? null
+    );
+  }
+
+  function tokenFace(token: TokenInfo) {
+    if (token.kind !== 'player') {
+      return (
+        <TokenGlyph
+          shape={tokenShapeForToken(token)}
+          color={token.color}
+          label={tokenInitials(token.label)}
+        />
+      );
+    }
+
+    const character = characterForToken(token);
+    return (
+      <CharacterTokenFace
+        shape={tokenShapeForToken(token)}
+        color={token.color}
+        name={character?.name ?? token.label}
+        imageUrl={character?.imageUrl ?? null}
+      />
+    );
+  }
 
   useLayoutEffect(() => {
     setAspect(16 / 9);
@@ -842,11 +874,7 @@ export function SceneStage({
                       style={{ '--token-color': token.color } as CSSProperties}
                       onClick={(event) => handleTokenClick(event, token)}
                     >
-                      <TokenGlyph
-                        shape={tokenShapeForToken(token)}
-                        color={token.color}
-                        label={tokenInitials(token.label)}
-                      />
+                      {tokenFace(token)}
                     </button>
 
                     {selected && token.cell ? (
@@ -885,11 +913,7 @@ export function SceneStage({
                     className="board-token"
                     style={{ '--token-color': selectedToken.color } as CSSProperties}
                   >
-                    <TokenGlyph
-                      shape={tokenShapeForToken(selectedToken)}
-                      color={selectedToken.color}
-                      label={tokenInitials(selectedToken.label)}
-                    />
+                    {tokenFace(selectedToken)}
                   </div>
                 </div>
               ) : null}

@@ -113,6 +113,7 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
     error,
     socket,
     selfId,
+    charactersVersion,
     request,
   } = useRoomSocket({
     roomId: gmRoom.id,
@@ -390,6 +391,7 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
           selfId={selfId}
           placingTokenId={placingTokenId}
           sceneBusy={sceneBusy}
+          charactersVersion={charactersVersion}
           onStartPlacement={setPlacingTokenId}
           onCreateToken={(kind, name) => void createToken(kind, name)}
           onRenameToken={(tokenId, name) => void renameToken(tokenId, name)}

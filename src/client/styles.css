@@ -3571,3 +3571,259 @@ input[type="file"]::file-selector-button {
     flex: 1 1 auto;
   }
 }
+
+/* Character face: the player's shape with the character's initials or image. */
+.character-token-face {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.character-token-face-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+}
+
+.board-token-wrap.selected .character-token-face-svg {
+  filter:
+    drop-shadow(0 0 2px #ffffff)
+    drop-shadow(0 0 5px color-mix(in srgb, var(--token-color, #6fcf97) 70%, transparent))
+    drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+}
+
+.character-token-face-text {
+  fill: #fff;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 2px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* Read-only character sheet shared by the player tab and the GM Stats drawer. */
+.character-sheet {
+  display: grid;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.character-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.character-sheet-identity {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.character-sheet-identity .drawer-character-name {
+  font-size: 1.1rem;
+}
+
+.character-sheet-subline {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.character-sheet-identity .badge {
+  justify-self: start;
+}
+
+.vitals-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vital {
+  display: grid;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.vital-label {
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vital-value {
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.vital-detail {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.sheet-section {
+  display: grid;
+  gap: 8px;
+}
+
+.sheet-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheet-heading {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.trait-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.trait {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.trait-label {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.trait-value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(43, 55, 70, 0.6);
+  font-size: 0.84rem;
+}
+
+.sheet-list li:last-child {
+  border-bottom: 0;
+}
+
+.sheet-list-meta {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: right;
+}
+
+.sheet-features {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-features li {
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.sheet-features li strong {
+  font-size: 0.86rem;
+}
+
+.sheet-feature-source {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sheet-features li p {
+  margin: 0;
+}
+
+.domain-card-groups {
+  display: grid;
+  gap: 14px;
+}
+
+.domain-card-group {
+  display: grid;
+  gap: 8px;
+}
+
+.domain-card-list {
+  display: grid;
+  gap: 8px;
+}
+
+.domain-card-tile {
+  display: grid;
+  gap: 5px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.domain-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.domain-card-head strong {
+  font-size: 0.9rem;
+}
+
+.domain-card-meta {
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-transform: capitalize;
+}
+
+.domain-card-tile p {
+  margin: 0;
+}

@@ -33,6 +33,7 @@ export function useRoomSocket({
   const [error, setError] = useState<string | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [selfId, setSelfId] = useState<string | null>(null);
+  const [charactersVersion, setCharactersVersion] = useState(0);
   const timers = useRef<number[]>([]);
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function useRoomSocket({
     setKicked(false);
     setError(null);
     setSelfId(null);
+    setCharactersVersion(0);
     // The room identity is the reset boundary. The initial room is set by its parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
@@ -86,6 +88,10 @@ export function useRoomSocket({
 
     const handleGridChanged = ({ visible }: { visible: boolean }) => {
       setRoom((previous) => (previous ? { ...previous, gridVisible: visible } : previous));
+    };
+
+    const handleCharactersChanged = () => {
+      setCharactersVersion((current) => current + 1);
     };
 
     const handleParticipants = (payload: ParticipantsUpdate) => {
@@ -154,6 +160,7 @@ export function useRoomSocket({
     nextSocket.on('pointer:end', handlePointerEnd);
     nextSocket.on('pointer:ping', handlePing);
     nextSocket.on('tokens:changed', handleTokensChanged);
+    nextSocket.on('characters:changed', handleCharactersChanged);
     nextSocket.on('grid:changed', handleGridChanged);
     nextSocket.on('scene:changed', handleSceneChanged);
     nextSocket.on('session:ended', handleEnded);
@@ -193,6 +200,7 @@ export function useRoomSocket({
     error,
     socket,
     selfId,
+    charactersVersion,
     request,
   };
 }
