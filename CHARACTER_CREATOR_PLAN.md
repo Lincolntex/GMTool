@@ -1,8 +1,9 @@
 # Character Creator Plan
 
 Status: Approved for implementation. This plan is limited to the character
-creator core. Placement, GM/NPC copy-back, drag-and-drop, per-scene reset, and
-catalog/stat expansion are in `FOLLOW_UPS.md`.
+creator core. Placement, GM/NPC copy-back, drag-and-drop, per-scene reset,
+player character-image upload, and catalog/stat expansion are in
+`FOLLOW_UPS.md`.
 
 ## Revision notes (eighth review)
 
@@ -10,11 +11,13 @@ This revision separates the creator from adjacent session-token work:
 
 - **The plan is split into two documents:**
   - this file covers only the character creator: catalog, persistence,
-    creation/editing, selection, sheet, and token name/face;
+    creation/editing, selection, sheet, token name/face, and GM image upload;
   - `FOLLOW_UPS.md` covers persistent character placement, GM/NPC token
     copy-back, scene preview and drag-and-drop builder placement, per-scene
-    clear placements, expanded catalog, stats adjustments/tracking,
-    between-session editing, and polish.
+    clear placements, player character-image upload, expanded catalog, stats
+    adjustments/tracking, between-session editing, and polish.
+- **Player character-image upload is deferred** (F9). The GM can still upload an
+  image for any character, and existing images still display for players.
 - **Placement, End Session copy-back, campaign scene mapping, and token deletion
   tracking are removed** from the core schema, API, client, acceptance criteria,
   tests, and PRs.
@@ -27,8 +30,8 @@ This revision separates the creator from adjacent session-token work:
 
 | Document | Scope |
 |---|---|
-| `CHARACTER_CREATOR_PLAN.md` | Catalog, character persistence, create/edit/delete, selection, sheet, domain cards, token name/face |
-| `FOLLOW_UPS.md` | Persistent placement, GM/NPC copy-back, scene preview/drag-and-drop, per-scene reset, expanded catalog, stat adjustments/tracking, between-session editing, polish |
+| `CHARACTER_CREATOR_PLAN.md` | Catalog, character persistence, create/edit/delete, selection, sheet, domain cards, token name/face, GM character images |
+| `FOLLOW_UPS.md` | Persistent placement, GM/NPC copy-back, scene preview/drag-and-drop, per-scene reset, player character-image upload, expanded catalog, stat adjustments/tracking, between-session editing, polish |
 
 The creator core must not depend on a follow-up to be usable. A follow-up may
 extend the same tables later with an additive migration.
@@ -136,6 +139,8 @@ clarification questions, and the concerns with suggested solutions.
 - Persistent player accounts. Characters persist in the campaign, but selection
   is per session.
 - Player portraits. Players are represented by name, color, and shape only.
+- Player character-image upload. The GM can upload images; players can view them.
+  Player upload is in `FOLLOW_UPS.md` (F9).
 - Persistent character placement, selection-before-movement, and End Session
   character finalization. These are in `FOLLOW_UPS.md` (F1).
 - Full drag-and-drop character placement in the campaign editor, scene character
@@ -163,7 +168,7 @@ clarification questions, and the concerns with suggested solutions.
 | 4 | Exclusivity | Enforced by a unique partial index on `(room_id, character_id)`. Two players in one room cannot select the same character. |
 | 5 | Write access | The GM can edit any character. The assigned player can edit their character while the session is active. |
 | 6 | Player marker | Shape and color always come from the player login. Players do not have their own portraits; character images are separate. |
-| 7 | Character image | Optional. The GM or a player who can edit the character can upload an image, 5 MB maximum. Until then it shows the character's initials. The image fills the player's token shape. |
+| 7 | Character image | Optional. The **GM** can upload an image, 5 MB maximum. Until then it shows the character's initials. The image fills the player's token shape. Player image upload is deferred to `FOLLOW_UPS.md` (F9). |
 | 8 | Token label | The assigned character's name is the token label and accessible name. The player name appears only in the session Table bar. |
 | 9 | Character avatar | Character avatars in the selector, sheet, and GM list are circles. The board token uses the player's chosen shape. |
 | 10 | Stats | Approved: class/ancestry/community plus traits/cards set the base. Phase one does not expose free-form stat fields. Sourced adjustments and live tracking are in `FOLLOW_UPS.md` (F4). |
@@ -253,7 +258,7 @@ Phase one does not add free-form stat overrides; stats are derived from the
 selected class and heritage so the data stays consistent. Sourced adjustments
 for domain cards and leveling are a later phase.
 
-The character image upload uses a dedicated character-image route with a 5 MB
+The GM character image upload uses a dedicated character-image route with a 5 MB
 limit. The image is square-cropped for the circular avatar and clipped to the
 player's shape on the board token.
 
@@ -320,10 +325,10 @@ A three-step wizard:
    starting HP, and the suggested trait array.
 2. **Heritage** — ancestry and community cards with a ruleset badge and a short
    description.
-3. **Character** — name, pronouns, optional character image, traits prefilled
-   from the class but editable, two experiences, two level-1 domain cards from
-   the class's domains, a preview of the resulting sheet/domain cards, and a
-   review summary. **Create character** saves.
+3. **Character** — name, pronouns, traits prefilled from the class but
+   editable, two experiences, two level-1 domain cards from the class's domains,
+   a preview of the resulting sheet/domain cards, and a review summary.
+   **Create character** saves.
 
 Identity lives at the top of step 3 rather than in a separate step. This matches
 the requested class → heritage → character flow and avoids an almost-empty
@@ -348,8 +353,9 @@ Behavior:
 - Editing an existing character uses the same form at
   `/session/:roomId/characters/:characterId/edit`, prefilled. The server allows
   this only while that character is assigned to the caller.
-- The player image upload uses a dedicated character-image route with a 5 MB
-  limit.
+- The creator does not upload or replace a character image. Player image upload
+  is deferred to `FOLLOW_UPS.md` (F9); the GM manages images for now. A character
+  with an existing GM-uploaded image still displays it.
 - The creator does not show **Selectable**. New characters default to
   selectable; the GM can change that later in the campaign editor.
 
@@ -439,7 +445,7 @@ GM/NPC token copy-back is `FOLLOW_UPS.md` (F2).
 | Create a character from the session | Yes, via campaign editor | Yes |
 | Edit any character | Yes | No |
 | Edit their assigned character | Yes | Yes |
-| Upload a character image | Yes, any character | Yes, their assigned/created character |
+| Upload a character image | Yes, any character | No; player upload is deferred to `FOLLOW_UPS.md` (F9) |
 | Delete a character | Yes | No |
 | Select a character | No assignment override | Yes, for themselves |
 | Clear their selection | Via delete | Yes, via the selector |
@@ -610,7 +616,7 @@ plain TypeScript, shared by the client and server, and validated at startup.
 | `experiences` | jsonb, not null | Two `{ name, modifier }` entries |
 | `equipment` | jsonb, not null | Weapons and armor names |
 | `domain_card_ids` | jsonb, not null | Two catalog ids |
-| `image_url` | text, nullable | `/uploads/<uuid>.<png, jpg, or webp>` |
+| `image_url` | text, nullable | GM-uploaded `/uploads/<uuid>.<png, jpg, or webp>` |
 | `source` | `character_source` enum | `gm` or `player` |
 | `selectable` | boolean, not null, default true | GM **Selectable** toggle; false hides it from the player selector |
 | `created_at` | timestamptz, not null | |
@@ -868,8 +874,9 @@ Validation rules:
 - Non-selectable characters are excluded from player lists and return 404 on
   player reads, unless the character is currently assigned to that participant.
   The GM list and GM reads include them.
-- Players cannot set `source` or `selectable`; the server does. New
-  player-created characters default to selectable.
+- Players cannot set `source`, `selectable`, or `imageUrl`; the server does. New
+  player-created characters default to selectable. GM image upload is the only
+  image path in the core.
 - A player update requires the character to be currently assigned to that
   participant in the active room. The GM can update any character.
 - The server ignores client-supplied derived stats and recalculates them.
@@ -902,14 +909,12 @@ player's sheet.
 | GET | `/api/rooms/:id/characters/:characterId` | Full sheet |
 | POST | `/api/rooms/:id/characters` | Create a character in the room's campaign |
 | PUT | `/api/rooms/:id/characters/:characterId` | Update, only if assigned to the caller |
-| POST | `/api/rooms/:id/character-images` | Upload a character image (participant auth, 5 MB) |
 | PUT | `/api/rooms/:id/character` | Assign the caller to a character |
 | DELETE | `/api/rooms/:id/character` | Clear the caller's assignment |
 
-The image route uses the same MIME/extension checks as backgrounds but a 5 MB
-limit. It returns `{ url }`. The URL is then sent in the character create/update
-payload. It is not attached to a specific character, so the client should remove
-or replace unused images only when the character saves.
+Player character-image upload is deferred to `FOLLOW_UPS.md` (F9). The player
+create/update routes ignore or reject `imageUrl`; only the GM image route can set
+it in the core. A character with a GM-uploaded image still displays it.
 
 The assignment body is `{ "characterId": "<id>" }`. A null or missing id clears
 the assignment.
@@ -1000,12 +1005,14 @@ The creator core does not change token placement or End Session behavior.
 ### 9.7 Security notes
 
 - Never trust a character id from another campaign.
-- Never trust `source`, `selectable`, or derived stats from a player. The server
-  recalculates stats.
+- Never trust `source`, `selectable`, `imageUrl`, or derived stats from a player.
+  The server recalculates stats and ignores player-supplied image URLs in the
+  core.
 - Validate image URLs against the upload path pattern; do not accept arbitrary
   remote URLs.
-- Character-image routes use the same MIME and extension checks as campaign
-  backgrounds, with a 5 MB limit. Background uploads remain at 10 MB.
+- The GM character-image route uses the same MIME and extension checks as
+  campaign backgrounds, with a 5 MB limit. Background uploads remain at 10 MB.
+  Player image upload is deferred to `FOLLOW_UPS.md` (F9).
 - A player update must verify the character is assigned to that participant in
   the active room, not merely that the participant is in the room.
 - Add a per-room upload rate limit later if the app is exposed beyond a private
@@ -1095,8 +1102,8 @@ Changed client:
 - Show a **Selectable** / **Not selectable** badge per row.
 - Deleting a character asks for confirmation; deleting an assigned character
   includes the player name in the warning.
-- Character images use the dedicated 5 MB character-image route; no new GM upload
-  UI is needed beyond the image field in the character form.
+- GM character images use the dedicated 5 MB character-image route; no new GM
+  upload UI is needed beyond the image field in the character form.
 - No scene character selector or preview in the builder. The Characters section
   is the only editor reflection. Drag-and-drop builder placement is
   `FOLLOW_UPS.md` (F5).
@@ -1133,7 +1140,9 @@ Changed client:
 - Show only the `PHASE_ONE_CATALOG` entries.
 - Three steps with local state and a derived preview: Class, Heritage, Character
   details.
-- Character image upload uses `POST /api/rooms/:id/character-images` (5 MB).
+- Character image display comes from the GM-uploaded `imageUrl`. The creator
+  does not expose an upload control for players; player image upload is
+  `FOLLOW_UPS.md` (F9).
 - Save uses `POST /api/rooms/:id/characters`.
 - The creator does not expose **Selectable**; new characters default to
   selectable.
@@ -1263,24 +1272,26 @@ avoids a second permission tier. An unassigned character is read-only to players
 until they select it. After the session ends, the GM handles edits. Consider a
 `gmLocked` flag later if the GM needs to protect pregens from changes.
 
-### 11.7 Character image uploads need two permission paths
+### 11.7 Character image uploads are GM-only for now
 
 **Concern:** Players do not have portraits, but characters can have an image.
 The existing `/api/uploads` route is GM-only, so a player cannot upload their
 character's image through it. Accepting arbitrary image URLs is unsafe and
 fragile.
 
-**Recommendation (confirmed):** Keep two dedicated character-image paths with a 5 MB limit:
+**Recommendation:** The core keeps one dedicated GM character-image path with a
+5 MB limit:
 
 - **GM:** `POST /api/character-images` with GM auth.
-- **Player:** `POST /api/rooms/:id/character-images` with participant-token auth.
+- **Player:** deferred to `FOLLOW_UPS.md` (F9); players can view a GM-uploaded
+  image but cannot upload or replace one in the core.
 
-Both return a `/uploads/...` URL stored on the character as `imageUrl`. Reuse the
-existing multer MIME/extension checks but use a 5 MB limit. Backgrounds stay on
-the existing `POST /api/uploads` route at 10 MB. Add a "Remove image" action.
-Defer orphan-file cleanup; the alpha already leaves unused background uploads
-behind. If no image exists, use the character's initials. The 5 MB tradeoff is
-in section 11.24.
+The GM route returns a `/uploads/...` URL stored on the character as `imageUrl`.
+Reuse the existing multer MIME/extension checks but use a 5 MB limit.
+Backgrounds stay on the existing `POST /api/uploads` route at 10 MB. Add a
+"Remove image" action in the GM form. Defer orphan-file cleanup; the alpha
+already leaves unused background uploads behind. If no image exists, use the
+character's initials. The 5 MB tradeoff is in section 11.24.
 
 ### 11.8 The character image and the player marker are separate
 
@@ -1464,8 +1475,6 @@ character selection; that rule ships with persistent placement.
 
 ### 11.24 Image clipping and upload size
 
-### 11.24 Image clipping and upload size
-
 **Concern:** Clipping an uploaded image into seven shapes adds SVG clip-path
 work, and large images can bloat payloads.
 
@@ -1474,7 +1483,8 @@ work, and large images can bloat payloads.
 - Use SVG `<clipPath>` with the existing shape geometry; draw a neutral outline
   on top when an image is present.
 - Use `preserveAspectRatio="xMidYMid slice"` for a square crop.
-- Use a **5 MB** limit for character images; keep backgrounds at 10 MB. Add
+- Use a **5 MB** limit for the GM character-image upload; keep backgrounds at
+  10 MB. Player image upload is deferred to `FOLLOW_UPS.md` (F9). Add
   client-side downscaling to roughly 1024×1024 later.
 - No new animation; respect reduced motion if a fade is added.
 - Test the heart, teardrop, star, and diamond, which have the most complex
@@ -1645,7 +1655,7 @@ expansion are **not** in this order. They are in `FOLLOW_UPS.md`.
 | 1 | Shared types + starter catalog | — | Typecheck, catalog validator, enabled ids | PR 1 |
 | 2 | Schema, migration, hydration | 1 | Migration on Docker DB, hydration, copy | PR 2 |
 | 3 | GM character API + GM image upload | 2 | GM CRUD, validation, image, delete | PR 3 |
-| 4 | Player API, assignment, player image upload | 3 | Exclusivity, switch, reload, image, selectable | PR 4 |
+| 4 | Player API and assignment | 3 | Exclusivity, switch, reload, selectable | PR 4 |
 | 5 | GM campaign editor Characters section | 3 | Add/edit/delete, Selectable, save check | PR 5 |
 | 6 | Player selector | 4, 5 | Select, taken, clear, last-played | PR 6 |
 | 7 | 3-step creator + player editing | 6 | Create all starter classes, validation, edit | PR 7 |
@@ -1730,21 +1740,21 @@ Exit criteria:
 - A character image URL is stored and resolved; initials are the fallback.
 - No browser console errors during the GM flow.
 
-### Phase 4 — Player API, assignment, and player image upload
+### Phase 4 — Player API and assignment
 
 Deliverables:
 
 - `requireParticipant` helper.
 - Room character list/get/create/update routes, filtered to selectable
   characters for players.
-- `POST /api/rooms/:id/character-images` for 5 MB character images.
 - `PUT/DELETE /api/rooms/:id/character` assignment; no GM assignment override.
 - `setParticipantCharacter` and `clearParticipantCharacter` in `server/rooms.ts`.
 - Unique-violation handling.
 - Token label and face updates across every scene.
 - `participants:update`, `tokens:changed`, and `characters:changed` broadcasts.
 - GM cookie access on room read routes.
-- Player update allowed only for the assigned character.
+- Player update allowed only for the assigned character and must not set
+  `imageUrl`, `source`, or `selectable`.
 
 Exit criteria:
 
@@ -1753,10 +1763,10 @@ Exit criteria:
 - Reload and reconnect restore the assignment.
 - Kicking a participant frees the character.
 - The token label and face change in all scenes.
-- A player can upload a character image.
 - A player cannot create a character in a room without a campaign.
 - A player cannot edit another player's character.
 - A player can edit the character assigned to them.
+- A player cannot set or upload a character image in the core (F9).
 
 ### Phase 5 — Campaign builder Characters section
 
@@ -1821,8 +1831,8 @@ Deliverables:
   `/session/:roomId/characters/:characterId/edit` routes.
 - Three-step wizard with sticky summary: Class, Heritage, Character details.
 - Identity fields at the top of step 3.
-- Character image upload and removal through the 5 MB player character-image
-  route.
+- No character-image upload or removal control; player image upload is
+  `FOLLOW_UPS.md` (F9). An existing GM-uploaded image still displays.
 - Trait editing, two experiences, two level-1 domain cards from the starter
   catalog.
 - Shared derivation preview.
@@ -1839,7 +1849,8 @@ Exit criteria:
 - Changing class clears invalid subclass/card selections.
 - The review step matches the saved sheet.
 - The new character appears in the selector and the GM campaign list.
-- A player can upload a character image; initials are the fallback.
+- A player cannot upload a character image in the core; initials or a
+  GM-uploaded image are shown.
 - A player can edit the assigned character.
 - The form is usable at 390 px and with the keyboard.
 - Double-submit is prevented.
@@ -1938,13 +1949,15 @@ catalog, stats adjustments/tracking, between-session editing, and polish are in
   color appears only in pings and the Table bar.
 - The token label becomes the character name.
 - The Table bar shows the player name only.
-- The character image is optional; initials are the fallback. Character images
-  use a 5 MB limit.
+- The character image is optional; initials are the fallback. GM character
+  images use a 5 MB limit.
 - Players do not have portraits.
-- A player can upload a character image; the GM can upload for any character.
+- The GM can upload an image for any character. Player image upload is deferred
+  to `FOLLOW_UPS.md` (F9).
 - The GM can view a player's character sheet from the token Stats button.
 - A player can edit the character assigned to them.
-- Players cannot edit another player's character or set `selectable`/`source`.
+- Players cannot edit another player's character or set
+  `selectable`/`source`/`imageUrl`.
   Phase one has no free-form stat fields.
 - The creator uses three steps: Class, Heritage, Character details.
 - The last-played hint highlights the character this browser selected last.
@@ -1995,7 +2008,7 @@ exact issue. Do not substitute a different database or port.
 | 11 | Player opens the selector | Selectable characters and statuses are correct |
 | 12 | Player creates a Core character | Saved, returned to selector, highlighted |
 | 13 | Player creates a Hope & Fear character | Saved with the correct ruleset |
-| 14 | Player uploads a character image | Token and avatar show the image |
+| 14 | Player tries to upload a character image | No player image route; upload deferred to `FOLLOW_UPS.md` (F9) |
 | 15 | Player selects a character | Token label/face update; shape stays; image uses neutral outline |
 | 16 | Second player tries the same character | Disabled card; direct request returns 409 |
 | 17 | Player switches characters | Old character released; new sheet and face |
@@ -2007,7 +2020,7 @@ exact issue. Do not substitute a different database or port.
 | 23 | GM kicks a player | Character is freed and selectable again |
 | 24 | Player edits their assigned character | Allowed; validation enforced |
 | 25 | Player edits another player's character | Rejected |
-| 26 | Player tries to set selectable/source/stat fields | Server ignores or rejects |
+| 26 | Player tries to set selectable/source/imageUrl/stat fields | Server ignores or rejects |
 | 27 | Room without a campaign | Player creation is rejected with a clear message |
 | 28 | Copy campaign | Characters are copied |
 | 29 | Delete campaign | Characters are deleted by cascade |
@@ -2025,7 +2038,7 @@ exact issue. Do not substitute a different database or port.
 | 41 | Non-selectable character already assigned | Assigned player keeps the sheet; selector hides it |
 | 42 | Player stat management | Base stats derived; no free-form fields |
 | 43 | Creator flow | Three steps: Class, Heritage, Character details |
-| 44 | 5 MB character image | Accepted at or under 5 MB; over 5 MB rejected |
+| 44 | 5 MB GM character image | Accepted at or under 5 MB; over 5 MB rejected |
 | 45 | Image token outline | Neutral outline; player color only pings/Table bar |
 | 46 | **Select character** button | Same label before and after selection |
 | 47 | No GM assignment override | GM cannot assign; player switches in selector |
@@ -2040,7 +2053,7 @@ exact issue. Do not substitute a different database or port.
 ### Database checks
 
 - `campaign_characters` rows match the UI.
-- `image_url` stores the uploaded path; removing the image clears it.
+- `image_url` stores the GM-uploaded path; removing the image clears it.
 - `selectable` defaults true and filters the player selector.
 - `room_participants.character_id` is set and cleared correctly.
 - The unique index rejects a duplicate assignment.
@@ -2059,7 +2072,7 @@ exact issue. Do not substitute a different database or port.
 | Two players share a sheet | Unique partial index + 409 handling |
 | Player edits another sheet | Server checks assignment; GM-only campaign routes |
 | Player edits a GM pregen | Accepted for now; add a `gmLocked` flag if needed |
-| Player uploads malicious files | Reuse multer MIME/extension/size checks; validate URL |
+| GM uploads malicious files | Reuse multer MIME/extension/size checks; validate URL |
 | SRD licensing mistake | Use SRD 2.0 only; add attribution; no official art/logos |
 | Catalog typo breaks creation | Startup catalog validator + `check:catalog` |
 | Migration breaks existing data | Additive migration; test on the Docker DB; no destructive SQL |
@@ -2098,19 +2111,20 @@ Keep each branch focused, per `AGENTS.md`. Merge in order.
    - Character CRUD service, validation/derivation, `selectable`, 5 MB GM image
      route, broadcast, delete cleanup.
    - GM HTTP routes and focused API tests.
-4. **PR 4 — Player API, assignment, player image upload**
+4. **PR 4 — Player API and assignment**
    - `requireParticipant`, selectable list/get, create/update-assigned,
-     5 MB player image route, assignment/clear, exclusivity, token label/face,
-     broadcasts.
+     assignment/clear, exclusivity, token label/face, broadcasts.
+   - Player update must not set `imageUrl`, `source`, or `selectable`.
 5. **PR 5 — GM campaign editor Characters section**
-   - Characters card, modal form, **Selectable** toggle, image, delete,
+   - Characters card, modal form, **Selectable** toggle, GM image upload, delete,
      Save Campaign stay-and-check, layout.
 6. **PR 6 — Player selector**
    - **Select character** page, availability, clear selection, last-played hint.
    - Uses GM-created characters only; no creator yet.
 7. **PR 7 — 3-step creator and player editing**
-   - Class → Heritage → Character details, image, traits, experiences, cards,
+   - Class → Heritage → Character details, traits, experiences, cards,
      validation, post-save highlight, edit assigned character.
+   - No player image upload; existing GM images display. F9 adds player upload.
 8. **PR 8 — Character sheet, domain cards, token face**
    - Character sheet, domain cards, GM Stats, token label/face, neutral image
      outline, Table bar player name only.
@@ -2122,7 +2136,7 @@ Keep each branch focused, per `AGENTS.md`. Merge in order.
 After the core: `FOLLOW_UPS.md` F1 persistent placement, F2 required GM/NPC
 copy-back, F3 expanded catalog, F4 stats adjustments/tracking, F5 scene
 preview/drag-and-drop, F6 per-scene clear placements, F7 between-session editing,
-F8 polish.
+F8 polish, F9 player character-image upload.
 
 Each PR should include its own focused tests and documentation updates. Merge
 each PR before starting the next branch unless a deliberate stack is approved.
@@ -2228,7 +2242,8 @@ Confirmed:
 - [x] **Select character** terminology; clear selection in the selector; no GM
       assignment override.
 - [x] Three-step creator: Class, Heritage, Character details.
-- [x] 5 MB character-image limit.
+- [x] 5 MB GM character-image limit.
+- [x] Player character-image upload deferred to `FOLLOW_UPS.md` F9.
 - [x] Neutral token outline when an image is present.
 - [x] Last-played localStorage hint.
 - [x] No scene character selector, preview, or drag-and-drop builder placement;
@@ -2262,6 +2277,7 @@ All deferred work is in `FOLLOW_UPS.md`:
 - **F6** — per-scene clear placements.
 - **F7** — between-session player editing and level-up.
 - **F8** — polish and long-term work.
+- **F9** — player character-image upload.
 
 Do not duplicate those details here. Update `FOLLOW_UPS.md` when a deferred item
 is implemented or reprioritized.

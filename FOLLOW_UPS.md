@@ -6,7 +6,8 @@ Status: Deferred work outside the character creator core. The core plan is
 This file is the single home for character, session-token, campaign, and rules
 work that is intentionally not part of the character creator implementation.
 Keeping it separate lets the creator ship in small, testable PRs without
-carrying placement, token copy-back, builder drag-and-drop, or rules expansion.
+carrying placement, token copy-back, builder drag-and-drop, rules expansion, or
+player image uploads.
 
 ## Scope boundary
 
@@ -18,11 +19,12 @@ The creator core is complete when a character can be:
 - displayed in the Character and Domain cards tabs;
 - shown on the player's token as a name and face, using the player's shape and
   color rules;
+- given a GM-uploaded image;
 - deleted with assignments and token faces cleaned up.
 
 The creator core does **not** persist token positions, reset scene placements,
-sync session GM/NPC tokens back to the campaign, or expand the starter catalog.
-Those are follow-ups.
+sync session GM/NPC tokens back to the campaign, expand the starter catalog, or
+let players upload character images. Those are follow-ups.
 
 ## Follow-up order
 
@@ -36,6 +38,7 @@ Those are follow-ups.
 | F6 | Per-scene clear placements | F1 | Optional | Reset one scene without deleting characters, tokens, or assignments |
 | F7 | Between-session player editing and level-up | Creator core | Deferred | Requires an identity decision |
 | F8 | Polish and long-term | Ongoing | Later | Image cleanup, GM lock, import/export, NPC stats, roster, tests |
+| F9 | Player character-image upload | Creator core | Small follow-up | 5 MB participant route; player can upload/remove their character image |
 
 **Important:** F2 is required before live token creation is considered a complete
 feature. A token created during a session is otherwise lost on relaunch.
@@ -364,6 +367,53 @@ Do not add a browser-local identity in the creator core.
 - Homebrew classes, ancestries, communities, and cards.
 - Automated tests for catalog, derivation, placement, assignment, and copy-back.
 
+## F9 — Player character-image upload
+
+**Status:** Deferred from the creator core. The GM can upload images in the core;
+players can view them. This follow-up adds the participant upload path.
+
+### Behavior
+
+- Add `POST /api/rooms/:id/character-images` with participant-token auth and a
+  5 MB limit.
+- The route returns `{ url }`; the client sends that URL in the character
+  create/update payload. The upload is not attached to a character.
+- The player creator and edit form gain an optional image field and a **Remove
+  image** action.
+- A player may include a returned upload URL when creating a character. When
+  updating, the player may set `imageUrl` only for the character assigned to
+  them. The server validates the upload path pattern and rejects arbitrary
+  remote URLs.
+- The GM route and GM image field remain unchanged.
+- Existing images display exactly as they do in the core: circular avatars in the
+  selector/sheet/GM list and the image clipped to the player's token shape.
+
+### Security
+
+- Require a valid participant token and an active room.
+- Creating with an image requires the room to have a campaign.
+- Updating an image requires the character to belong to the room's campaign and
+  be assigned to the caller.
+- Reuse the existing multer MIME/extension checks with the 5 MB character-image
+  limit. Backgrounds stay at 10 MB.
+- Never accept an arbitrary image URL.
+- Orphan-file cleanup remains F8.
+
+### Acceptance
+
+- A player can upload and remove an image for their created or assigned character.
+- Over 5 MB is rejected with a clear message.
+- A player cannot set an arbitrary remote URL or attach an upload to another
+  player's character.
+- The token, selector avatar, sheet avatar, and GM list show the image.
+- Initials remain the fallback when no image exists.
+- The GM image path still works.
+
+**Dependency:** creator core.
+
+**Gate:** participant upload route, assignment check, 5 MB enforcement, and image
+display all pass.
+
 ## What remains in the creator core
 
 The creator plan keeps only:
@@ -371,7 +421,7 @@ The creator plan keeps only:
 - shared types, starter catalog, derivation, validation, and attribution;
 - the campaign character table and participant assignment;
 - GM character CRUD and GM image upload;
-- player character create/update, assignment, and player image upload;
+- player character create/update and assignment, without player image upload;
 - the campaign editor's Characters section, including **Selectable**;
 - the player selector, **Select character**, clear selection, and last-played hint;
 - the three-step Class → Heritage → Character details creator;
@@ -379,4 +429,5 @@ The creator plan keeps only:
 - creator-focused docs, verification, and acceptance tests.
 
 Everything about where a token sits, resetting a scene, syncing session tokens
-back to the campaign, or expanding the rules content lives here.
+back to the campaign, expanding the rules content, or letting players upload
+character images lives here.
