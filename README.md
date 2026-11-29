@@ -111,6 +111,54 @@ The Express server serves the built client and the API from one process.
 
 ---
 
+## Run with Docker
+
+The `Dockerfile` builds a single deployment image containing the app server and the built
+client. PostgreSQL is **not** part of the image; point `DATABASE_URL` at a separate database.
+
+Build the image:
+
+```powershell
+docker build -t gmtool .
+```
+
+Run it:
+
+```powershell
+docker run -d --name gmtool `
+  -p 3001:3001 `
+  -e DATABASE_URL="postgres://user:password@db-host:5432/gmtool" `
+  -e GM_PASSPHRASE="your-passphrase" `
+  -e GM_SECRET="a-long-random-string" `
+  -v gmtool_uploads:/app/uploads `
+  gmtool
+```
+
+Open `http://localhost:3001/gm`.
+
+Environment variables:
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL 16+ connection string. |
+| `GM_PASSPHRASE` | Yes | Passphrase for the GM console. The default `gm-alpha` only suits local testing. |
+| `GM_SECRET` | Recommended | Keeps GM login cookies valid across restarts. |
+| `PORT` | No | Server port inside the container. Defaults to `3001`. |
+
+Notes:
+
+- The container applies pending Drizzle migrations on startup, so the database role in
+  `DATABASE_URL` needs permission to create and alter tables.
+- `/api/health` reports the database status; the image health check turns healthy once the
+  server can reach PostgreSQL.
+- Background and character images are written to `/app/uploads`. Mount a volume there so uploads
+  survive container replacement, and make sure a bind-mounted directory is writable by the
+  image's `node` user (UID 1000).
+- If the database runs on the Docker host, use an address the container can reach, such as
+  `host.docker.internal` on Docker Desktop.
+
+---
+
 ## First test
 
 1. Open the GM console and enter the passphrase.
