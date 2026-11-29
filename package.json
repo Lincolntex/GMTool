@@ -17,7 +17,8 @@
     "db:studio": "drizzle-kit studio",
     "check:catalog": "tsx scripts/check-catalog.ts",
     "check:character-schema": "tsx scripts/check-character-schema.ts",
-    "check:character-api": "tsx scripts/check-character-api.ts"
+    "check:character-api": "tsx scripts/check-character-api.ts",
+    "check:character-assignment": "tsx scripts/check-character-assignment.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
