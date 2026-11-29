@@ -590,7 +590,10 @@ app.get(
       return;
     }
 
-    res.json({ character });
+    res.json({
+      character,
+      participant: participant ? publicParticipant(participant) : null,
+    });
   }),
 );
 

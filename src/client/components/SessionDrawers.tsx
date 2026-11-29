@@ -631,6 +631,14 @@ export function SessionDrawers({
                   >
                     Select character
                   </Link>
+                  {selfCharacter ? (
+                    <Link
+                      className="button small"
+                      to={`/session/${room.id}/characters/${selfCharacter.id}/edit`}
+                    >
+                      Edit character
+                    </Link>
+                  ) : null}
                 </div>
 
                 <p className="muted small">{room.title}</p>

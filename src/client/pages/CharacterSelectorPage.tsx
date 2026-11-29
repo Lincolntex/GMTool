@@ -265,16 +265,24 @@ function CharacterSelector({ roomId, token }: { roomId: string; token: string })
             </p>
             {room ? <p className="muted small">{room.title}</p> : null}
           </div>
-          {selfCharacter ? (
-            <button
-              className="button ghost"
-              type="button"
-              onClick={() => void clearSelection()}
-              disabled={clearing}
+          <div className="selector-head-actions">
+            <Link
+              className="button primary"
+              to={`/session/${roomId}/characters/new`}
             >
-              {clearing ? 'Clearing...' : 'Clear selection'}
-            </button>
-          ) : null}
+              Create a character
+            </Link>
+            {selfCharacter ? (
+              <button
+                className="button ghost"
+                type="button"
+                onClick={() => void clearSelection()}
+                disabled={clearing}
+              >
+                {clearing ? 'Clearing...' : 'Clear selection'}
+              </button>
+            ) : null}
+          </div>
         </header>
 
         {error ? (
@@ -314,10 +322,18 @@ function CharacterSelector({ roomId, token }: { roomId: string; token: string })
         ) : null}
 
         {characters.length === 0 ? (
-          <p className="character-empty">
-            No characters are available for this session yet. Ask the GM to add
-            one to the campaign.
-          </p>
+          <div className="character-empty selector-empty">
+            <p>
+              No characters are available for this session yet. Create one, or
+              ask the GM to add one to the campaign.
+            </p>
+            <Link
+              className="button primary"
+              to={`/session/${roomId}/characters/new`}
+            >
+              Create a character
+            </Link>
+          </div>
         ) : (
           <div className="selector-grid">
             {characters.map((character) => {

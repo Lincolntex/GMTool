@@ -13,8 +13,8 @@ interface CharacterImageFieldProps {
   imageUrl: string | null;
   showAvatar?: boolean;
   disabled?: boolean;
-  onUploaded: (url: string) => Promise<void>;
-  onRemoved: () => Promise<void>;
+  onUploaded: (url: string) => void | Promise<void>;
+  onRemoved: () => void | Promise<void>;
 }
 
 function errorMessage(error: unknown): string {
