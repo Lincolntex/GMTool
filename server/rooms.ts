@@ -619,6 +619,85 @@ export function publicTokens(room: Room): TokenInfo[] {
   }));
 }
 
+/**
+ * Refreshes the assigned character summary and token labels for a character
+ * that changed. Returns the number of affected participants.
+ */
+export async function refreshCharacterInRoom(
+  room: Room,
+  character: PublicCharacterSummary,
+): Promise<number> {
+  const assigned = [...room.participants.values()].filter(
+    (participant) => participant.character?.id === character.id,
+  );
+  if (assigned.length === 0) return 0;
+
+  const participantIds = assigned.map((participant) => participant.id);
+  await db
+    .update(roomTokens)
+    .set({ label: character.name })
+    .where(inArray(roomTokens.ownerParticipantId, participantIds));
+
+  for (const participant of assigned) {
+    participant.character = { ...character };
+    for (const scene of room.scenes) {
+      for (const token of scene.tokens) {
+        if (token.ownerId === participant.id) {
+          token.label = character.name;
+        }
+      }
+    }
+  }
+
+  return assigned.length;
+}
+
+/**
+ * Clears deleted-character assignments for the active room and resets token
+ * labels to the player names. The database FK also nulls character ids.
+ */
+export async function clearCharacterAssignments(
+  room: Room,
+  characterId: string,
+): Promise<number> {
+  const assigned = [...room.participants.values()].filter(
+    (participant) => participant.character?.id === characterId,
+  );
+  if (assigned.length === 0) return 0;
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(roomParticipants)
+      .set({ characterId: null })
+      .where(
+        and(
+          eq(roomParticipants.roomId, room.id),
+          eq(roomParticipants.characterId, characterId),
+        ),
+      );
+
+    for (const participant of assigned) {
+      await tx
+        .update(roomTokens)
+        .set({ label: participant.name })
+        .where(eq(roomTokens.ownerParticipantId, participant.id));
+    }
+  });
+
+  for (const participant of assigned) {
+    participant.character = null;
+    for (const scene of room.scenes) {
+      for (const token of scene.tokens) {
+        if (token.ownerId === participant.id) {
+          token.label = participant.name;
+        }
+      }
+    }
+  }
+
+  return assigned.length;
+}
+
 export async function createGmToken(
   room: Room,
   kind: 'enemy' | 'npc',

@@ -58,8 +58,8 @@ export interface CharacterInput {
   imageUrl: string | null;
 }
 
-/** Numbers and feature labels derived from the catalog and the character's choices. */
-export interface DerivedCharacterSheet {
+/** Numeric sheet values stored on a character row. */
+export interface CharacterSheetSnapshot {
   ruleset: CharacterRuleset;
   level: number;
   evasion: number;
@@ -71,11 +71,15 @@ export interface DerivedCharacterSheet {
   experiences: CharacterExperience[];
   equipment: CharacterEquipment;
   domainCardIds: string[];
+}
+
+/** Numbers and feature labels derived from the catalog and the character's choices. */
+export interface DerivedCharacterSheet extends CharacterSheetSnapshot {
   features: CharacterFeature[];
 }
 
 /** Durable row shape returned by the server for a campaign character. */
-export interface CampaignCharacter extends DerivedCharacterSheet {
+export interface CampaignCharacter extends CharacterSheetSnapshot {
   id: string;
   campaignId: string;
   name: string;
