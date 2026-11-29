@@ -1,0 +1,23 @@
+{  
+    "$schema": "https://opencode.ai/config.json",
+    "lsp": true,
+    "mcp": {
+    "servers": {
+      "plane": {
+        "type": "local",
+        "command": ["uvx", "--from", "plane-mcp-server==0.3.5", "plane-mcp-server", "stdio"],
+        "environment": {
+          "PLANE_API_KEY": "{env:PLANE_API_KEY}",
+          // Not secrets (they're in AGENTS.md / the Plane board URL); literal so
+          // the connection doesn't depend on the daemon's env snapshot. If the
+          // daemon was started before these were exported (stale ~/.zshrc env),
+          // {env:...} resolves empty and plane-mcp-server exits with
+          // "PLANE_WORKSPACE_SLUG is not set" (or silently falls back to the
+          // Plane cloud API when PLANE_BASE_URL is missing).
+          "PLANE_WORKSPACE_SLUG": "gmtool",
+          "PLANE_BASE_URL": "https://plane.ldlabs.diy"
+        }
+      }
+    }
+  }
+}
