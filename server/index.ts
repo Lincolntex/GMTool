@@ -43,6 +43,7 @@ import {
 import { registerSocketHandlers } from './socket';
 import { pool } from './db/client';
 import { runMigrations } from './db/migrate';
+import { validateDaggerheartCatalog } from '../src/shared/daggerheart/validate';
 
 const PORT = Number(process.env.PORT || 3001);
 const uploadDir = path.resolve('uploads');
@@ -461,6 +462,7 @@ app.use(
 );
 
 async function start(): Promise<void> {
+  validateDaggerheartCatalog();
   await runMigrations();
   await hydrateActiveRoom();
 

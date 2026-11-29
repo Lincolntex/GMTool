@@ -14,7 +14,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:app": "tsx server/db/migrate.ts",
     "db:check": "drizzle-kit check",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "check:catalog": "tsx scripts/check-catalog.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

@@ -1,0 +1,443 @@
+import { DAGGERHEART_CATALOG, PHASE_ONE_CATALOG } from './catalog';
+import { CHARACTER_TRAIT_KEYS } from './derive';
+import type {
+  CharacterDomainCardType,
+  CharacterTraits,
+  DaggerheartCatalog,
+  PhaseOneCatalog,
+} from './types';
+
+const EXPECTED_PHASE_ONE_COUNTS = {
+  classes: 4,
+  subclasses: 8,
+  ancestries: 6,
+  communities: 4,
+  domains: 6,
+  cards: 18,
+  armor: 4,
+} as const;
+
+const CARDS_PER_ENABLED_DOMAIN = 3;
+const CLASS_CARDS_AVAILABLE = 6;
+
+const CARD_TYPES: readonly CharacterDomainCardType[] = [
+  'ability',
+  'spell',
+  'grimoire',
+];
+
+export interface CatalogIssue {
+  path: string;
+  message: string;
+}
+
+export class CatalogValidationError extends Error {
+  readonly issues: CatalogIssue[];
+
+  constructor(issues: CatalogIssue[]) {
+    super(
+      `Daggerheart catalog validation failed with ${issues.length} issue(s): ${issues
+        .map((issue) => `${issue.path}: ${issue.message}`)
+        .join(' ')}`,
+    );
+    this.name = 'CatalogValidationError';
+    this.issues = issues;
+  }
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function validateTraits(
+  traits: CharacterTraits,
+  path: string,
+  addIssue: (path: string, message: string) => void,
+): void {
+  for (const trait of CHARACTER_TRAIT_KEYS) {
+    const amount = traits[trait];
+    if (!Number.isInteger(amount) || amount < -1 || amount > 2) {
+      addIssue(
+        `${path}.suggestedTraits.${trait}`,
+        'Suggested trait values must be integers between -1 and +2.',
+      );
+    }
+  }
+}
+
+/**
+ * Checks the catalog and the enabled phase-one slice at startup and in
+ * `npm run check:catalog`. Throws `CatalogValidationError` with every issue.
+ */
+export function validateDaggerheartCatalog(
+  catalog: DaggerheartCatalog = DAGGERHEART_CATALOG,
+  enabled: PhaseOneCatalog = PHASE_ONE_CATALOG,
+): void {
+  const issues: CatalogIssue[] = [];
+  const addIssue = (path: string, message: string): void => {
+    issues.push({ path, message });
+  };
+
+  const collections: Array<[string, Array<{ id: string }>]> = [
+    ['classes', catalog.classes],
+    ['subclasses', catalog.subclasses],
+    ['ancestries', catalog.ancestries],
+    ['communities', catalog.communities],
+    ['domains', catalog.domains],
+    ['cards', catalog.cards],
+    ['armor', catalog.armor],
+  ];
+
+  const allIds = new Map<string, string>();
+  for (const [collectionName, entries] of collections) {
+    const localIds = new Set<string>();
+    for (const entry of entries) {
+      if (!isNonEmptyString(entry.id)) {
+        addIssue(`${collectionName}[]`, 'Every entry needs a non-empty id.');
+        continue;
+      }
+      if (localIds.has(entry.id)) {
+        addIssue(
+          `${collectionName}[${entry.id}]`,
+          'Duplicate id within this collection.',
+        );
+      }
+      localIds.add(entry.id);
+
+      const existingCollection = allIds.get(entry.id);
+      if (existingCollection) {
+        addIssue(
+          `${collectionName}[${entry.id}]`,
+          `Id is already used by ${existingCollection}.`,
+        );
+      } else {
+        allIds.set(entry.id, collectionName);
+      }
+    }
+  }
+
+  for (const classRecord of catalog.classes) {
+    const path = `classes[${classRecord.id}]`;
+    if (!isNonEmptyString(classRecord.name)) {
+      addIssue(path, 'Class name is required.');
+    }
+    if (!isNonEmptyString(classRecord.summary)) {
+      addIssue(path, 'Class summary is required.');
+    }
+    if (!Number.isInteger(classRecord.startingEvasion) || classRecord.startingEvasion < 1) {
+      addIssue(path, 'Starting Evasion must be a positive integer.');
+    }
+    if (!Number.isInteger(classRecord.startingHp) || classRecord.startingHp < 1) {
+      addIssue(path, 'Starting HP must be a positive integer.');
+    }
+
+    validateTraits(classRecord.suggestedTraits, path, addIssue);
+
+    if (classRecord.domains.length !== 2) {
+      addIssue(path, 'A class must have exactly two domains.');
+    }
+    for (const domainId of classRecord.domains) {
+      if (!catalog.domains.some((domain) => domain.id === domainId)) {
+        addIssue(path, `Unknown domain id: ${domainId}`);
+      }
+    }
+
+    if (classRecord.subclassIds.length !== 2) {
+      addIssue(path, 'A class must have exactly two subclasses.');
+    }
+    for (const subclassId of classRecord.subclassIds) {
+      const subclass = catalog.subclasses.find(
+        (entry) => entry.id === subclassId,
+      );
+      if (!subclass) {
+        addIssue(path, `Unknown subclass id: ${subclassId}`);
+      } else if (subclass.classId !== classRecord.id) {
+        addIssue(path, `Subclass ${subclass.id} belongs to ${subclass.classId}.`);
+      }
+    }
+
+    const armor = catalog.armor.find(
+      (entry) => entry.id === classRecord.armorId,
+    );
+    if (!armor) {
+      addIssue(path, `Unknown armor id: ${classRecord.armorId}`);
+    } else if (armor.name !== classRecord.suggestedEquipment.armor) {
+      addIssue(
+        path,
+        'Suggested equipment armor name does not match the selected armor.',
+      );
+    }
+
+    if (!isNonEmptyString(classRecord.suggestedEquipment.primaryWeapon)) {
+      addIssue(path, 'Suggested primary weapon is required.');
+    }
+    if (
+      classRecord.suggestedEquipment.secondaryWeapon !== null &&
+      !isNonEmptyString(classRecord.suggestedEquipment.secondaryWeapon)
+    ) {
+      addIssue(path, 'Suggested secondary weapon must be a name or null.');
+    }
+    if (!isNonEmptyString(classRecord.hopeFeature.name)) {
+      addIssue(path, 'Hope feature name is required.');
+    }
+    if (!isNonEmptyString(classRecord.hopeFeature.summary)) {
+      addIssue(path, 'Hope feature summary is required.');
+    }
+    if (classRecord.classFeatures.length === 0) {
+      addIssue(path, 'At least one class feature is required.');
+    }
+    for (const feature of classRecord.classFeatures) {
+      if (!isNonEmptyString(feature.name) || !isNonEmptyString(feature.summary)) {
+        addIssue(path, 'Class features need a name and summary.');
+      }
+    }
+  }
+
+  for (const subclass of catalog.subclasses) {
+    const path = `subclasses[${subclass.id}]`;
+    if (!isNonEmptyString(subclass.name)) {
+      addIssue(path, 'Subclass name is required.');
+    }
+    if (!isNonEmptyString(subclass.summary)) {
+      addIssue(path, 'Subclass summary is required.');
+    }
+    if (!catalog.classes.some((entry) => entry.id === subclass.classId)) {
+      addIssue(path, `Unknown class id: ${subclass.classId}`);
+    }
+  }
+
+  for (const ancestry of catalog.ancestries) {
+    const path = `ancestries[${ancestry.id}]`;
+    if (!isNonEmptyString(ancestry.name)) {
+      addIssue(path, 'Ancestry name is required.');
+    }
+    if (!isNonEmptyString(ancestry.summary)) {
+      addIssue(path, 'Ancestry summary is required.');
+    }
+    if (ancestry.features.length === 0) {
+      addIssue(path, 'At least one ancestry feature is required.');
+    }
+    for (const feature of ancestry.features) {
+      if (!isNonEmptyString(feature.name) || !isNonEmptyString(feature.summary)) {
+        addIssue(path, 'Ancestry features need a name and summary.');
+      }
+    }
+  }
+
+  for (const community of catalog.communities) {
+    const path = `communities[${community.id}]`;
+    if (!isNonEmptyString(community.name)) {
+      addIssue(path, 'Community name is required.');
+    }
+    if (!isNonEmptyString(community.summary)) {
+      addIssue(path, 'Community summary is required.');
+    }
+    if (community.features.length === 0) {
+      addIssue(path, 'At least one community feature is required.');
+    }
+    for (const feature of community.features) {
+      if (!isNonEmptyString(feature.name) || !isNonEmptyString(feature.summary)) {
+        addIssue(path, 'Community features need a name and summary.');
+      }
+    }
+  }
+
+  for (const domain of catalog.domains) {
+    const path = `domains[${domain.id}]`;
+    if (!isNonEmptyString(domain.name)) {
+      addIssue(path, 'Domain name is required.');
+    }
+    if (!isNonEmptyString(domain.summary)) {
+      addIssue(path, 'Domain summary is required.');
+    }
+  }
+
+  for (const card of catalog.cards) {
+    const path = `cards[${card.id}]`;
+    if (!isNonEmptyString(card.name)) {
+      addIssue(path, 'Card name is required.');
+    }
+    if (!isNonEmptyString(card.summary)) {
+      addIssue(path, 'Card summary is required.');
+    }
+    if (!catalog.domains.some((domain) => domain.id === card.domainId)) {
+      addIssue(path, `Unknown domain id: ${card.domainId}`);
+    }
+    if (!Number.isInteger(card.level) || card.level < 1) {
+      addIssue(path, 'Card level must be a positive integer.');
+    }
+    if (!Number.isInteger(card.recallCost) || card.recallCost < 0) {
+      addIssue(path, 'Recall cost must be a non-negative integer.');
+    }
+    if (!CARD_TYPES.includes(card.type)) {
+      addIssue(path, `Unknown card type: ${String(card.type)}`);
+    }
+  }
+
+  for (const armor of catalog.armor) {
+    const path = `armor[${armor.id}]`;
+    if (!isNonEmptyString(armor.name)) {
+      addIssue(path, 'Armor name is required.');
+    }
+    if (!Number.isInteger(armor.baseScore) || armor.baseScore < 0) {
+      addIssue(path, 'Armor base score must be a non-negative integer.');
+    }
+    if (
+      !Number.isInteger(armor.majorThreshold) ||
+      !Number.isInteger(armor.severeThreshold) ||
+      armor.majorThreshold >= armor.severeThreshold
+    ) {
+      addIssue(path, 'Severe threshold must be greater than major threshold.');
+    }
+  }
+
+  const enabledGroups: Array<{
+    label: string;
+    ids: readonly string[];
+    entries: Array<{ id: string }>;
+    expected: number;
+  }> = [
+    {
+      label: 'classIds',
+      ids: enabled.classIds,
+      entries: catalog.classes,
+      expected: EXPECTED_PHASE_ONE_COUNTS.classes,
+    },
+    {
+      label: 'ancestryIds',
+      ids: enabled.ancestryIds,
+      entries: catalog.ancestries,
+      expected: EXPECTED_PHASE_ONE_COUNTS.ancestries,
+    },
+    {
+      label: 'communityIds',
+      ids: enabled.communityIds,
+      entries: catalog.communities,
+      expected: EXPECTED_PHASE_ONE_COUNTS.communities,
+    },
+    {
+      label: 'domainIds',
+      ids: enabled.domainIds,
+      entries: catalog.domains,
+      expected: EXPECTED_PHASE_ONE_COUNTS.domains,
+    },
+    {
+      label: 'cardIds',
+      ids: enabled.cardIds,
+      entries: catalog.cards,
+      expected: EXPECTED_PHASE_ONE_COUNTS.cards,
+    },
+    {
+      label: 'armorIds',
+      ids: enabled.armorIds,
+      entries: catalog.armor,
+      expected: EXPECTED_PHASE_ONE_COUNTS.armor,
+    },
+  ];
+
+  for (const group of enabledGroups) {
+    if (group.ids.length !== group.expected) {
+      addIssue(
+        `PHASE_ONE_CATALOG.${group.label}`,
+        `Expected ${group.expected} enabled ids, found ${group.ids.length}.`,
+      );
+    }
+
+    const seen = new Set<string>();
+    for (const id of group.ids) {
+      if (seen.has(id)) {
+        addIssue(
+          `PHASE_ONE_CATALOG.${group.label}`,
+          `Duplicate enabled id: ${id}`,
+        );
+      }
+      seen.add(id);
+
+      if (!group.entries.some((entry) => entry.id === id)) {
+        addIssue(
+          `PHASE_ONE_CATALOG.${group.label}`,
+          `Enabled id does not exist in the catalog: ${id}`,
+        );
+      }
+    }
+  }
+
+  const enabledClasses = catalog.classes.filter((entry) =>
+    enabled.classIds.includes(entry.id),
+  );
+
+  const enabledSubclassIds = enabledClasses.flatMap(
+    (entry) => entry.subclassIds,
+  );
+  if (enabledSubclassIds.length !== EXPECTED_PHASE_ONE_COUNTS.subclasses) {
+    addIssue(
+      'PHASE_ONE_CATALOG.classIds',
+      `Expected ${EXPECTED_PHASE_ONE_COUNTS.subclasses} subclasses from enabled classes, found ${enabledSubclassIds.length}.`,
+    );
+  }
+
+  for (const classRecord of enabledClasses) {
+    const path = `classes[${classRecord.id}]`;
+
+    if (classRecord.domains.length !== 2) {
+      addIssue(path, 'Enabled class must have exactly two domains.');
+    }
+    if (classRecord.subclassIds.length !== 2) {
+      addIssue(path, 'Enabled class must have exactly two subclasses.');
+    }
+
+    for (const domainId of classRecord.domains) {
+      if (!enabled.domainIds.includes(domainId)) {
+        addIssue(path, `Enabled class domain is not enabled: ${domainId}`);
+        continue;
+      }
+
+      const domainsCards = catalog.cards.filter(
+        (card) =>
+          enabled.cardIds.includes(card.id) &&
+          card.domainId === domainId &&
+          card.level === 1,
+      );
+      if (domainsCards.length !== CARDS_PER_ENABLED_DOMAIN) {
+        addIssue(
+          path,
+          `Enabled domain ${domainId} must have exactly ${CARDS_PER_ENABLED_DOMAIN} level-1 cards, found ${domainsCards.length}.`,
+        );
+      }
+    }
+
+    const classCards = catalog.cards.filter(
+      (card) =>
+        enabled.cardIds.includes(card.id) &&
+        card.level === 1 &&
+        classRecord.domains.includes(card.domainId),
+    );
+    if (classCards.length !== CLASS_CARDS_AVAILABLE) {
+      addIssue(
+        path,
+        `Enabled class must have exactly ${CLASS_CARDS_AVAILABLE} level-1 cards available, found ${classCards.length}.`,
+      );
+    }
+  }
+
+  for (const cardId of enabled.cardIds) {
+    const card = catalog.cards.find((entry) => entry.id === cardId);
+    if (!card) continue;
+    if (!enabled.domainIds.includes(card.domainId)) {
+      addIssue(
+        `PHASE_ONE_CATALOG.cardIds`,
+        `Enabled card ${card.id} belongs to a disabled domain: ${card.domainId}`,
+      );
+    }
+    if (card.level !== 1) {
+      addIssue(
+        `PHASE_ONE_CATALOG.cardIds`,
+        `Enabled starter card ${card.id} must be level 1.`,
+      );
+    }
+  }
+
+  if (issues.length > 0) {
+    throw new CatalogValidationError(issues);
+  }
+}
