@@ -1,29 +1,37 @@
-# Character Creator and Core Daggerheart Framework Plan
+# Character Creator Plan
 
-Status: Draft for final review. Feature decisions are confirmed; the
-implementation order and PR breakdown are included.
+Status: Approved for implementation. This plan is limited to the character
+creator core. Placement, GM/NPC copy-back, drag-and-drop, per-scene reset, and
+catalog/stat expansion are in `FOLLOW_UPS.md`.
 
-## Revision notes (seventh review)
+## Revision notes (eighth review)
 
-This revision incorporates the sixth round of review decisions:
+This revision separates the creator from adjacent session-token work:
 
-- **GM/NPC copy-back now includes all session token changes:**
-  - updates to existing campaign-linked tokens: cell, hidden state, and
-    label/rename;
-  - **new tokens created during play are added to the campaign;**
-  - **campaign-linked tokens deleted during play are removed from the
-    campaign.**
-- This copy-back is **required** for live token creation to be considered
-  complete. It remains the first Follow up phase.
-- **Deletion lifecycle resolved:** remove the campaign token when its
-  campaign-linked room token is deleted in the session.
-- **Clear placements:** deferred; not necessary now.
-- **Expanded catalog:** first, with dynamic impact on default/base stats;
-  sourced adjustments follow.
-- **Implementation order and PR breakdown:** finalized in sections 13 and 17.
+- **The plan is split into two documents:**
+  - this file covers only the character creator: catalog, persistence,
+    creation/editing, selection, sheet, and token name/face;
+  - `FOLLOW_UPS.md` covers persistent character placement, GM/NPC token
+    copy-back, scene preview and drag-and-drop builder placement, per-scene
+    clear placements, expanded catalog, stats adjustments/tracking,
+    between-session editing, and polish.
+- **Placement, End Session copy-back, campaign scene mapping, and token deletion
+  tracking are removed** from the core schema, API, client, acceptance criteria,
+  tests, and PRs.
+- **The core is remapped to 9 PRs.** Persistent placement (F1) and GM/NPC
+  copy-back (F2) follow the core. F2 is still required before live token
+  creation is considered complete.
+- **No open clarifications.**
 
-A final **Follow up** section records delayed features, priorities, and
-dependencies.
+## Document split
+
+| Document | Scope |
+|---|---|
+| `CHARACTER_CREATOR_PLAN.md` | Catalog, character persistence, create/edit/delete, selection, sheet, domain cards, token name/face |
+| `FOLLOW_UPS.md` | Persistent placement, GM/NPC copy-back, scene preview/drag-and-drop, per-scene reset, expanded catalog, stat adjustments/tracking, between-session editing, polish |
+
+The creator core must not depend on a follow-up to be usable. A follow-up may
+extend the same tables later with an additive migration.
 
 ## 1. Request
 
@@ -63,7 +71,7 @@ clarification questions, and the concerns with suggested solutions.
 - Each player selects one character per live session. No two players in the same
   room may select the same character.
 - The player login owns the marker's shape and color. The character owns the
-  token's face, name, stats, and grid position.
+  token's face, name, and stats. Persistent grid position is a follow-up.
 - Phase one is a working flow with a deliberately limited catalog, not a
   complete rules engine.
 
@@ -79,9 +87,9 @@ clarification questions, and the concerns with suggested solutions.
    the campaign's characters; a unique database constraint stops two players
    from selecting the same character in the same live room.
 4. **The player login owns the marker; the character owns the face and
-   position.** Shape and color always come from the player's join choices. The
-   character supplies the name, initials or uploaded image, stats, and saved
-   grid placement.
+   stats.** Shape and color always come from the player's join choices. The
+   character supplies the name, initials or uploaded image, and stats. Persistent
+   grid placement is a follow-up.
 5. **Character saves are independent of the campaign save.** The current
    campaign save replaces every scene and token. Characters need their own
    persistence, or a stale builder tab could delete characters created during a
@@ -92,10 +100,10 @@ clarification questions, and the concerns with suggested solutions.
    communities, and level-1 cards (section 8).
 7. **Stats are simplified and display-only for now.** Character editing is in
    scope; live HP, Stress, Hope, and Armor tracking are not.
-8. **Placement persistence is confirmed.** The character owns its last valid
-   cell per campaign scene. A character's cell is restored when that character is
-   selected or when the scene becomes active. The player's marker color and shape
-   still come from login.
+8. **Placement persistence is a follow-up.** The creator ships with room-scoped
+   tokens. Characters still own the token's name/label, face, and stats.
+   Persistent cells, selection-before-movement, and End Session finalization are
+   in `FOLLOW_UPS.md` (F1).
 
 ### What this plan does not change
 
@@ -103,8 +111,9 @@ clarification questions, and the concerns with suggested solutions.
   flow, pointer/ping behavior, and Spotlight behavior stay as they are.
 - The campaign's scene save payload stays `{ name, scenes }`.
 - Player marker color and shape still come from the join screen.
-- Token collision, hidden-token reveal, and movement rules are unchanged. The
-  addition is restoring a character's saved cell when possible.
+- Token collision, hidden-token reveal, movement rules, and placement
+  persistence are unchanged in the core. Persistent character placement is in
+  `FOLLOW_UPS.md` (F1).
 
 ## 3. Goals
 
@@ -112,10 +121,8 @@ clarification questions, and the concerns with suggested solutions.
 - Let the GM prepare playable characters before a session.
 - Let a player create a character without GM help.
 - Show the selected character's sheet, stats, and domain cards in the session.
-- Make the character the token's name, face, and saved position while the
-  player's login keeps the marker color and shape.
-- Persist each character's last valid cell per campaign scene so positions
-  survive between sessions.
+- Make the character the token's name and face while the player's login keeps
+  the marker color and shape.
 - Build a reusable Daggerheart catalog that later passes can expand without
   rewriting the character table or the session UI.
 - Keep all character data server-validated and tied to the correct campaign.
@@ -129,12 +136,15 @@ clarification questions, and the concerns with suggested solutions.
 - Persistent player accounts. Characters persist in the campaign, but selection
   is per session.
 - Player portraits. Players are represented by name, color, and shape only.
-- Full drag-and-drop character placement in the campaign editor. A read-only
-  character-token preview may be added with the placement phase; builder
-  placement is a later pass.
-- Copying GM/NPC token positions or hidden state from a live session back into
-  the campaign in phase one. This is a later phase; the mapping column is added
-  now. Character placements are saved on the character either way.
+- Persistent character placement, selection-before-movement, and End Session
+  character finalization. These are in `FOLLOW_UPS.md` (F1).
+- Full drag-and-drop character placement in the campaign editor, scene character
+  preview, and per-scene clear placements. These are in `FOLLOW_UPS.md` (F5, F6).
+- Copying GM/NPC token positions, hidden state, labels/renames, new tokens, or
+  deletions from a live session back into the campaign. This is in
+  `FOLLOW_UPS.md` (F2) and is required before live token creation is complete.
+- Expanded catalog beyond the starter slice and sourced stat adjustments or live
+  tracking. These are in `FOLLOW_UPS.md` (F3, F4).
 - NPC or adversary stat blocks. This is playable characters only.
 - Homebrew classes, ancestries, communities, or cards.
 - Character import/export.
@@ -156,31 +166,25 @@ clarification questions, and the concerns with suggested solutions.
 | 7 | Character image | Optional. The GM or a player who can edit the character can upload an image, 5 MB maximum. Until then it shows the character's initials. The image fills the player's token shape. |
 | 8 | Token label | The assigned character's name is the token label and accessible name. The player name appears only in the session Table bar. |
 | 9 | Character avatar | Character avatars in the selector, sheet, and GM list are circles. The board token uses the player's chosen shape. |
-| 10 | Stats | Approved: class/ancestry/community plus traits/cards set the base; later domain-card and level-up bonuses are sourced adjustments. Phase one does not expose free-form stat fields. Adjustments are tabled until the expanded catalog is in. |
+| 10 | Stats | Approved: class/ancestry/community plus traits/cards set the base. Phase one does not expose free-form stat fields. Sourced adjustments and live tracking are in `FOLLOW_UPS.md` (F4). |
 | 11 | Character saves | Characters save immediately and independently of Save Campaign. |
 | 12 | Save feedback | Save Campaign keeps the GM on the editor and shows a small success check. Exit and Dashboard are the ways back. |
-| 13 | Catalog | Starter catalog confirmed: Bard, Guardian, Witch, Warlock; 6 ancestries; 4 communities; 6 domains; 18 level-1 cards. Expand later. |
-| 14 | Placement ownership | The character owns its last valid cell per campaign scene. If a different character is selected, that character's saved position is used. |
-| 15 | Placement capture | Update the character's placement on player move, GM move, and unplace; restore it on selection and scene switch. |
-| 16 | Selection before movement | A player must select a character before placing or moving their token. The GM is unrestricted. |
-| 17 | Domain cards | Pick two level-1 cards from the class's two domains. |
-| 18 | End Session | Character placements are saved immediately. End Session finalizes and updates the campaign. GM/NPC copy-back is approved for a later phase; the mapping column is added now. It must reflect updates to existing campaign-linked tokens (cell, hidden state, label/rename), add new session tokens to the campaign, and remove campaign-linked tokens deleted in session. |
-| 19 | Selectable | The GM character editor has a **Selectable** toggle. Non-selectable characters do not appear in the player selector. The toggle does not appear in the player editor. |
-| 20 | Table bar | Player name only. It is the one place where the player name, shape, and color are paired. |
-| 21 | Token color with an image | Once an image is present, the player color appears only in that player's pings and in the Table bar. The token uses a neutral outline. |
-| 22 | Selection UI | Standardize on **Select character**. The selector behaves like the join color/shape picker; selected characters become unavailable to other players. A **Clear selection** option is available inside the selector. No GM assignment override. |
-| 23 | Creator | Confirmed **3-step wizard**: Class/Subclass, Ancestry/Community, Character details. |
-| 24 | Last-played hint | A localStorage hint highlights the character this browser selected last. Not authoritative. |
-| 25 | Clear placements | Deferred. Not necessary now. Definition retained for a future pass. |
-| 26 | Campaign-editor reflection | The required reflection is the **Characters section** (list/add/edit/delete). No scene character selector/preview. |
-| 27 | Between-session editing | Deferred. The GM prefers to be present for player edits; level-up changes happen in-session with GM guidance. |
-| 28 | Tokens created during play | Added to the campaign in the later GM/NPC copy-back phase. This is required before live token creation is considered complete. |
-| 29 | Session token updates | All GM/NPC session token changes flow back to the campaign editor in the later copy-back phase: cell, hidden state, label/rename, new tokens, and deleted campaign-linked tokens. |
+| 13 | Catalog | Starter catalog confirmed: Bard, Guardian, Witch, Warlock; 6 ancestries; 4 communities; 6 domains; 18 level-1 cards. The full catalog is `FOLLOW_UPS.md` (F3). |
+| 14 | Domain cards | Pick two level-1 cards from the class's two domains. |
+| 15 | Selectable | The GM character editor has a **Selectable** toggle. Non-selectable characters do not appear in the player selector. The toggle does not appear in the player editor. |
+| 16 | Table bar | Player name only. It is the one place where the player name, shape, and color are paired. |
+| 17 | Token color with an image | Once an image is present, the player color appears only in that player's pings and in the Table bar. The token uses a neutral outline. |
+| 18 | Selection UI | Standardize on **Select character**. The selector behaves like the join color/shape picker; selected characters become unavailable to other players. A **Clear selection** option is available inside the selector. No GM assignment override. |
+| 19 | Creator | Confirmed **3-step wizard**: Class/Subclass, Ancestry/Community, Character details. |
+| 20 | Last-played hint | A localStorage hint highlights the character this browser selected last. Not authoritative. |
+| 21 | Campaign-editor reflection | The required reflection is the **Characters section** (list/add/edit/delete). No scene character selector, preview, or builder drag-and-drop. Those are `FOLLOW_UPS.md` (F5). |
+| 22 | Between-session editing | Deferred. The GM prefers to be present for player edits; level-up changes happen in-session with GM guidance. See `FOLLOW_UPS.md` (F7). |
+| 23 | Scope boundary | Persistent placement, selection-before-movement, per-scene reset, and GM/NPC copy-back are **not** in the creator core. They are `FOLLOW_UPS.md` F1/F2/F6. |
 
 ### Remaining clarifications
 
-None. The deletion lifecycle is resolved, and the implementation order and PR
-breakdown are in sections 13 and 17.
+None. The creator core is fully specified. Deferred work and its order are in
+`FOLLOW_UPS.md`.
 
 ## 6. Proposed user flows
 
@@ -270,9 +274,8 @@ Proposed behavior:
   has a character. The main entry point and the change action stay labeled
   **Select character** for consistent terminology.
 - The existing token movement control stays where it is, including the
-  Spotlight lock behavior.
-- The token movement control stays disabled until the player has a character.
-  The empty state explains why. The GM remains unrestricted.
+  Spotlight lock behavior. Movement gating until a character is selected is not
+  part of the creator core; it is `FOLLOW_UPS.md` (F1).
 - The character name is the primary identity in the drawer. The player name
   stays in the Table bar; do not put it back on the token.
 
@@ -379,10 +382,10 @@ neutral outline, and the player color appears only in that player's pings and in
 the Table bar. The token label becomes the character name; the player name
 appears only in the Table bar.
 
-### 6.7 Token identity and placement
+### 6.7 Token identity
 
-This section covers both the visual mapping and the new persistent placement
-model raised in the review.
+The creator supplies the character's name and face. Placement persistence is a
+follow-up.
 
 #### Visual mapping
 
@@ -410,79 +413,22 @@ model raised in the review.
 - Initials use the first letters of the first two words, or the first two
   graphemes of a single-word name. Trim whitespace before deriving them.
 
-#### Placement model (confirmed)
+#### Placement is a follow-up
 
-The goal is to make player token positions matter between sessions without
-moving shape/color ownership away from the player login.
+The creator core does **not** persist token positions, require a character
+before movement, or finalize placements at End Session. Those behaviors are in
+`FOLLOW_UPS.md` (F1). The core keeps existing room-scoped token behavior:
 
-- The **character** owns its last valid cell per **campaign scene**.
-- The **participant** still owns the room token, color, and shape.
-- Placement is stored on the character as a map:
-
-  ```ts
-  placements: Record<string /* campaignSceneId */, TokenCell | null>
-  ```
-
-- Room scenes are copies of campaign scenes with new ids. Add
-  `room_scenes.campaign_scene_id` (nullable, no foreign key) at launch so the
-  server can resolve a room scene to its campaign scene and look up the
-  character's placement.
-- At launch, player tokens start unplaced, as they do today.
-- **On character selection:**
-  - If the player's token is already placed, keep that cell and save it as the
-    character's placement.
-  - Otherwise, if the character has a valid, free saved cell for the scene,
-    place the token there.
-  - If the saved cell is out of bounds or occupied, use the existing
-    nearest-free-cell search. If none exists, leave the token unplaced.
-  - If the character has no saved placement and the token is unplaced, leave it
-    unplaced.
-- **On scene switch:** for each unplaced player token in the new scene, if the
-  participant has a character with a saved placement for that scene, restore
-  it using the same collision rules.
-- **On player move:** update the room token and the character's placement for
-  that scene in the same transaction.
-- **On player unplace:** clear the character's placement for that scene.
-- **On GM move of a player token:** update the assigned character's placement
-  too. The GM remains unrestricted.
-- **On character switch:** the old character keeps its last saved cell. The new
-  character's saved cell is applied to the same room token; if the new character
-  has no saved cell, keep the token's current cell and save it. In other words,
-  a different character assumes that character's position, not the previous
-  character's position.
-- **On character deletion:** remove its placements. The player's token keeps
-  its current cell and returns to the player's initials/name until they choose
-  another character.
-- **Grid changes:** validate the saved cell against the current grid. If the
-  grid was removed, resized, or shifted, ignore the invalid placement and leave
-  the token unplaced or resolve to the nearest free cell.
-- **Rooms without a campaign scene mapping:** skip persistence. This covers old
-  rooms and rooms whose campaign was deleted.
-- **Collisions:** never overwrite another visible token. Use the existing
-  nearest-free-cell helper. Hidden GM tokens do not count until revealed; the
-  existing reveal push behavior still applies.
-- **No character selected:** there is nothing to persist. A player cannot place
-  or move until they select. The GM remains unrestricted.
-
-**End Session:** character placements are saved on each move, so End Session
-does not need to copy room tokens into the campaign. It should finalize the
-session, allow in-flight placement writes to settle, and update the campaign
-timestamp so the campaign editor reflects the latest character data the next
-time it is opened. Saving the campaign does not clear character placements; they
-are independent of the scene save. GM/NPC token copy-back is approved for a later
-phase; it will reflect cell, hidden state, and label/rename for existing
-campaign-linked tokens (see Follow up).
+- The participant still owns the room token, color, and shape.
+- The character supplies the token label, accessible name, and face.
+- Placement, collisions, scene-switch restore, selection-before-movement, and
+  End Session character finalization are added by F1.
+- Per-scene clear placements are F6.
 
 The campaign editor's required reflection is the **Characters section** (list,
-add, edit, delete). There is no scene character selector or preview. If a preview
-is ever needed, it is a Follow up item. Full drag-and-drop builder placement is
-also out of scope.
-
-**Clear placements** is deferred and not necessary now. If it is added later, it
-would remove saved character cells for the active scene, not characters or
-tokens. The GM should expect tokens to reappear at their saved cells when
-switching to a scene that a character has visited before. Players can unplace
-their tokens, which clears that scene's saved cell.
+add, edit, delete). There is no scene character selector or preview. Full
+drag-and-drop builder placement and a read-only preview are `FOLLOW_UPS.md` (F5).
+GM/NPC token copy-back is `FOLLOW_UPS.md` (F2).
 
 ### 6.8 Permissions
 
@@ -498,7 +444,6 @@ their tokens, which clears that scene's saved cell.
 | Select a character | No assignment override | Yes, for themselves |
 | Clear their selection | Via delete | Yes, via the selector |
 | Move a player token | Yes, any token | Yes, their own token, subject to Spotlight |
-| Persist a player token's placement | Yes, when the GM moves it | Yes, on their own move/unplace |
 | View any character sheet | Yes | Yes, for the campaign's characters |
 | Toggle **Selectable** | Yes | No |
 
@@ -566,8 +511,6 @@ export interface CampaignCharacter {
   equipment: CharacterEquipment;
   domainCardIds: string[];
   imageUrl: string | null;
-  /** Campaign scene id -> last valid cell. */
-  placements: Record<string, TokenCell | null>;
   source: CharacterSource;
   selectable: boolean;
   createdAt: number;
@@ -668,7 +611,6 @@ plain TypeScript, shared by the client and server, and validated at startup.
 | `equipment` | jsonb, not null | Weapons and armor names |
 | `domain_card_ids` | jsonb, not null | Two catalog ids |
 | `image_url` | text, nullable | `/uploads/<uuid>.<png, jpg, or webp>` |
-| `placements` | jsonb, not null, default `{}` | Campaign scene id -> `{ col, row }` or null |
 | `source` | `character_source` enum | `gm` or `player` |
 | `selectable` | boolean, not null, default true | GM **Selectable** toggle; false hides it from the player selector |
 | `created_at` | timestamptz, not null | |
@@ -680,54 +622,15 @@ Indexes and checks:
 - Check `name` length between 1 and 60.
 - Check `image_url` matches the upload pattern or is null.
 - Check `level = 1` in phase one, or allow 1–10 with the UI limited to 1.
-- Check `jsonb_typeof(placements) = 'object'`; the server validates each
-  cell's shape and bounds when reading or writing.
 - No unique name constraint. Duplicate names are allowed and disambiguated by
   class and ancestry.
 
-Add to `room_scenes`:
+Placement, campaign scene mapping, and token copy-back columns are not part of
+the creator core. They are added by `FOLLOW_UPS.md` F1 and F2 in later additive
+migrations:
 
-| Column | Type | Notes |
-|---|---|---|
-| `campaign_scene_id` | uuid, nullable | Copied from the campaign scene at launch; no foreign key |
-
-The room scene keeps its own id. The campaign scene id is the stable key for the
-character placement map. No foreign key is used: `updateCampaign` deletes and
-reinserts campaign scenes, and an FK would either block that save or null the
-mapping. Old rooms have null.
-
-The internal `RoomScene` type and `loadRoomAggregate` gain
-`campaignSceneId: string | null`. It is not exposed in `PublicRoom` because the
-client never needs it.
-
-The server may also want a small `campaign_scene_id` index on `room_scenes` for
-lookups; it is optional at this scale.
-
-Add to `room_tokens`:
-
-| Column | Type | Notes |
-|---|---|---|
-| `campaign_token_id` | uuid, nullable | Set at launch for tokens copied from `campaign_tokens`; used by the later GM/NPC copy-back phase |
-
-Campaign token ids are historical references, not foreign keys, for the same
-save-recreate reason. Tokens created during play have null; the required
-GM/NPC copy-back phase adds them to the campaign with new campaign token ids.
-
-Add `room_token_deletions` for the copy-back:
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | uuid, primary key | |
-| `room_id` | uuid, not null | FK to `rooms`, cascade delete |
-| `campaign_token_id` | uuid, not null | Plain uuid; no FK because campaign saves recreate tokens |
-| `created_at` | timestamptz, not null | |
-
-Add a unique index on `(room_id, campaign_token_id)` so the same deletion is
-recorded once.
-
-Why this table exists: the room token is hard-deleted when the GM removes it, so
-the `campaign_token_id` mapping would otherwise be lost before End Session. The
-deletion record preserves the mapping so copy-back can remove the campaign token.
+- `campaign_characters.placements` and `room_scenes.campaign_scene_id` (F1);
+- `room_tokens.campaign_token_id` and `room_token_deletions` (F2).
 
 ### 7.4 Participant assignment
 
@@ -769,37 +672,33 @@ If a catalog id disappears, the UI shows a fallback label such as
 "Unavailable class" rather than crashing. The catalog validation should make
 that rare.
 
-The placement map is also stored character state. It is not derived from the
-catalog and is updated on every successful player-token move or unplace. It is
-keyed by campaign scene id, not room scene id, so it survives a new session.
+The stored snapshot is creator-owned character state. Token placement is not
+stored in the creator core; it is added by `FOLLOW_UPS.md` F1.
 
-Placement-only writes should not bump the character's or campaign's
-`updated_at`. Character create/update/delete can bump the campaign's
-`updated_at` so the GM dashboard reflects character work. The dashboard's
-"Updated" date should not change on every token step.
+Character create/update/delete can bump the campaign's `updated_at` so the GM
+dashboard reflects character work.
 
 ### 7.6 Migration
 
-Generate one additive migration:
+Generate one additive migration for the creator core:
 
 ```text
 server/db/migrations/0002_campaign_characters.sql
 ```
 
 It creates the `character_source` enum, the `campaign_characters` table (with
-`image_url`, `placements`, and `selectable`), the
-`room_participants.character_id` column, the unique partial index,
-`room_scenes.campaign_scene_id`, and `room_tokens.campaign_token_id`. No existing
-rows are rewritten. Existing rooms get `character_id = null` and
-`campaign_scene_id = null`; existing room tokens get `campaign_token_id = null`.
+`image_url` and `selectable`), the `room_participants.character_id` column, and
+the unique partial index. No existing rows are rewritten. Existing rooms get
+`character_id = null`.
+
+Placement and copy-back columns are added later by `FOLLOW_UPS.md` F1 and F2 in
+their own additive migrations.
 
 Rollback for an alpha:
 
 ```sql
 drop index if exists room_participants_character_unique;
 alter table room_participants drop column if exists character_id;
-alter table room_scenes drop column if exists campaign_scene_id;
-alter table room_tokens drop column if exists campaign_token_id;
 drop table if exists campaign_characters;
 drop type if exists character_source;
 ```
@@ -807,9 +706,8 @@ drop type if exists character_source;
 ### 7.7 Copy and delete behavior
 
 - **Copy campaign:** duplicate each character with a new id, keep the same
-  image URL, copy the selectable flag, and leave assignments out. Remap the
-  placement map from the source campaign scene ids to the copy's new scene ids.
-  The copy has no live room.
+  image URL, copy the selectable flag, and leave assignments out. The copy has
+  no live room. Placement maps are added and remapped by `FOLLOW_UPS.md` F1.
 - **Delete campaign:** cascades to characters. The room's `campaign_id` is set
   to null by the existing FK, but a live room is normally ended first.
 - **Delete character:** assignments are set to null by the FK. The server must
@@ -936,9 +834,6 @@ getCampaignCharacter(campaignId, characterId)
 createCampaignCharacter(campaignId, input, source)
 updateCampaignCharacter(campaignId, characterId, input)
 deleteCampaignCharacter(campaignId, characterId)
-getCharacterPlacement(characterId, campaignSceneId)
-setCharacterPlacement(characterId, campaignSceneId, cell)
-clearCharacterPlacement(characterId, campaignSceneId)
 ```
 
 Create `server/roomCharacters.ts` for the room-facing operations:
@@ -951,14 +846,10 @@ clearParticipantCharacter(room, participantId)
 ```
 
 `roomCharacters.ts` may import `rooms.ts` and `characters.ts`. `rooms.ts`
-imports only the pure placement/CRUD helpers from `characters.ts` (or a small
-`characterPlacements.ts`), so there is no runtime import cycle. The GM list
-route can enrich `listCampaignCharacters` with active-room assignment and the
-selectable flag; keep that enrichment in `roomCharacters.ts` or the route, not in
-the pure service.
-
-Placement helpers read and write the character's `placements` map and validate
-the cell against the campaign scene's grid.
+imports only the pure CRUD helpers from `characters.ts`, so there is no runtime
+import cycle. The GM list route can enrich `listCampaignCharacters` with
+active-room assignment and the selectable flag; keep that enrichment in
+`roomCharacters.ts` or the route, not in the pure service.
 
 Validation rules:
 
@@ -982,8 +873,6 @@ Validation rules:
 - A player update requires the character to be currently assigned to that
   participant in the active room. The GM can update any character.
 - The server ignores client-supplied derived stats and recalculates them.
-- Placement cells are validated against the campaign scene's grid before they
-  are stored. Out-of-bounds or malformed cells are dropped.
 
 ### 9.2 GM HTTP API
 
@@ -1044,29 +933,16 @@ the assignment.
 4. Catch unique-violation `23505` and return "That character is already selected
    by another player."
 5. Update every `room_tokens` row for that participant to the character name.
-6. Resolve placement:
-   - **Initial selection and the token is already placed:** keep the current
-     cell and save it as the character's placement.
-   - **Initial selection and the token is unplaced:** apply the character's
-     saved placement for the active scene, resolving collisions or leaving it
-     unplaced.
-   - **Switching characters:** apply the new character's saved placement. If the
-     new character has no saved placement, keep the current cell and save it.
-7. Update the in-memory participant summary and every in-memory scene token for
+6. Update the in-memory participant summary and every in-memory scene token for
    that owner, including the token face source (initials or image).
-8. Broadcast `participants:update` and `tokens:changed`.
-9. Return the updated participant and character summary.
+7. Broadcast `participants:update` and `tokens:changed`.
+8. Return the updated participant and character summary.
 
-Clearing the assignment reverses steps 3–8, resetting the token label to the
-participant name and the face to the player initials. The character's placement
-stays in its map, so selecting it again restores the cell.
+Clearing the assignment reverses steps 3–7, resetting the token label to the
+participant name and the face to the player initials.
 
-Switching characters is the same operation with a different id: the old
-character keeps its last saved placement, and the new character's placement is
-applied. If the new character has no saved placement, the token keeps its
-current cell and the cell is saved to the new character. This is the one case
-where an already-placed token moves on selection; it is moving from the old
-character's cell to the new character's cell.
+Placement restore on selection and character switch is not part of the creator
+core. It is added by `FOLLOW_UPS.md` F1.
 
 ### 9.5 Live synchronization
 
@@ -1097,59 +973,15 @@ New room-state payloads:
   character name, initials source, and image URL.
 - No full character list is added to `room:state`.
 
-### 9.5a Placement persistence
+### 9.5a Placement and End Session are follow-ups
 
-The room token and the character placement are updated together:
+The creator core does not change token placement or End Session behavior.
 
-- `placeToken` updates `room_tokens` and, when the token is a player token with
-  an assigned character, calls `setCharacterPlacement` for the active room
-  scene's `campaignSceneId`. The GM moving a player token takes the same path.
-- `unplaceToken` clears the room token cell and calls
-  `clearCharacterPlacement` for that scene.
-- `switchScene` creates any missing player tokens as it does today, then
-  restores saved placements for unplaced player tokens in the new scene.
-- `setParticipantCharacter` restores the active scene placement after
-  assignment.
-- If the room scene has no `campaignSceneId`, skip persistence. This keeps old
-  rooms and campaign-less rooms working.
-- Placement changes should be part of the same transaction as the token change
-  where practical. If the character update fails, the token change should roll
-  back so the room and the character do not disagree.
-- The client already receives `tokens:changed` and `scene:changed`; no new
-  socket event is required for placement.
-
-A shared helper should resolve a target cell:
-
-1. Validate the cell against the current grid.
-2. Exclude the moving token from the occupancy check.
-3. If occupied, run the existing nearest-free-cell search at increasing radius.
-4. If no free cell exists, return null and leave the token unplaced rather than
-   overwriting another token.
-
-This is the same collision rule the hidden-token reveal already uses, so the
-behavior stays consistent.
-
-### 9.5b End Session and campaign reflection
-
-- `endRoom` updates the campaign's `updated_at` when the room has a campaign.
-- Character placements are already persisted; no room-to-campaign token copy is
-  needed for characters.
-- **GM/NPC token copy-back is approved for a later phase.** Add
-  `room_tokens.campaign_token_id` (nullable) at launch now, so the mapping
-  exists, but do not copy updates back in the character placement phase. When
-  implemented:
-  - copy the **cell, hidden state, and label/rename** to `campaign_tokens` for
-    tokens that came from the campaign;
-  - **add new tokens created during play** to the campaign;
-  - **remove campaign tokens** whose campaign-linked room token was deleted during
-    the session. Record the deletion in `room_token_deletions` before hard-deleting
-    the room token, so the mapping survives to End Session.
-  This keeps the campaign editor in sync with every session token change and is
-  required before live token creation is considered complete. See Follow up.
-- The campaign editor's required reflection is the **Characters section**. There
-  is no scene character selector or preview.
-- A move in flight when End Session is pressed is processed or rejected
-  normally; End Session does not replay it. Last-processed-wins still applies.
+- Persistent character cells, scene-switch restore, collision handling,
+  selection-before-movement, and End Session character finalization are
+  `FOLLOW_UPS.md` F1.
+- GM/NPC token copy-back, including new tokens and campaign-linked deletions, is
+  `FOLLOW_UPS.md` F2 and is required before live token creation is complete.
 
 ### 9.6 Errors
 
@@ -1163,22 +995,19 @@ behavior stays consistent.
 | 409 | That character is already selected by another player. |
 | 409 | That character is not selectable. |
 | 409 | This session has ended. |
-| 409 | Select a character before moving your token. |
 | 422 | A specific validation message, such as "Choose exactly two domain cards." |
 
 ### 9.7 Security notes
 
 - Never trust a character id from another campaign.
-- Never trust `source`, `selectable`, derived stats, or placements from a
-  player. The server recalculates stats and computes placement.
+- Never trust `source`, `selectable`, or derived stats from a player. The server
+  recalculates stats.
 - Validate image URLs against the upload path pattern; do not accept arbitrary
   remote URLs.
 - Character-image routes use the same MIME and extension checks as campaign
   backgrounds, with a 5 MB limit. Background uploads remain at 10 MB.
 - A player update must verify the character is assigned to that participant in
   the active room, not merely that the participant is in the room.
-- Validate placement cells against the campaign scene grid before storing them.
-  Do not trust a room scene id or campaign scene id from the client.
 - Add a per-room upload rate limit later if the app is exposed beyond a private
   table.
 - Character summaries are visible to all participants in the room; full sheets
@@ -1269,8 +1098,8 @@ Changed client:
 - Character images use the dedicated 5 MB character-image route; no new GM upload
   UI is needed beyond the image field in the character form.
 - No scene character selector or preview in the builder. The Characters section
-  is the only editor reflection.
-- **Clear placements** is deferred and not part of the builder.
+  is the only editor reflection. Drag-and-drop builder placement is
+  `FOLLOW_UPS.md` (F5).
 
 ### 10.3 Selector page
 
@@ -1281,10 +1110,9 @@ Changed client:
   portraits are shown.
 - The header and primary action use **Select character** terminology.
 - Selecting uses `PUT /api/rooms/:id/character`, then navigates back to
-  `/session/:roomId`. The server applies the character's saved placement, so the
-  board reflects the restored cell after reconnect.
-- Switching characters releases the old one and applies the new character's
-  saved placement.
+  `/session/:roomId`. The token label and face update from the assignment.
+- Switching characters releases the old one and updates the token label and
+  face. Persistent placement restore is `FOLLOW_UPS.md` (F1).
 - The picker behaves like the join color/shape picker: a selected character is
   unavailable to other players until released.
 - A small **Clear selection** action releases the current character.
@@ -1312,9 +1140,6 @@ Changed client:
 - The edit route uses `PUT` and requires the character to be assigned to the
   player. The server verifies this; the client also disables the edit action if
   the character is not assigned.
-- The creator does not set a starting cell. If the character is new, the player's
-  current token cell is saved on selection. Existing characters restore their
-  saved placement.
 - Show inline validation and an error summary at the top of the review step.
 - Disable the submit button while saving; prevent double submits.
 - Warn on navigation with unsaved changes.
@@ -1340,7 +1165,6 @@ Changed client:
   too.
 - GM token lists show the character name. The player-to-token mapping stays in
   the Table bar.
-- **Clear placements** is deferred and not part of the initial session drawers.
 
 ### 10.6 Styling, responsiveness, accessibility
 
@@ -1467,8 +1291,8 @@ color, which is explicitly not wanted.
 **Recommendation (confirmed):**
 
 - Player shape and color come from login and never change via the character.
-- The character supplies the token label, initials, optional image, stats, and
-  placement.
+- The character supplies the token label, initials, optional image, and stats.
+  Placement is a follow-up.
 - Character avatars in the selector, sheet, and GM list are circles.
 - Board tokens use the player's shape.
 - **No image:** the player color fills the shape and the character's initials are
@@ -1489,8 +1313,8 @@ open sheets. On delete, clear the assignment, reset the token label and face to
 the player's initials, and show "This character was removed. Choose another
 character." The in-memory room state must be updated at the same time as the
 database, or a reconnect would show a character that no longer exists. The
-character's placements are deleted with it; the player's token keeps its current
-cell until they choose another character.
+player's token keeps its current cell until they choose another character;
+placement cleanup is `FOLLOW_UPS.md` (F1).
 
 ### 11.10 Campaign copy and delete behavior
 
@@ -1499,9 +1323,9 @@ a campaign cascades to them. If copy forgets characters, the GM loses
 preparation work.
 
 **Recommendation:** Copy characters with new ids, keep image URLs, copy the
-selectable flag, remap placements to the copy's new scene ids, and leave
-assignments empty. Document that deleting a campaign deletes its characters. The
-existing cascade does this once the FK is added.
+selectable flag, and leave assignments empty. Placement maps are added and
+remapped by `FOLLOW_UPS.md` (F1). Document that deleting a campaign deletes its
+characters. The existing cascade does this once the FK is added.
 
 ### 11.11 A room can outlive its campaign
 
@@ -1596,8 +1420,7 @@ duplicate ids, missing references, wrong subclass/class pairs, an enabled domain
 without three level-1 cards, or an enabled id that does not exist. Call it at
 server startup and expose it as `npm run check:catalog` via `tsx`. Keep the
 HTTP/UI verification manual for now, with the matrix in section 15. If the
-project later adds Vitest, these pure functions and the placement resolver are
-easy to unit test.
+project later adds Vitest, these pure functions are easy to unit test.
 
 ### 11.19 Header and drawer crowding
 
@@ -1608,145 +1431,38 @@ character name, avatar, and class to the player header could make it worse.
 participant strip, not in the top header. The header keeps the session title,
 Spotlight badge, and GM controls. The drawer is the place for the full sheet.
 
-### 11.20 Persistent character placement is the biggest new complexity
+### 11.20 Persistent placement is deferred
 
-**Concern:** Player tokens are room-scoped and start unplaced. Moving token
-management to the Character could accidentally move shape/color control there
-too, or duplicate token state between the campaign and the room.
+**Concern:** Player tokens are room-scoped and start unplaced. Persisting cells
+is valuable but is not part of creating a character.
 
-**Confirmed model:** Split ownership.
+**Recommendation:** Move the full placement model to `FOLLOW_UPS.md` (F1). The
+creator core keeps the existing room-scoped token behavior:
 
-- The **player login** owns the room token's shape and color.
-- The **character** owns the token's name, face, stats, and a placement map per
-  campaign scene.
-- Store `campaign_characters.placements` keyed by campaign scene id.
-- Add `room_scenes.campaign_scene_id` at launch so the server can resolve the
-  key.
-- Restore the placement on selection and scene switch.
-- Update it on player move, GM move, and unplace.
-- If a different character is selected, that character's saved position is used.
-  The old character keeps its own saved cell.
-- End Session updates the campaign; character placements are already saved.
-- Saving the campaign does not clear character placements.
-- Do not add a scene character selector or preview to the campaign editor. The
-  Characters section is the only required editor reflection. Full drag-and-drop
-  placement is out of scope; a read-only preview is Follow up only if requested.
+- the player login owns shape and color;
+- the character owns name, face, and stats;
+- placement, collision handling, scene-switch restore, and
+  selection-before-movement are added by F1.
 
-**Why this is the least complex option:**
+This keeps the creator PRs small and independently testable. The detailed
+placement model, schema, acceptance criteria, and tests are in `FOLLOW_UPS.md`.
 
-- No character tokens in the campaign scene tables.
-- No shape or color on the character.
-- No player accounts.
-- No FK that breaks the campaign save.
-- Reuses the existing room token and collision code.
-- The placement map is bounded by the scene count, not by moves. It is not a
-  history table.
+### 11.21 Placement collisions are deferred
 
-**Alternatives considered:**
+See `FOLLOW_UPS.md` (F1). The creator core does not restore saved cells, so it
+does not change collision behavior.
 
-- *Move all token management to the character.* This duplicates room tokens and
-  forces shape/color into the character, which the review explicitly does not
-  want. Rejected.
-- *Persist the whole room token table.* This ties positions to players, not
-  characters, and breaks when a different character is selected. Rejected.
-- *Store placements by scene position.* This breaks when scenes are reordered.
-  Rejected.
-- *A separate `campaign_character_placements` table.* This would also be
-  bounded (one row per character per scene), but it adds a table, indexes, and
-  FK/cascade decisions around the campaign save. The jsonb map is smaller and
-  simpler for this scale.
+### 11.22 Campaign saves and placement are deferred
 
-**Size and effort:** Medium.
+See `FOLLOW_UPS.md` (F1). The creator core does not add placement columns or
+campaign scene mappings, so campaign saves are unchanged.
 
-- Schema: small. One jsonb column on `campaign_characters` and one nullable uuid
-  on `room_scenes`.
-- Server: medium. Placement helpers, token lifecycle hooks, scene-switch
-  reconciliation, collision handling, end-session finalization, and tests.
-- Client: small for placement itself, because the existing token events already
-  update the board. No scene preview is added; that would be medium UI work only
-  if requested later.
-- Overall: one focused PR, roughly 400–700 lines including tests and docs. The
-  risk is in edge cases (collisions, grid changes, stale assignments), not in
-  volume.
+### 11.23 Selection before movement is deferred
 
-**Phasing:** implement this after the basic creator and sheet flow. It can ship
-as its own PR so a placement bug cannot block the character creator itself. The
-basic flow can ship with unplaced tokens and no persistence; the placement phase
-adds the restore/update behavior and End Session finalization.
+See `FOLLOW_UPS.md` (F1). The creator core does not gate token movement on a
+character selection; that rule ships with persistent placement.
 
-### 11.21 Placement collisions, stale cells, and grid changes
-
-**Concern:** A saved cell may be occupied, out of bounds, or on a grid that was
-resized or removed. Restoring blindly could overwrite a token or place a token
-off the map.
-
-**Recommendation:**
-
-- Validate the cell against the current grid.
-- Exclude the moving token from the occupancy check.
-- Use the existing nearest-free-cell search; if no cell is free, leave the token
-  unplaced.
-- Never overwrite another visible token.
-- Clear or ignore invalid placements lazily.
-- Hidden GM tokens do not count until revealed; the existing reveal push still
-  applies.
-- If a scene is deleted, its placement key becomes an ignored orphan.
-
-### 11.22 Campaign saves, scene ids, and placement growth
-
-**Concern:** `updateCampaign` deletes and reinserts scenes. A foreign key from
-placements or room-scene mappings to `campaign_scenes` could wipe mappings or
-block the save. It is also reasonable to ask whether the placement data grows
-without bound.
-
-**Does the table grow?**
-
-- Placement is a jsonb map on each character, not a separate growing table.
-  Each character has at most one key per campaign scene. The campaign is capped
-  at 50 scenes, so a character's map is bounded at 50 entries.
-- A move overwrites the character's cell for that scene. It does not append a
-  history row. There is no per-move growth.
-- The `campaign_characters` table grows by one row per character (capped at 100
-  per campaign), not per move.
-- `campaign_scenes` is not duplicated by this feature. It is the existing scene
-  table, and the campaign save already replaces its rows.
-- `room_scenes.campaign_scene_id` is one nullable column per room scene. It is
-  not a growing table.
-- When a scene is deleted, its key can remain in a character's map as an
-  orphan. That is bounded by the number of deleted scenes and can be pruned
-  lazily. Ignoring missing keys is enough for correctness.
-
-**Why no FK:**
-
-- `updateCampaign` deletes and reinserts campaign scenes. An FK with cascade
-  would delete placements for preserved scenes on every save; an FK with
-  restrict/no-action would block the save.
-- `room_scenes.campaign_scene_id` is a historical key, not a live relationship.
-  It is stored as a plain uuid.
-
-**Recommendation:**
-
-- Key placements by the campaign scene id, which the builder preserves for
-  existing scenes.
-- Do not add an FK on `room_scenes.campaign_scene_id`.
-- Do not add an FK for `campaign_characters.placements`; it is a jsonb map.
-- When copying a campaign, remap placements to the copy's new scene ids.
-- When a scene is deleted, ignore its placement key. Optionally prune orphan
-  keys when the campaign is loaded or saved.
-- If the builder ever stops preserving scene ids, add a remap step before save.
-
-**Effort:** small. No new table, no new index, no cascade logic. The only
-additional work is optional orphan pruning and the copy-campaign remap.
-
-### 11.23 A character is required before token placement
-
-**Concern:** If a player can place or move before selecting a character, there
-is no character to persist the cell to, and the token has no character face yet.
-
-**Recommendation (confirmed):** Require selection before placing or moving a
-player token. The Character tab makes the selector prominent; the GM is
-unrestricted. The token movement control stays disabled until a character is
-selected.
+### 11.24 Image clipping and upload size
 
 ### 11.24 Image clipping and upload size
 
@@ -1788,70 +1504,16 @@ paired with the player's shape and color. Everywhere else, the token and
 character UI use the character name, initials, and image. The GM token drawers
 show the character name; the Table bar is the player mapping.
 
-### 11.26 End Session scope and campaign reflection
+### 11.26 End Session scope is deferred
 
-**Concern:** You want End Session to save or update the campaign so the editor
-reflects the session. Character placements already live on the character, but
-GM/NPC tokens are room-scoped copies. There are three related decisions:
+**Concern:** End Session could try to save or update the campaign, but character
+creation does not own session-token persistence.
 
-1. Does End Session need to copy GM/NPC token positions, hidden state,
-   labels/renames, new tokens, and deletions back to the campaign?
-2. Should the campaign editor show character tokens at their saved positions,
-   and when?
-3. Does End Session need a separate save step if character placements are
-   already persisted?
-
-**Recommendation:**
-
-- **Character placements:** already saved on every move. End Session should let
-  in-flight writes settle and bump the campaign's `updated_at`. No
-  room-to-campaign copy is needed for characters.
-- **GM/NPC tokens:** approved for a later phase. Persisting them needs a
-  `room_tokens.campaign_token_id` mapping. Add the mapping column now so there is
-  no second migration. The copy-back must reflect **all session token changes**:
-  cell, hidden state, and label/rename for existing campaign-linked tokens; add
-  new tokens created during play; remove campaign tokens whose campaign-linked
-  room token was deleted. This is **required** before live token creation is
-  considered complete.
-- **Editor reflection:** the required reflection is the **Characters section**
-  (list/add/edit/delete). There is no scene character selector or preview.
-- **Why not a single save at End Session?** Buffering placements in memory and
-  writing only at the end risks losing positions on a crash, disconnect, or
-  server restart. Immediate writes are safer and simpler. End Session can still
-  mark the campaign updated.
-- **In-flight moves:** last-processed-wins. End Session does not replay a move
-  that was rejected.
-
-**Benefits of deferring GM/NPC copy-back:**
-
-- Smaller initial creator scope and fewer moving parts.
-- No campaign-template mutation during early creator testing.
-- Avoids new-token, deleted-token, renamed-token, and hidden-state edge cases in
-  the creator phase.
-- Faster path to a playable character creator and character placement.
-- Separate tests and a separate rollback story.
-
-**Drawbacks:**
-
-- GM/NPC positions, hidden state, labels/renames, new tokens, and deletions
-  changed during a session do not persist across a relaunch. The next session
-  starts from the campaign's prepared tokens.
-- The GM may need to recreate, reposition, or rename NPCs that changed during the
-  previous session.
-- Live token creation is not considered complete until this copy-back exists; new
-  tokens would otherwise disappear on relaunch.
-- If the table relies on NPC persistence, this is a real gap. It does not make
-  sessions unplayable; the campaign template still supplies the starting state,
-  but new session tokens are not durable.
-
-**Priority:** first Follow up item after character placement is stable. The
-mapping column is already included, so the later phase is behavior + tests.
-
-**Effort:**
-
-- Character-only End Session finalization: small.
-- GM/NPC copy-back: medium-large (token mapping, cell/hidden/label sync,
-  new/deleted-token decisions, and tests).
+**Recommendation:** Do not change End Session in the creator core. Persistent
+character placement and character finalization are `FOLLOW_UPS.md` (F1). GM/NPC
+copy-back, including new tokens and deletions, is `FOLLOW_UPS.md` (F2) and is
+required before live token creation is complete. The detailed behavior,
+acceptance criteria, and tests are in `FOLLOW_UPS.md`.
 
 ### 11.27 "Player manages stats" means base plus explicit adjustments
 
@@ -1867,7 +1529,8 @@ room for error and confusion.
 - **Phase 1:** the player edits the character fields (name, class, heritage,
   traits, experiences, cards, image) and sees a read-only derived sheet. There
   are no free-form stat fields.
-- **Follow up after the expanded catalog:** add **sourced adjustments**. Each
+- **Follow up after the expanded catalog (`FOLLOW_UPS.md` F4):** add **sourced
+  adjustments**. Each
   adjustment has a stat, an amount, and a source label such as "Domain card: Rune
   Ward," "Level 2," or "Manual." The final value is base + adjustments. The
   player can add or remove adjustments; the sheet shows the base and the
@@ -1880,10 +1543,11 @@ room for error and confusion.
   automation of domain-card and level-up bonuses. They also keep the player from
   accidentally turning the sheet into a free-for-all.
 
-**Dependency:** the expanded Class, Ancestry, and Community catalog comes first.
-Those options will dynamically impact the default/base stats. Sourced adjustments
-follow, then live HP/Stress/Hope/Armor tracking. Phase one does not need the extra
-field or UI; the base derivation stays the same.
+**Dependency:** the expanded Class, Ancestry, and Community catalog comes first
+(`FOLLOW_UPS.md` F3). Those options will dynamically impact the default/base
+stats. Sourced adjustments follow, then live HP/Stress/Hope/Armor tracking.
+Phase one does not need the extra field or UI; the base derivation stays the
+same.
 
 ### 11.28 Last-played character convenience
 
@@ -1916,19 +1580,13 @@ player can choose the character.
 - The GM can use this for unfinished pregens, surprise allies, or retired
   characters.
 
-### 11.30 What "Clear placements for this scene" means
+### 11.30 Clear placements is deferred
 
-**Concern:** The phrase is ambiguous.
+**Concern:** A per-scene reset is useful but is not part of character creation.
 
-**Recommendation (deferred):** It means removing the saved character cells for
-one campaign scene (`placements[campaignSceneId]` for every character), so the
-next time the scene is opened, those character tokens start unplaced. It does not
-delete characters, tokens, or assignments.
-
-- **Status:** deferred. Not necessary now.
-- **Scope if added:** per scene.
-- Players can still clear their own scene cell by unplacing their token.
-- Recorded in Follow up for a future pass.
+**Recommendation:** Defer it to `FOLLOW_UPS.md` (F6). It would remove the saved
+character cells for one campaign scene, without deleting characters, tokens,
+assignments, or other scenes. See `FOLLOW_UPS.md` for the scope and test gate.
 
 ### 11.31 Three-step creator versus four-step creator
 
@@ -1947,33 +1605,24 @@ puts the sheet/domain cards at the end, where the choices are visible. The data
 model is unchanged. If you later want a dedicated identity step, it is a UI-only
 split.
 
-### 11.32 Between-session player editing needs an identity decision
+### 11.32 Between-session player editing is deferred
 
 **Concern:** The assigned player can edit only while the session is active. If a
 player wants to level up or adjust stats between sessions, there is no identity
-to authorize them. The GM can edit after the session, but that puts the work on
-the GM.
+to authorize them.
 
-**Recommendation (confirmed):** Do not add between-session player editing in
-this pass. The GM prefers to be present when players make edits, and level-up
-changes will be handled in-session with GM guidance. Keep the active-session
-assignment rule.
-
-If the table later wants independent between-session editing, the options are:
-
-- Keep GM-only editing between sessions (simplest).
-- Add a lightweight claim token stored in the browser (device-bound, breakable).
-- Add real player accounts (largest, most robust).
-
-Do not add a browser-local key to phase one.
+**Recommendation:** Keep the active-session assignment rule in the creator core.
+The GM prefers to be present when players make edits, and level-up changes will
+be handled in-session with GM guidance. Between-session editing options and the
+identity decision are in `FOLLOW_UPS.md` (F7).
 
 ## 12. Remaining clarifications
 
-None. All feature decisions are confirmed:
+None. The creator core is fully specified:
 
-- GM/NPC copy-back removes campaign tokens deleted in the session.
-- New tokens created during play are added to the campaign.
-- The implementation order and PR breakdown are in sections 13 and 17.
+- 9 core PRs in sections 13 and 17;
+- no placement, per-scene reset, drag-and-drop, or GM/NPC copy-back in the core;
+- deferred work and dependencies in `FOLLOW_UPS.md`.
 
 ## 13. Step-by-step implementation plan
 
@@ -1987,9 +1636,9 @@ Exit criteria: approved plan and branch created.
 
 ### Final implementation order
 
-The core creator is split into small, independently testable phases. The
-GM/NPC copy-back is a required follow-up because live token creation is not
-complete without it.
+The creator core is split into small, independently testable phases. Persistent
+placement, GM/NPC copy-back, drag-and-drop, per-scene reset, and content
+expansion are **not** in this order. They are in `FOLLOW_UPS.md`.
 
 | Order | Phase | Depends on | Test gate | PR |
 |---|---|---|---|---|
@@ -2000,24 +1649,17 @@ complete without it.
 | 5 | GM campaign editor Characters section | 3 | Add/edit/delete, Selectable, save check | PR 5 |
 | 6 | Player selector | 4, 5 | Select, taken, clear, last-played | PR 6 |
 | 7 | 3-step creator + player editing | 6 | Create all starter classes, validation, edit | PR 7 |
-| 8 | Session sheet, domain cards, token face | 4, 7 | Sheet, cards, token face, Table bar | PR 8 |
-| 9 | Persistent placement + End Session | 8 | Positions across sessions, scene switch, collision | PR 9 |
-| 10 | GM/NPC copy-back (**required**, Follow up F1) | 9 | Updates, creations, deletions round-trip | PR 10 |
-| 11 | Docs, polish, verification | 10 | Typecheck/build/audit, browser matrix, Docker migration | PR 11 |
-| F2 | Expanded catalog | 1 | Full catalog validator | PR F2 |
-| F3 | Stats adjustments + tracking | F2 | Base + adjustments, live tracking | PR F3 |
-| F4 | Scene preview / full builder placement (optional) | F1, F2 | Read-only preview, then drag/drop | PR F4 |
-| F5 | Clear placements (optional) | F1 | Per-scene reset | PR F5 |
-| F6 | Polish | F3 | Image downscale, GM lock, import/export, NPC stats, roster, tests | PR F6 |
+| 8 | Character sheet, domain cards, token face | 4, 7 | Sheet, cards, token face, Table bar | PR 8 |
+| 9 | Docs, polish, verification | 8 | Typecheck/build/audit, browser matrix, Docker migration | PR 9 |
 
-**Merge order:** 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11. PR 10 is the
-required GM/NPC copy-back (Follow up F1); live token creation is not complete
-until it lands. F2/F3 can follow PR 11 or run in parallel after the core. F4–F6
-are later optional passes.
+**Merge order:** 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9.
 
-Each PR should include its own focused tests and documentation updates. PR 11
-runs the full browser matrix and final verification across the core and the
-required copy-back.
+**After the core:** `FOLLOW_UPS.md` F1 (persistent placement) and F2 (GM/NPC
+copy-back). F2 is required before live token creation is considered complete.
+F3/F4 (catalog and stats) and F5–F8 are later passes.
+
+Each PR should include its own focused tests and documentation updates. PR 9
+runs the creator browser matrix and final verification.
 
 ### Phase 1 — Shared types and starter catalog
 
@@ -2033,8 +1675,7 @@ Deliverables:
 - `src/shared/daggerheart/validate.ts`: `validateDaggerheartCatalog`.
 - `src/shared/daggerheart/attribution.ts`: attribution text.
 - Extend `src/shared/types.ts` with `PublicCharacterSummary`,
-  `CharacterListItem`, `PublicParticipant.character`, and the `imageUrl` /
-  `placements` fields.
+  `CharacterListItem`, `PublicParticipant.character`, and the `imageUrl` field.
 - Call the catalog validator at server startup; add `npm run check:catalog`.
 
 Exit criteria:
@@ -2050,17 +1691,14 @@ Exit criteria:
 
 Deliverables:
 
-- `campaignCharacters` table (including `image_url`, `placements`, and
-  `selectable`) and `characterSource` enum in `server/db/schema.ts`.
+- `campaignCharacters` table (including `image_url` and `selectable`) and
+  `characterSource` enum in `server/db/schema.ts`.
 - `roomParticipants.characterId` and the unique partial index.
-- `roomScenes.campaignSceneId` (plain uuid, no FK).
-- `roomTokens.campaignTokenId` (nullable) for the later GM/NPC copy-back phase.
-- `roomTokenDeletions` table for campaign-linked tokens deleted during a session.
 - Migration `0002_campaign_characters.sql`.
 - `loadRoomAggregate` left-joins character summaries.
 - `ServerParticipant` carries the assigned summary.
-- `copyCampaign` duplicates characters with new ids and remaps placements to
-  the copy's new scene ids.
+- `copyCampaign` duplicates characters with new ids, keeps the image and
+  selectable flag, and leaves assignments empty.
 
 Exit criteria:
 
@@ -2068,15 +1706,13 @@ Exit criteria:
   database.
 - Existing campaigns, scenes, tokens, and the active room are unchanged.
 - A room with no assignments hydrates with `character: null`.
-- Copying a campaign copies its characters and placement map.
+- Copying a campaign copies its characters.
 
 ### Phase 3 — Server character service and GM API
 
 Deliverables:
 
 - `server/characters.ts` with list/get/create/update/delete.
-- Placement helpers: `getCharacterPlacement`, `setCharacterPlacement`,
-  `clearCharacterPlacement`.
 - Validation, derived-stat calculation, `selectable`, and `imageUrl` handling.
 - GM routes in `server/index.ts`; character images use the dedicated 5 MB
   `/api/character-images` route.
@@ -2106,7 +1742,6 @@ Deliverables:
 - `setParticipantCharacter` and `clearParticipantCharacter` in `server/rooms.ts`.
 - Unique-violation handling.
 - Token label and face updates across every scene.
-- Restore the assigned character's active-scene placement on selection.
 - `participants:update`, `tokens:changed`, and `characters:changed` broadcasts.
 - GM cookie access on room read routes.
 - Player update allowed only for the assigned character.
@@ -2165,7 +1800,6 @@ Deliverables:
 - Participant-token auth and join redirect.
 - Created-character highlight via `?created=<id>`.
 - Last-played localStorage highlight.
-- Placement restore after selection.
 
 Exit criteria:
 
@@ -2175,7 +1809,7 @@ Exit criteria:
 - A 409 conflict refreshes the list and shows the message.
 - Reloading the selector preserves the selected state.
 - Selecting returns to the session with the character visible in the Character
-  tab and the saved cell restored.
+  tab and the token label/face updated.
 - A player without a participant token is redirected to join.
 - The last-played hint appears for this browser only.
 
@@ -2210,7 +1844,7 @@ Exit criteria:
 - The form is usable at 390 px and with the keyboard.
 - Double-submit is prevented.
 
-### Phase 8 — Session sheet, domain cards, and token face
+### Phase 8 — Character sheet, domain cards, and token face
 
 Deliverables:
 
@@ -2240,113 +1874,37 @@ Exit criteria:
 - Deleting the character while selected shows a clear choose-another state.
 - Spotlight behavior and player movement are unchanged.
 - Pings, pointers, drawers, notes, and stats remain usable.
-- Placement persistence is not required yet; the token cell remains
-  room-scoped until Phase 9.
+- Placement persistence is not part of the creator core; the token cell remains
+  room-scoped. See `FOLLOW_UPS.md` (F1).
 
-### Phase 9 — Persistent character placement
-
-Deliverables:
-
-- Wire the placement helpers into `placeToken`, `unplaceToken`,
-  `setParticipantCharacter`, and `switchScene`.
-- Restore a character's saved cell on selection and scene switch.
-- Save the cell when a new character has no placement and the token is already
-  placed.
-- Update the character's placement on player move, GM move, and unplace.
-- Resolve collisions with the existing nearest-free-cell search; never
-  overwrite another token.
-- Validate against the current grid; ignore or clear invalid placements.
-- Skip persistence when the room scene has no `campaignSceneId`.
-- Gate player placement/movement until a character is selected. The GM remains
-  unrestricted.
-- End Session finalizes the session and updates the campaign's `updated_at` so
-  the Characters section reflects the latest saved character data.
-- GM/NPC token copy-back is not part of this phase. The
-  `room_tokens.campaign_token_id` mapping exists from Phase 2 for the later
-  phase.
-- **Clear placements is deferred** and not part of this phase. It is recorded in
-  Follow up if it becomes necessary.
-
-Exit criteria:
-
-- A character's cell survives session end, a new launch, and re-selection.
-- Placement restores on scene switch.
-- GM moves persist to the assigned character.
-- Unplacing clears the saved cell.
-- Switching characters applies the new character's cell or saves the current
-  one. A different character assumes its own saved position.
-- A collision or invalid cell resolves safely without overwriting another
-  token.
-- Shape/color remain player-driven throughout.
-- Old rooms without a campaign scene mapping still work.
-- End Session updates the campaign timestamp, and the campaign editor's
-  Characters section reflects the latest character data.
-
-### Phase 10 — GM/NPC copy-back (required, PR 10)
+### Phase 9 — Documentation, polish, and verification
 
 Deliverables:
 
-- Set `room_tokens.campaign_token_id` at launch for tokens copied from
-  `campaign_tokens` (the column already exists from Phase 2).
-- When the GM deletes a campaign-linked room token during a session, insert a
-  `room_token_deletions` row before removing the room token. This preserves the
-  mapping after the hard delete.
-- On End Session, synchronize GM/NPC session tokens back to the campaign:
-  - update cell, hidden state, and label/rename for existing campaign-linked
-    tokens;
-  - insert new tokens created during play into `campaign_tokens` with the next
-    scene position;
-  - remove campaign tokens listed in `room_token_deletions`;
-  - clear the deletion records after applying them.
-- Map room scenes to campaign scenes through `campaign_scene_id`; skip old rooms,
-  rooms without a campaign, or scenes whose campaign scene no longer exists.
-- Keep the sync transactional and idempotent where practical (`campaign_token_id`
-  on new inserts, unique deletion records).
-- Do not run this copy-back in the character-placement phase.
-
-Exit criteria:
-
-- Existing GM/NPC token updates are visible in the campaign editor after End
-  Session.
-- New session tokens are added to the campaign and survive the next launch.
-- Deleted campaign-linked tokens are removed from the campaign.
-- A reposition/re-hide/rename/create/delete round-trip survives a relaunch.
-- Live token creation is considered complete.
-
-### Phase 11 — Documentation, polish, and verification
-
-Deliverables:
-
-- README: setup, character flow, placement behavior, test steps, attribution.
+- README: setup, character creator flow, selection flow, test steps, attribution.
 - `ALPHA_IMPLEMENTATION.md`: schema, API, socket events, persistence, security.
 - `ATTRIBUTION.md` or the README attribution block.
 - Styling polish, responsive checks, reduced-motion check.
 - Typecheck, build, audit.
-- Browser test matrix with one GM and two players.
+- Creator browser test matrix with one GM and two players.
 - Migration test on the existing Docker database.
 - Cleanup of test campaigns/characters.
 
 Exit criteria:
 
-- All acceptance criteria in section 14 pass.
+- All core acceptance criteria in section 14 pass.
 - `npm run typecheck`, `npm run build`, and `npm audit --omit=dev` pass.
 - No console errors after the final reload.
 - The original Docker database and campaigns are intact.
 - No temporary database or workaround is used. If Docker or PostgreSQL fails,
   stop and report it.
 
-### Later optional phases (after PR 11)
+### Deferred after the core
 
-GM/NPC token copy-back is **PR 10 and required**, not optional. The remaining
-delayed features:
-
-- **Expanded catalog:** full class/ancestry/community and level-1 card set.
-- **Stats adjustments and tracking:** sourced adjustments, then live
-  HP/Stress/Hope/Armor tracking, after the expanded catalog.
-- **Optional scene preview / full builder placement:** only if needed later.
-- **Clear placements:** optional/not necessary now.
-- **Polish:** image downscaling/cleanup, GM lock, import/export, NPC stat blocks,
-  character roster, automated tests.
+Persistent placement, GM/NPC copy-back, drag-and-drop, per-scene reset, expanded
+catalog, stats adjustments/tracking, between-session editing, and polish are in
+`FOLLOW_UPS.md`. The first follow-ups are F1 (persistent placement) and F2
+(required GM/NPC copy-back).
 
 ## 14. Acceptance criteria
 
@@ -2389,47 +1947,23 @@ delayed features:
 - Players cannot edit another player's character or set `selectable`/`source`.
   Phase one has no free-form stat fields.
 - The creator uses three steps: Class, Heritage, Character details.
-- Character images use the 5 MB limit.
 - The last-played hint highlights the character this browser selected last.
 - The campaign editor shows the Characters section only; there is no scene
-  character selector/preview.
-- Clear placements is deferred; it is not part of the initial acceptance scope.
-- GM/NPC token copy-back is PR 10, not part of the core PR 1-9 acceptance.
+  character selector, preview, or drag-and-drop builder placement.
 - Between-session player editing is not in this phase.
 - Deleting an assigned character clears the assignment and shows a
   choose-another state.
-- A player cannot place or move their token until they select a character. The
-  GM remains unrestricted.
-- A character's grid position persists across session end and the next launch.
-- Placement restores on selection and scene switch.
-- A different character uses its own saved position; the old character keeps its
-  cell.
-- GM moves of player tokens persist to the assigned character.
-- Unplacing clears the saved cell.
-- A collision or invalid cell resolves without overwriting another token.
-- End Session updates the campaign timestamp and the campaign editor's
-  Characters section reflects the latest character data. A scene token preview is
-  not part of phase one.
-- Copying a campaign copies its characters and placement map.
 - A room without a campaign rejects player character creation with a clear
   error.
 - The campaign Save button does not wipe characters.
+- Copying a campaign copies its characters.
 - The Spotlight, scene switching, token movement, pings, and pointers still work.
 - `npm run typecheck`, `npm run build`, and `npm audit --omit=dev` pass.
 - No browser console errors.
 - The existing Docker database and campaigns remain intact.
-
-### Required GM/NPC copy-back acceptance (PR 10)
-
-- Existing campaign-linked GM/NPC token updates in a session are reflected in the
-  campaign editor after End Session: cell, hidden state, and label/rename.
-- New GM/NPC tokens created during a session are added to the campaign.
-- Campaign-linked GM/NPC tokens deleted during a session are removed from the
-  campaign.
-- Tokens created during play can be used in the live session and survive the next
-  launch via the campaign.
-- The campaign editor reflects the session's GM/NPC token state.
-- Live token creation is considered complete only after this acceptance passes.
+- Persistent placement, selection-before-movement, per-scene clear placements,
+  drag-and-drop builder placement, End Session copy-back, and GM/NPC copy-back
+  are **not** part of this acceptance. They are in `FOLLOW_UPS.md`.
 
 ## 15. Test plan
 
@@ -2464,7 +1998,7 @@ exact issue. Do not substitute a different database or port.
 | 14 | Player uploads a character image | Token and avatar show the image |
 | 15 | Player selects a character | Token label/face update; shape stays; image uses neutral outline |
 | 16 | Second player tries the same character | Disabled card; direct request returns 409 |
-| 17 | Player switches characters | Old character released; new sheet/face/placement |
+| 17 | Player switches characters | Old character released; new sheet and face |
 | 18 | Player reloads the session | Selection survives |
 | 19 | Player reconnects after a network drop | Selection survives |
 | 20 | GM views a player's sheet | Read-only sheet matches the player's |
@@ -2475,77 +2009,47 @@ exact issue. Do not substitute a different database or port.
 | 25 | Player edits another player's character | Rejected |
 | 26 | Player tries to set selectable/source/stat fields | Server ignores or rejects |
 | 27 | Room without a campaign | Player creation is rejected with a clear message |
-| 28 | Copy campaign | Characters copied; placements remapped |
+| 28 | Copy campaign | Characters are copied |
 | 29 | Delete campaign | Characters are deleted by cascade |
 | 30 | Save campaign after adding characters | Characters remain |
 | 31 | Old builder tab saves scenes | Characters remain |
 | 32 | Scene switch | Token labels/faces are correct in the new scene |
-| 33 | Placement across sessions | Place token, end session, relaunch, reselect: same cell |
-| 34 | Placement per scene | Different saved cells per scene are restored |
-| 35 | GM moves a player token | End and relaunch: GM's cell is restored |
-| 36 | Unplace a token | End and relaunch: token is unplaced |
-| 37 | Saved cell is occupied | Resolves to nearest free cell; no overwrite |
-| 38 | Grid removed or resized | Invalid placement is ignored safely |
-| 39 | Selection before movement | Player cannot place/move until selected; GM can |
-| 40 | Spotlight on/off | Character movement lock still works |
-| 41 | Ping and pointer | Still use the player's shape/color |
-| 42 | Table bar | Player name only; shape/color mapping is clear |
-| 43 | Player leaves character | Face reverts to player initials; cell stays |
-| 44 | Character image shapes | Image clips correctly to heart, teardrop, star, diamond |
-| 45 | Narrow width (390 px) | Selector, creator, and sheet are usable |
-| 46 | Keyboard-only creator | All steps and cards are reachable |
-| 47 | Server restart | Characters, assignments, and placements survive |
-| 48 | Different character selected | Uses that character's saved cell; old character keeps its cell |
-| 49 | End Session | Campaign timestamp updates; Characters section sees latest data |
-| 50 | Campaign scene preview | No character tokens in phase one; future convenience |
-| 51 | Non-selectable character already assigned | Assigned player keeps the sheet; selector hides it |
-| 52 | Player stat management | Base stats derived; no free-form fields; adjustments later |
-| 53 | End Session with GM/NPC moves | PR 10: cell/hidden/label sync back to campaign |
-| 54 | Campaign save after placement | Placement map unchanged |
-| 55 | Deleted scene placement key | Ignored safely on load/save |
-| 56 | Orphan placement pruning (if implemented) | Removed without touching other scenes |
-| 57 | Creator flow | Three steps: Class, Heritage, Character details |
-| 58 | 5 MB character image | Accepted at or under 5 MB; over 5 MB rejected |
-| 59 | Image token outline | Neutral outline; player color only pings/Table bar |
-| 60 | **Select character** button | Same label before and after selection |
-| 61 | No GM assignment override | GM cannot assign; player switches in selector |
-| 62 | Clear selection | Releases character; token reverts to player initials |
-| 63 | Last-played hint | Highlighted only in the browser that selected it |
-| 64 | GM/NPC mapping column | Populated at launch; used by PR 10 copy-back |
-| 65 | Stats adjustments (future) | Not exposed in phase one |
-| 66 | Clear placements (Follow up) | Deferred; not part of phase one |
-| 67 | Non-selectable assigned | Player keeps it until selector; not offered there |
-| 68 | Campaign editor reflection | Characters section only; no scene preview |
-| 69 | GM/NPC copy-back | PR 10: updates, creations, and deletions reflected |
-| 70 | Between-session editing | Not available; GM-guided in-session edits only |
-| 71 | Existing GM/NPC update | Cell, hidden, label/rename reflected in campaign after End Session |
-| 72 | New GM/NPC token | Added to the campaign; survives relaunch |
-| 73 | Deleted campaign-linked token | Removed from the campaign |
-| 74 | Copy-back round-trip | Reposition/re-hide/rename/create/delete, then relaunch: campaign matches |
+| 33 | Spotlight on/off | Token movement behavior still works |
+| 34 | Ping and pointer | Still use the player's shape/color |
+| 35 | Table bar | Player name only; shape/color mapping is clear |
+| 36 | Player leaves character | Face reverts to player initials |
+| 37 | Character image shapes | Image clips correctly to heart, teardrop, star, diamond |
+| 38 | Narrow width (390 px) | Selector, creator, and sheet are usable |
+| 39 | Keyboard-only creator | All steps and cards are reachable |
+| 40 | Server restart | Characters and assignments survive |
+| 41 | Non-selectable character already assigned | Assigned player keeps the sheet; selector hides it |
+| 42 | Player stat management | Base stats derived; no free-form fields |
+| 43 | Creator flow | Three steps: Class, Heritage, Character details |
+| 44 | 5 MB character image | Accepted at or under 5 MB; over 5 MB rejected |
+| 45 | Image token outline | Neutral outline; player color only pings/Table bar |
+| 46 | **Select character** button | Same label before and after selection |
+| 47 | No GM assignment override | GM cannot assign; player switches in selector |
+| 48 | Clear selection | Releases character; token reverts to player initials |
+| 49 | Last-played hint | Highlighted only in the browser that selected it |
+| 50 | Campaign editor reflection | Characters section only; no scene preview or drag-and-drop |
+| 51 | Between-session editing | Not available; GM-guided in-session edits only |
+| 52 | Save Campaign with characters | Characters and assignments are unchanged |
+| 53 | Delete assigned character | Assignment clears; player sees choose-another |
+| 54 | Placement/copy-back/reset scope | Not part of the creator core; see `FOLLOW_UPS.md` |
 
 ### Database checks
 
 - `campaign_characters` rows match the UI.
 - `image_url` stores the uploaded path; removing the image clears it.
 - `selectable` defaults true and filters the player selector.
-- `placements` updates on move/unplace and restores correctly.
 - `room_participants.character_id` is set and cleared correctly.
 - The unique index rejects a duplicate assignment.
-- Deleting a character sets `character_id` to null and removes its placements.
+- Deleting a character sets `character_id` to null.
 - Deleting a campaign cascades to its characters.
-- `room_scenes.campaign_scene_id` is populated for new launches and null for old
-  rooms.
-- `room_tokens.campaign_token_id` is populated for campaign-copied tokens and
-  null for tokens created during play.
-- PR 10 copy-back: existing campaign tokens update cell/hidden/label; new tokens
-  insert into `campaign_tokens`; deleted campaign-linked tokens are removed.
-- `room_token_deletions` records campaign-linked deletions and is cleared after
-  copy-back; no duplicate records for the same token.
-- Copying a campaign remaps placements to the copy's scene ids.
-- End Session updates `campaigns.updated_at`.
-- Orphan placement keys from deleted scenes are ignored; pruning (if present)
-  does not touch other scenes.
-- Existing scene and token rows are unchanged by the migration.
+- Copying a campaign copies its characters.
+- Existing scene and token rows are unchanged by the core migration.
+- No placement, campaign-scene mapping, or token-deletion tables exist until
+  `FOLLOW_UPS.md` F1/F2 add them.
 
 ## 16. Risks and rollback
 
@@ -2560,23 +2064,14 @@ exact issue. Do not substitute a different database or port.
 | Catalog typo breaks creation | Startup catalog validator + `check:catalog` |
 | Migration breaks existing data | Additive migration; test on the Docker DB; no destructive SQL |
 | Orphan character image files | Accept for alpha; add cleanup/resizing later |
-| Placement restore overwrites a token | Validate and use nearest-free; never overwrite |
-| Placement lost on campaign save | Key by campaign scene id; no FK; remap on copy |
-| Placement invalid after grid change | Validate on restore; leave unplaced or use nearest free |
 | Image clipping looks wrong on a shape | Use the existing SVG geometry as a clip path; test complex shapes |
-| Player moves before selecting | Selection is required; the control stays disabled until chosen |
-| End Session scope is ambiguous | Character placements in the core; GM/NPC copy-back is PR 10 and required for live token creation |
-| Player stat management expands scope | Keep derived base stats; add sourced adjustments/tracking later |
-| 5 MB rejects large art | 5 MB is generous for token/avatar use; add client-side downscaling and a clear error later |
+| Player stat management expands scope | Keep derived base stats; add sourced adjustments/tracking in F4 |
+| 5 MB rejects large art | 5 MB is generous for token/avatar use; add client-side downscaling in F8 |
 | Selectable semantics are confusing | Use the label everywhere; non-selectable characters stay in the GM list only |
-| GM/NPC copy-back changes the campaign template | PR 10 has explicit rules: update existing tokens, add new tokens, remove deleted campaign-linked tokens |
-| Deleted campaign token mapping is lost | Record campaign-linked deletions in `room_token_deletions` before the room token hard delete |
-| Scene preview is out of scope | The Characters section is the required editor reflection; preview in Follow up only if needed |
-| Clear placements is deferred | Not necessary now; record it in Follow up if the table needs it |
-| GM/NPC copy-back is delayed | It is required PR 10; live token creation is not complete until it lands |
-| Stats adjustments are delayed | Base stats only in phase one; record the dependency on the expanded catalog |
 | Scope creep into combat automation | Phase-one non-goals are explicit |
 | Header crowding | Keep identity in the drawer and participant strip |
+| Deferred features creep into the core | Placement, copy-back, drag-and-drop, reset, and catalog/stat expansion are explicitly scoped to `FOLLOW_UPS.md` |
+| A follow-up needs schema changes | Each follow-up adds its own additive migration; the core schema stays complete on its own |
 
 Rollback:
 
@@ -2595,14 +2090,13 @@ Keep each branch focused, per `AGENTS.md`. Merge in order.
    - `npm run check:catalog`.
    - No DB or UI changes.
 2. **PR 2 — Schema, migration, hydration**
-   - `campaign_characters` (`image_url`, `placements`, `selectable`),
-     `character_source`, `room_participants.character_id` + unique index,
-     `room_scenes.campaign_scene_id`, `room_tokens.campaign_token_id`,
-     `room_token_deletions`.
-   - Migration, hydration, copy-campaign remap.
+   - `campaign_characters` (`image_url`, `selectable`), `character_source`,
+     `room_participants.character_id` + unique index.
+   - Migration, hydration, copy-campaign characters.
+   - No placement or token mapping columns.
 3. **PR 3 — GM character API and GM image upload**
-   - Character CRUD service, validation/derivation, placement helpers,
-     `selectable`, 5 MB GM image route, broadcast, delete cleanup.
+   - Character CRUD service, validation/derivation, `selectable`, 5 MB GM image
+     route, broadcast, delete cleanup.
    - GM HTTP routes and focused API tests.
 4. **PR 4 — Player API, assignment, player image upload**
    - `requireParticipant`, selectable list/get, create/update-assigned,
@@ -2617,29 +2111,18 @@ Keep each branch focused, per `AGENTS.md`. Merge in order.
 7. **PR 7 — 3-step creator and player editing**
    - Class → Heritage → Character details, image, traits, experiences, cards,
      validation, post-save highlight, edit assigned character.
-8. **PR 8 — Session sheet, domain cards, token face**
+8. **PR 8 — Character sheet, domain cards, token face**
    - Character sheet, domain cards, GM Stats, token label/face, neutral image
      outline, Table bar player name only.
-   - Placement persistence still room-scoped.
-9. **PR 9 — Persistent placement and End Session**
-   - Restore/update placements, collisions, scene switch, selection-before-
-     movement, End Session character finalization.
-   - No GM/NPC copy-back yet.
-10. **PR 10 — GM/NPC copy-back (required Follow up F1)**
-    - Record campaign-linked deletions in `room_token_deletions` before the room
-      token is hard-deleted.
-    - End Session sync: cell, hidden state, label/rename for existing
-      campaign-linked tokens; add new session tokens with positions; remove
-      campaign tokens listed in deletion records.
-    - Required before live token creation is considered complete.
-11. **PR 11 — Docs, polish, verification**
-    - README, `ALPHA_IMPLEMENTATION.md`, attribution, full browser matrix,
-      Docker migration test, cleanup, final typecheck/build/audit.
+   - Placement persistence and movement gating remain follow-ups.
+9. **PR 9 — Docs, polish, verification**
+   - README, `ALPHA_IMPLEMENTATION.md`, attribution, creator browser matrix,
+     Docker migration test, cleanup, final typecheck/build/audit.
 
-Later PRs: **F2** expanded catalog with dynamic base stats; **F3** sourced stat
-adjustments then live tracking; **F4** optional scene preview/full builder
-placement; **F5** optional clear placements; **F6** polish (image downscaling,
-GM lock, import/export, NPC stat blocks, character roster, automated tests).
+After the core: `FOLLOW_UPS.md` F1 persistent placement, F2 required GM/NPC
+copy-back, F3 expanded catalog, F4 stats adjustments/tracking, F5 scene
+preview/drag-and-drop, F6 per-scene clear placements, F7 between-session editing,
+F8 polish.
 
 Each PR should include its own focused tests and documentation updates. Merge
 each PR before starting the next branch unless a deliberate stack is approved.
@@ -2647,8 +2130,8 @@ each PR before starting the next branch unless a deliberate stack is approved.
 ## 18. Future direction
 
 The implementation order is in section 13 and the PR breakdown is in section 17.
-Delayed features, priorities, and dependencies are in the final **Follow up**
-section at the end of this document.
+Deferred features, priorities, dependencies, and their test gates are in
+`FOLLOW_UPS.md`.
 
 ## Appendix A — SRD attribution
 
@@ -2692,8 +2175,8 @@ src/shared/daggerheart/
 
 server/
   characters.ts
-  characterPlacements.ts   // optional split; otherwise keep helpers here
-  db/schema.ts             // includes campaign_characters and room_scenes.campaign_scene_id
+  roomCharacters.ts
+  db/schema.ts             // includes campaign_characters and participant assignment
   db/migrations/0002_campaign_characters.sql
   rooms.ts
   index.ts
@@ -2722,6 +2205,8 @@ src/client/
   styles.css
   App.tsx
 ```
+Placement helpers, campaign-scene mapping, and token-deletion tracking are added
+by `FOLLOW_UPS.md` F1/F2, not the core file map.
 
 ## Appendix D — Open review checklist
 
@@ -2729,11 +2214,10 @@ Confirmed:
 
 - [x] Ancestry + Community; no separate race field.
 - [x] Starter catalog size and the 4-class list.
-- [x] Character-owned placement model.
-- [x] Character required before token placement.
+- [x] Character-owned placement model deferred to `FOLLOW_UPS.md` F1.
+- [x] Character required before token placement deferred to F1.
 - [x] Assigned player can edit the character.
 - [x] Save Campaign stays on the editor with a success check.
-- [x] Character placement persists across sessions.
 - [x] Player token shape stays with the login; character supplies the face.
 - [x] **Selectable** replaces hidden, GM-only toggle, non-selectable hidden from
       the player selector.
@@ -2747,15 +2231,16 @@ Confirmed:
 - [x] 5 MB character-image limit.
 - [x] Neutral token outline when an image is present.
 - [x] Last-played localStorage hint.
-- [x] No scene character selector/preview; Characters section only.
-- [x] Clear placements deferred; not necessary now.
-- [x] Between-session editing deferred; GM-guided in-session edits.
-- [x] Phased stats: base now; sourced adjustments after expanded catalog.
-- [x] GM/NPC copy-back: later phase; mapping column now; updates, creations, and
-      deletions included.
-- [x] New tokens created during play are added to the campaign in copy-back.
-- [x] Campaign-linked tokens deleted in session are removed from the campaign.
-- [x] Phase order and PR breakdown: finalized in sections 13 and 17.
+- [x] No scene character selector, preview, or drag-and-drop builder placement;
+      Characters section only. Deferred to `FOLLOW_UPS.md` F5.
+- [x] Clear placements deferred to `FOLLOW_UPS.md` F6.
+- [x] Between-session editing deferred to `FOLLOW_UPS.md` F7.
+- [x] Phased stats: base now; expanded catalog F3 and adjustments/tracking F4.
+- [x] GM/NPC copy-back deferred to `FOLLOW_UPS.md` F2; required before live token
+      creation is complete.
+- [x] New tokens created during play and campaign-linked deletions are handled by
+      F2.
+- [x] Core phase order and PR breakdown: 9 PRs in sections 13 and 17.
 
 Remaining clarifications:
 
@@ -2763,102 +2248,20 @@ Remaining clarifications:
 
 This is a plan review checklist, not implementation.
 
-## Follow up
+## Follow-ups
 
-This section records the features and decisions delayed from the character
-creator core. The implementation order is in section 13; PR 10 is the required
-GM/NPC copy-back.
+All deferred work is in `FOLLOW_UPS.md`:
 
-### 1. GM/NPC token copy-back — required follow-up (PR 10)
+- **F1** — persistent character placement (cells, scene switch, collisions,
+  selection-before-movement, End Session character finalization).
+- **F2** — GM/NPC token copy-back, including updates, new tokens, and deletions.
+  Required before live token creation is complete.
+- **F3** — expanded catalog.
+- **F4** — sourced stat adjustments, then live tracking.
+- **F5** — scene preview and drag-and-drop builder placement.
+- **F6** — per-scene clear placements.
+- **F7** — between-session player editing and level-up.
+- **F8** — polish and long-term work.
 
-**Status:** Required before live token creation is considered complete. The
-`room_tokens.campaign_token_id` mapping is added in the initial migration.
-
-**Behavior:** On End Session, synchronize every GM/NPC session token change back
-to `campaign_tokens`:
-
-- copy the cell, hidden state, and label/rename for existing campaign-linked
-  tokens;
-- add new tokens created during play to the campaign with the next scene
-  position;
-- remove campaign tokens whose campaign-linked room token was deleted in the
-  session. Record the deletion in `room_token_deletions` before the room token is
-  hard-deleted.
-
-**Benefits of deferring the behavior:**
-
-- Keeps the initial creator and placement phases smaller and easier to test.
-- Avoids mutating the campaign template during early character-creator testing.
-- Gives a separate rollback path.
-- Reaches a playable creator and character-placement flow sooner.
-
-**Drawbacks:**
-
-- NPC updates, new tokens, and deletions do not persist across a relaunch until
-  this lands. The next session starts from the campaign template.
-- Live token creation is not considered complete until this exists; new tokens
-  would otherwise disappear on relaunch.
-- The GM may need to recreate, reposition, or rename NPCs that changed during the
-  previous session.
-
-**Priority:** PR 10, immediately after character placement/End Session (PR 9).
-The mapping column is already in the initial migration, so the phase is behavior
-+ tests.
-
-### 2. Expanded Class, Ancestry, and Community catalog
-
-Expand from the 4-class starter to the full 13 classes, 24 ancestries, 15
-communities, 10 domains, and 30 level-1 cards. `PHASE_ONE_CATALOG` makes this a
-data change rather than a form redesign.
-
-The expanded options will dynamically impact the default/base stats. This is the
-first dependency for the stats-adjustment model.
-
-### 3. Sourced stat adjustments and tracking
-
-Approved model: base stats from the expanded class/ancestry/community options,
-traits, and cards, plus sourced adjustments for domain cards, leveling, items, or
-manual changes. Show the base, the adjustments, and the final value; include a
-reset-to-base action.
-
-**Dependency:** after the expanded catalog, which will dynamically impact the
-base/default values.
-
-**Then:** live HP, Stress, Hope, and Armor tracking. Conditions, rests, and
-Hope/Stress spending follow.
-
-### 4. Between-session player editing and level-up
-
-Deferred. The GM prefers to be present when players edit, and level-up changes
-will be made in-session with GM guidance. If independent between-session editing
-is ever needed, the options are GM-only editing, a browser claim token, or real
-player accounts. Do not add a browser-local identity in the current plan.
-
-### 5. Campaign scene preview and full builder placement
-
-Not needed now. The Characters section is the only campaign-editor reflection of
-characters. If requested later, add a read-only character-token preview first;
-full drag-and-drop builder placement is a larger follow-up.
-
-### 6. Tokens created during play and token deletion
-
-Resolved in the required GM/NPC copy-back (PR 10): new tokens are added to the
-campaign, and campaign-linked tokens deleted in the session are removed from the
-campaign.
-
-### 7. Clear placements
-
-Deferred; not necessary now. If the table later wants a reset, add a per-scene GM
-action that removes the saved character cells for that scene. It should not
-delete characters, tokens, assignments, or other scenes.
-
-### 8. Polish and long-term
-
-- Image downscaling/thumbnails and orphan-file cleanup.
-- GM lock for pregenerated characters.
-- Character import/export and printable sheets.
-- NPC/adversary stat blocks.
-- Character roster in the session drawer.
-- Expanded domain-card text.
-- Homebrew classes, ancestries, communities, and cards.
-- Automated tests for catalog, derivation, placement, and assignment.
+Do not duplicate those details here. Update `FOLLOW_UPS.md` when a deferred item
+is implemented or reprioritized.
