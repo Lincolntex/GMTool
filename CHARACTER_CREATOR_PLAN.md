@@ -1,51 +1,39 @@
 # Character Creator and Core Daggerheart Framework Plan
 
-Status: Draft for review. Updated with the decisions from the third review; no
-implementation started.
+Status: Draft for final review. All blocking decisions are confirmed; the phase
+order is the last planning step.
 
-## Revision notes (fourth review)
+## Revision notes (fifth review)
 
-This revision incorporates the third round of review decisions:
+This revision incorporates the fourth round of review decisions:
 
-- **Placement:** character-owned placement per campaign scene is confirmed. A
-  different character assumes its own saved position; the old character keeps
-  its cell.
-- **Stats:** the recommended model is a **combination, phased**. Class,
-  ancestry, community, traits, and cards establish the base and defaults. Later,
-  domain-card and level-up bonuses are added as explicit adjustments with a
-  source, rather than free-form stat fields. Phase one does not expose
-  free-form stat overrides.
-- **End Session:** character placements are saved immediately. End Session
-  finalizes the session and updates the campaign. GM/NPC token copy-back is
-  proposed as a later phase; the mapping column can be added now to avoid a
-  second migration.
-- **Campaign editor reflection:** the required editor reflection is the
-  **Characters section** (list, add, edit, delete). A scene token preview is not
-  required now and can be a later convenience.
-- **Selectable:** the old “hidden” concept is renamed **Selectable**. The toggle
-  lives only in the GM character editor. Non-selectable characters do not appear
-  in the player selector.
-- **Table bar:** player name only. It is the one place where the player name and
-  player color are paired with the player's shape. Everywhere else, the token is
-  associated with the character.
-- **Token color with an image:** once a character image is present, the player
-  color appears only in that player's pings and in the Table bar. The token uses
-  a neutral outline.
-- **Selection UI:** standardize on **Select character**. Switching happens in
-  the selector, which behaves like the join color/shape picker. There is no GM
-  assignment override.
-- **Creator:** recommended **3-step wizard**: Class/Subclass,
-  Ancestry/Community, then Character details (name, image, traits, experiences,
-  domain cards, review). This is the proposed resolution of the 4-step vs.
-  3-step question.
-- **Last-played hint:** confirmed as a localStorage convenience.
-- **Image limit:** 5 MB is recommended for character images; backgrounds stay at
-  10 MB. The benefit/drawback analysis is in section 11.24.
-- **Clear placements:** deferred. Defined as removing saved character cells for a
-  scene, not deleting characters or tokens.
+- **Stats:** base-plus-adjustments is approved. Base stats come from
+  class/ancestry/community/traits/cards. Sourced adjustments are tabled until
+  the expanded class/ancestry/community catalog is included; live tracking
+  follows that.
+- **GM/NPC copy-back:** approved for a later phase, after character placement is
+  stable. The `campaign_token_id` mapping is added now. It is recorded in the
+  final **Follow up** section.
+- **Selectable:** confirmed. GM-only toggle in the campaign editor, selectable by
+  default on creation, non-selectable characters excluded from the player
+  selector. An assigned player keeps the character until they open the selector;
+  it is not offered there.
+- **3-step creator:** confirmed.
+- **5 MB character images:** confirmed.
+- **Clear selection:** confirmed as an option inside the selector.
+- **Neutral token outline with an image:** confirmed.
+- **Scene preview:** not needed; the Characters section is the only editor
+  reflection for now.
+- **Clear placements per scene:** approved. The UI location is the remaining
+  clarification.
+- **Last-played hint:** confirmed.
+- **Phase order:** finalized as the last step before implementation.
+- **Between-session editing:** deferred. The GM prefers to be present during
+  player edits, and level-up changes will happen in-session with GM guidance.
+- **Tokens created during play:** ignored for now; recorded in Follow up.
 
-The remaining blocking confirmations are the phased stats approach and the
-GM/NPC copy-back timing. Everything else is non-blocking.
+A final **Follow up** section records delayed features, priorities, and
+dependencies.
 
 ## 1. Request
 
@@ -175,10 +163,10 @@ clarification questions, and the concerns with suggested solutions.
 | 4 | Exclusivity | Enforced by a unique partial index on `(room_id, character_id)`. Two players in one room cannot select the same character. |
 | 5 | Write access | The GM can edit any character. The assigned player can edit their character while the session is active. |
 | 6 | Player marker | Shape and color always come from the player login. Players do not have their own portraits; character images are separate. |
-| 7 | Character image | Optional. The GM or a player who can edit the character can upload an image. Until then it shows the character's initials. The image fills the player's token shape. |
+| 7 | Character image | Optional. The GM or a player who can edit the character can upload an image, 5 MB maximum. Until then it shows the character's initials. The image fills the player's token shape. |
 | 8 | Token label | The assigned character's name is the token label and accessible name. The player name appears only in the session Table bar. |
 | 9 | Character avatar | Character avatars in the selector, sheet, and GM list are circles. The board token uses the player's chosen shape. |
-| 10 | Stats | The recommended model is a phased combination: class/ancestry/community plus traits/cards set the base; later domain-card and level-up bonuses are explicit adjustments. Phase one does not expose free-form stat fields. See blocking confirmation 1. |
+| 10 | Stats | Approved: class/ancestry/community plus traits/cards set the base; later domain-card and level-up bonuses are sourced adjustments. Phase one does not expose free-form stat fields. Adjustments are tabled until the expanded catalog is in. |
 | 11 | Character saves | Characters save immediately and independently of Save Campaign. |
 | 12 | Save feedback | Save Campaign keeps the GM on the editor and shows a small success check. Exit and Dashboard are the ways back. |
 | 13 | Catalog | Starter catalog confirmed: Bard, Guardian, Witch, Warlock; 6 ancestries; 4 communities; 6 domains; 18 level-1 cards. Expand later. |
@@ -186,37 +174,31 @@ clarification questions, and the concerns with suggested solutions.
 | 15 | Placement capture | Update the character's placement on player move, GM move, and unplace; restore it on selection and scene switch. |
 | 16 | Selection before movement | A player must select a character before placing or moving their token. The GM is unrestricted. |
 | 17 | Domain cards | Pick two level-1 cards from the class's two domains. |
-| 18 | End Session | Character placements are saved immediately. End Session finalizes and updates the campaign. GM/NPC copy-back is a later phase; see blocking confirmation 2. |
+| 18 | End Session | Character placements are saved immediately. End Session finalizes and updates the campaign. GM/NPC copy-back is approved for a later phase; the mapping column is added now. |
 | 19 | Selectable | The GM character editor has a **Selectable** toggle. Non-selectable characters do not appear in the player selector. The toggle does not appear in the player editor. |
 | 20 | Table bar | Player name only. It is the one place where the player name, shape, and color are paired. |
 | 21 | Token color with an image | Once an image is present, the player color appears only in that player's pings and in the Table bar. The token uses a neutral outline. |
-| 22 | Selection UI | Standardize on **Select character**. The selector behaves like the join color/shape picker; selected characters become unavailable to other players. No GM assignment override. |
-| 23 | Creator | Recommended **3-step wizard**: Class/Subclass, Ancestry/Community, Character details. Confirm in the non-blocking questions. |
+| 22 | Selection UI | Standardize on **Select character**. The selector behaves like the join color/shape picker; selected characters become unavailable to other players. A **Clear selection** option is available inside the selector. No GM assignment override. |
+| 23 | Creator | Confirmed **3-step wizard**: Class/Subclass, Ancestry/Community, Character details. |
 | 24 | Last-played hint | A localStorage hint highlights the character this browser selected last. Not authoritative. |
-| 25 | Clear placements | Deferred. It means removing saved character cells for a scene, not deleting characters or tokens. |
-| 26 | Campaign-editor reflection | The required reflection is the **Characters section** (list/add/edit/delete). A scene token preview is a later convenience. |
+| 25 | Clear placements | Approved per scene. It removes saved character cells for that scene, not characters or tokens. UI location is the remaining clarification. |
+| 26 | Campaign-editor reflection | The required reflection is the **Characters section** (list/add/edit/delete). No scene character selector/preview. |
+| 27 | Between-session editing | Deferred. The GM prefers to be present for player edits; level-up changes happen in-session with GM guidance. |
+| 28 | Tokens created during play | Ignored for now. Recorded in Follow up for the GM/NPC copy-back phase. |
 
-### Remaining blocking confirmations
+### Remaining clarifications
 
-1. **Phased stats model:** base stats from class/ancestry/community/traits/cards
-   now; explicit, sourced adjustments for domain cards and leveling later. No
-   free-form stat fields in phase one.
-2. **GM/NPC token copy-back timing:** add the `campaign_token_id` mapping now,
-   implement End Session copy-back in a later phase after character placement is
-   stable.
-
-### Non-blocking questions
-
-- When a character is made non-selectable while assigned, should the assigned
-  player keep it, or should it be unassigned?
-- Is the 3-step wizard the right layout?
-- Is 5 MB the right character-image limit?
-- Should the selector show a small **Clear selection** action in addition to
-  **Select character**?
-- Should tokens created during play be added to the campaign during GM/NPC
-  copy-back, or ignored?
-- Should the campaign editor get a scene token preview later?
-- Confirm the final phase order and PR breakdown at the end of planning.
+1. Where should the GM's **Clear placements** action live: the live session
+   Scene drawer (recommended), the campaign editor, or both?
+2. When the GM clears placements for the active scene, should the current room
+   tokens be unplaced immediately, or only the saved future placements be
+   cleared?
+3. For GM/NPC copy-back, should labels/renames also copy back, or only the cell
+   and hidden state? Recommended: cell and hidden state only.
+4. Should the expanded catalog arrive before the stats adjustments, or can the
+   full class/ancestry/community expansion and the stats-adjustment model be
+   planned together? Recommended: expanded catalog first, then adjustments.
+5. Final phase order and PR breakdown: the last planning step.
 
 ## 6. Proposed user flows
 
@@ -302,9 +284,9 @@ Proposed behavior:
   image), character name, class/subclass, ancestry/community, the sheet, a
   **Select character** button to change the selection, and an **Edit character**
   button because the assigned player has write access.
-- The selector may also show a small **Clear selection** action when the player
-  already has a character. The main entry point and the change action stay
-  labeled **Select character** for consistent terminology.
+- The selector shows a small **Clear selection** action when the player already
+  has a character. The main entry point and the change action stay labeled
+  **Select character** for consistent terminology.
 - The existing token movement control stays where it is, including the
   Spotlight lock behavior.
 - The token movement control stays disabled until the player has a character.
@@ -330,9 +312,8 @@ Route: `/session/:roomId/characters`
 - Selecting a character calls the server, then returns to the session.
 - If the player already has a character, selecting a different one switches
   the assignment and releases the old one. There is no GM assignment override.
-- If approved, a small **Clear selection** action can release the current
-  character without choosing another. The main button remains **Select
-  character**.
+- A small **Clear selection** action releases the current character without
+  choosing another. The main button remains **Select character**.
 - If the player has no participant token, redirect to `/join/:roomId`.
 - If the room has ended, show a clear message and a link back to the dashboard.
 - If there are no characters, show an empty state that emphasizes **Create a
@@ -506,13 +487,17 @@ does not need to copy room tokens into the campaign. It should finalize the
 session, allow in-flight placement writes to settle, and update the campaign
 timestamp so the campaign editor reflects the latest character data the next
 time it is opened. Saving the campaign does not clear character placements; they
-are independent of the scene save. GM/NPC token copy-back is a later phase
-(blocking confirmation 2).
+are independent of the scene save. GM/NPC token copy-back is approved for a later
+phase (see Follow up).
 
 The campaign editor's required reflection is the **Characters section** (list,
-add, edit, delete). A read-only character-token preview in the scene preview is
-a later convenience, not phase one. Full drag-and-drop builder placement is also
-a later pass.
+add, edit, delete). There is no scene character selector or preview. If a preview
+is ever needed, it is a Follow up item. Full drag-and-drop builder placement is
+also out of scope.
+
+A GM **Clear placements for this scene** action is approved. It removes the saved
+character cells for the active scene after confirmation. The exact UI location
+is a remaining clarification; the live session Scene drawer is recommended.
 
 The GM should expect tokens to reappear at their saved cells when switching to a
 scene that a character has visited before. If the table needs a clean scene, a
@@ -531,9 +516,10 @@ also unplace their tokens, which clears that scene's saved cell.
 | Upload a character image | Yes, any character | Yes, their assigned/created character |
 | Delete a character | Yes | No |
 | Select a character | No assignment override | Yes, for themselves |
-| Clear their selection | Via delete | Yes, via the selector if approved |
+| Clear their selection | Via delete | Yes, via the selector |
 | Move a player token | Yes, any token | Yes, their own token, subject to Spotlight |
 | Persist a player token's placement | Yes, when the GM moves it | Yes, on their own move/unplace |
+| Clear placements for the active scene | Yes | No |
 | View any character sheet | Yes | Yes, for the campaign's characters |
 | Toggle **Selectable** | Yes | No |
 
@@ -1153,16 +1139,34 @@ behavior stays consistent.
 - `endRoom` updates the campaign's `updated_at` when the room has a campaign.
 - Character placements are already persisted; no room-to-campaign token copy is
   needed for characters.
-- **GM/NPC token copy-back is a later phase.** Add `room_tokens.campaign_token_id`
-  (nullable) at launch now, so the mapping exists, but do not copy positions back
-  in the character placement phase. When implemented, copy the cell and hidden
-  state to `campaign_tokens` for tokens that came from the campaign. Tokens
-  created during play have a null mapping and are ignored unless a later decision
-  says to add them.
-- The campaign editor's required reflection is the **Characters section**. A
-  read-only scene token preview is a later convenience, not part of phase one.
+- **GM/NPC token copy-back is approved for a later phase.** Add
+  `room_tokens.campaign_token_id` (nullable) at launch now, so the mapping
+  exists, but do not copy positions back in the character placement phase. When
+  implemented, copy the cell and hidden state to `campaign_tokens` for tokens
+  that came from the campaign. Tokens created during play have a null mapping and
+  are ignored for now. See Follow up.
+- The campaign editor's required reflection is the **Characters section**. There
+  is no scene character selector or preview.
 - A move in flight when End Session is pressed is processed or rejected
   normally; End Session does not replay it. Last-processed-wins still applies.
+
+### 9.5c Clear placements for the active scene
+
+Approved. The GM can reset the saved character cells for the active scene.
+
+- Add a GM-only `placements:clear` socket event, or an equivalent HTTP route, for
+  the active room scene. The live session Scene drawer is the recommended UI
+  location.
+- Verify the caller is the GM.
+- Resolve the active room scene's `campaignSceneId`.
+- For every character in the campaign, remove `placements[campaignSceneId]`.
+- Recommended: unplace the current player tokens in that scene immediately so
+  the GM sees the reset. Pending clarification; the alternative is to clear only
+  the saved future placements.
+- Emit `tokens:changed` (and `characters:changed` if the client needs to refresh
+  any placement-derived UI).
+- Do not delete characters, tokens, or assignments.
+- Confirm with the GM before applying.
 
 ### 9.6 Errors
 
@@ -1172,6 +1176,7 @@ behavior stays consistent.
 | 401 | Join the session before choosing a character. |
 | 403 | That character belongs to a different campaign. |
 | 403 | That character is not assigned to you. |
+| 403 | Only the GM can clear placements. |
 | 404 | Character not found. |
 | 409 | That character is already selected by another player. |
 | 409 | That character is not selectable. |
@@ -1281,6 +1286,10 @@ Changed client:
   includes the player name in the warning.
 - Character images use the dedicated 5 MB character-image route; no new GM upload
   UI is needed beyond the image field in the character form.
+- No scene character selector or preview in the builder. The Characters section
+  is the only editor reflection.
+- The **Clear placements** action lives in the live session Scene drawer, not the
+  builder, unless a later decision adds a builder copy.
 
 ### 10.3 Selector page
 
@@ -1297,7 +1306,7 @@ Changed client:
   saved placement.
 - The picker behaves like the join color/shape picker: a selected character is
   unavailable to other players until released.
-- If approved, a small **Clear selection** action releases the current character.
+- A small **Clear selection** action releases the current character.
 - A 409 conflict refreshes the list and shows the message.
 - The create button links to `/session/:roomId/characters/new`.
 - Non-selectable characters are absent from the player list. If the GM makes a
@@ -1350,6 +1359,9 @@ Changed client:
   too.
 - GM token lists show the character name. The player-to-token mapping stays in
   the Table bar.
+- The GM Scene drawer gets a **Clear placements for this scene** action with a
+  confirmation. It clears saved character cells for the active scene and
+  unplaces the current player tokens in that scene.
 
 ### 10.6 Styling, responsiveness, accessibility
 
@@ -1455,7 +1467,7 @@ The existing `/api/uploads` route is GM-only, so a player cannot upload their
 character's image through it. Accepting arbitrary image URLs is unsafe and
 fragile.
 
-**Recommendation:** Keep two dedicated character-image paths with a 5 MB limit:
+**Recommendation (confirmed):** Keep two dedicated character-image paths with a 5 MB limit:
 
 - **GM:** `POST /api/character-images` with GM auth.
 - **Player:** `POST /api/rooms/:id/character-images` with participant-token auth.
@@ -1637,9 +1649,9 @@ too, or duplicate token state between the campaign and the room.
   The old character keeps its own saved cell.
 - End Session updates the campaign; character placements are already saved.
 - Saving the campaign does not clear character placements.
-- Do not add full drag-and-drop character placement to the campaign editor in
-  phase one. The Characters section is the required editor reflection; a
-  read-only scene preview is a later convenience.
+- Do not add a scene character selector or preview to the campaign editor. The
+  Characters section is the only required editor reflection. Full drag-and-drop
+  placement is out of scope; a read-only preview is Follow up only if requested.
 
 **Why this is the least complex option:**
 
@@ -1672,7 +1684,8 @@ too, or duplicate token state between the campaign and the room.
 - Server: medium. Placement helpers, token lifecycle hooks, scene-switch
   reconciliation, collision handling, end-session finalization, and tests.
 - Client: small for placement itself, because the existing token events already
-  update the board. A read-only campaign preview would add medium UI work.
+  update the board. No scene preview is added; that would be medium UI work only
+  if requested later.
 - Overall: one focused PR, roughly 400–700 lines including tests and docs. The
   risk is in edge cases (collisions, grid changes, stale assignments), not in
   volume.
@@ -1782,9 +1795,9 @@ work, and large images can bloat payloads.
   the browser, so the rendering benefit is limited until client-side downscaling
   or thumbnails are added; a user may be surprised that a large art file is
   rejected.
-- **Recommendation:** 5 MB is the right cap for character images. Most token art
-  is displayed small, and 5 MB is generous at that size. Backgrounds keep the
-  larger 10 MB limit because they cover the whole scene.
+- **Confirmed:** 5 MB is the cap for character images. Most token art is
+  displayed small, and 5 MB is generous at that size. Backgrounds keep the larger
+  10 MB limit because they cover the whole scene.
 
 ### 11.25 Table bar shows the player name only
 
@@ -1814,13 +1827,11 @@ GM/NPC tokens are room-scoped copies. There are three related decisions:
 - **Character placements:** already saved on every move. End Session should let
   in-flight writes settle and bump the campaign's `updated_at`. No
   room-to-campaign copy is needed for characters.
-- **GM/NPC tokens:** do not copy them back in the character-placement phase.
-  Persisting them needs a `room_tokens.campaign_token_id` mapping and a decision
-  about tokens created during play. Add it as a later phase. Add the mapping
-  column now so there is no second migration.
+- **GM/NPC tokens:** approved for a later phase. Persisting them needs a
+  `room_tokens.campaign_token_id` mapping and a decision about tokens created
+  during play. Add the mapping column now so there is no second migration.
 - **Editor reflection:** the required reflection is the **Characters section**
-  (list/add/edit/delete). A read-only character-token preview in the scene
-  preview is a later convenience.
+  (list/add/edit/delete). There is no scene character selector or preview.
 - **Why not a single save at End Session?** Buffering placements in memory and
   writing only at the end risks losing positions on a crash, disconnect, or
   server restart. Immediate writes are safer and simpler. End Session can still
@@ -1828,17 +1839,32 @@ GM/NPC tokens are room-scoped copies. There are three related decisions:
 - **In-flight moves:** last-processed-wins. End Session does not replay a move
   that was rejected.
 
-**Suggested timing for GM/NPC mapping:** after the character creator, sheet, and
-character-placement phases are merged and verified. It is a separate phase
-because it changes how GM/NPC tokens relate to the campaign template and needs
-its own edge-case testing.
+**Benefits of deferring GM/NPC copy-back:**
+
+- Smaller initial creator scope and fewer moving parts.
+- No campaign-template mutation during early creator testing.
+- Avoids new-token, deleted-token, renamed-token, and hidden-state edge cases in
+  the creator phase.
+- Faster path to a playable character creator and character placement.
+- Separate tests and a separate rollback story.
+
+**Drawbacks:**
+
+- GM/NPC positions and hidden state changed during a session do not persist
+  across a relaunch. The next session starts from the campaign's prepared tokens.
+- The GM may need to reposition NPCs that moved during the previous session.
+- If the table relies on NPC movement persistence, this is a real convenience
+  gap. It does not make sessions unplayable; the campaign template still supplies
+  the starting positions.
+
+**Priority:** first Follow up item after character placement is stable. The
+mapping column is already included, so the later phase is behavior + tests.
 
 **Effort:**
 
 - Character-only End Session finalization: small.
 - GM/NPC copy-back: medium-large (token mapping, sync, new-token decisions, and
   tests).
-- Read-only scene character preview: medium UI work, if added later.
 
 ### 11.27 "Player manages stats" means base plus explicit adjustments
 
@@ -1846,19 +1872,19 @@ its own edge-case testing.
 the character, but you are concerned that dynamic field adjustment leaves more
 room for error and confusion.
 
-**Recommendation:** Use a **combination, phased**:
+**Recommendation (approved):** Use a **combination, phased**:
 
 - **Base stats:** class/subclass, ancestry, community, traits, armor, and
   selected cards determine the structure and default values. The server derives
   Evasion, HP, Stress, Hope, and Armor from those choices.
 - **Phase 1:** the player edits the character fields (name, class, heritage,
   traits, experiences, cards, image) and sees a read-only derived sheet. There
-  are no free-form stat fields yet.
-- **Later stats pass:** add **sourced adjustments**. Each adjustment has a stat,
-  an amount, and a source label such as "Domain card: Rune Ward," "Level 2," or
-  "Manual." The final value is base + adjustments. The player can add or remove
-  adjustments; the sheet shows the base and the adjustment breakdown, plus a
-  reset-to-base action.
+  are no free-form stat fields.
+- **Follow up after the expanded catalog:** add **sourced adjustments**. Each
+  adjustment has a stat, an amount, and a source label such as "Domain card: Rune
+  Ward," "Level 2," or "Manual." The final value is base + adjustments. The
+  player can add or remove adjustments; the sheet shows the base and the
+  adjustment breakdown, plus a reset-to-base action.
 - **Why not free-form overrides:** they drift from the rules and hide why a
   value changed. The sheet becomes hard to audit.
 - **Why not field-only forever:** domain cards and level-up decisions will
@@ -1867,10 +1893,10 @@ room for error and confusion.
   automation of domain-card and level-up bonuses. They also keep the player from
   accidentally turning the sheet into a free-for-all.
 
-**Implementation:** add the adjustments model in the stats/tracking phase. Phase
-one does not need the extra field or UI. The base derivation stays the same.
-
-**Question:** blocking confirmation 1.
+**Dependency:** adjustments are tabled until the expanded Class, Ancestry, and
+Community options are included. Live HP/Stress/Hope/Armor tracking follows.
+Phase one does not need the extra field or UI; the base derivation stays the
+same.
 
 ### 11.28 Last-played character convenience
 
@@ -1895,9 +1921,10 @@ player can choose the character.
 - The toggle lives only in the GM character editor, labeled **Selectable**.
 - Non-selectable characters are absent from the player selector.
 - They remain in the GM list with a **Not selectable** badge.
-- A character made non-selectable while assigned stays assigned; the toggle only
-  blocks new selection. If the player switches away, they cannot reselect it
-  until the GM re-enables it.
+- A character made non-selectable while assigned stays assigned. The player keeps
+  it until they open the selector and choose a different character. The selector
+  does not show the non-selectable character, so they cannot return to it unless
+  the GM re-enables it.
 - Player-created characters default to selectable and do not show the toggle.
 - The GM can use this for unfinished pregens, surprise allies, or retired
   characters.
@@ -1906,26 +1933,26 @@ player can choose the character.
 
 **Concern:** The phrase is ambiguous.
 
-**Recommendation:** It means removing the saved character cells for one campaign
-scene (`placements[campaignSceneId]` for every character), so the next time the
-scene is opened, those character tokens start unplaced. It does not delete
-characters, tokens, or assignments. Possible scopes:
+**Recommendation (approved):** It means removing the saved character cells for
+one campaign scene (`placements[campaignSceneId]` for every character), so the
+next time the scene is opened, those character tokens start unplaced. It does not
+delete characters, tokens, or assignments.
 
-- **Per scene (proposed):** clear every character's saved cell for the current
-  scene.
-- **Per character:** clear one character's saved cell for the scene.
-- **All scenes:** reset every character placement in the campaign.
-
-Add it later, likely in the session Scene drawer or the campaign editor, with a
-confirmation. It is not phase-one work. Players can already clear their own
-scene cell by unplacing their token.
+- **Scope:** per scene, confirmed.
+- **UI location:** live session Scene drawer (recommended) with a confirmation.
+  The campaign editor could get a copy later.
+- **Immediate effect:** recommended: unplace the current player tokens in that
+  scene as well, so the GM sees the reset. Pending clarification; the alternative
+  is to clear only the saved future placements.
+- Players can still clear their own scene cell by unplacing their token.
+- This is approved for the character-placement phase, not Follow up.
 
 ### 11.31 Three-step creator versus four-step creator
 
 **Concern:** The earlier plan used four steps: Identity, Class, Heritage, and
 Details. The review suggested a 3-step class → heritage → character flow.
 
-**Recommendation (proposed):** Use three steps:
+**Recommendation (confirmed):** Use three steps:
 
 1. **Class** — class and subclass, with domains and starting numbers.
 2. **Heritage** — ancestry and community.
@@ -1944,73 +1971,47 @@ player wants to level up or adjust stats between sessions, there is no identity
 to authorize them. The GM can edit after the session, but that puts the work on
 the GM.
 
-**Recommendation:** Defer between-session player editing to the leveling/stats
-pass, when there is a real reason to solve it. Options then:
+**Recommendation (confirmed):** Do not add between-session player editing in
+this pass. The GM prefers to be present when players make edits, and level-up
+changes will be handled in-session with GM guidance. Keep the active-session
+assignment rule.
+
+If the table later wants independent between-session editing, the options are:
 
 - Keep GM-only editing between sessions (simplest).
 - Add a lightweight claim token stored in the browser (device-bound, breakable).
 - Add real player accounts (largest, most robust).
 
-Do not add a browser-local key to phase one. The active-session rule is enough
-for the creator flow. This is a non-blocking future decision.
+Do not add a browser-local key to phase one.
 
-## 12. Clarification questions
+## 12. Remaining clarifications
 
-### Blocking confirmations
+All blocking decisions are confirmed. These are the remaining non-blocking
+clarifications before the phase order:
 
-1. **Phased stats model:** Confirm the base-plus-adjustments approach:
-   class/ancestry/community/traits/cards set the base now; sourced adjustments
-   for domain cards and leveling come in a later stats pass. Phase one has no
-   free-form stat fields.
-2. **GM/NPC copy-back timing:** Confirm adding the `campaign_token_id` mapping
-   now, but implementing End Session GM/NPC copy-back in a later phase after
-   character placement is stable. Tokens created during play would be ignored
-   unless a later decision says to add them.
-
-### Non-blocking questions
-
-3. **Selectable while assigned:** If the GM makes an assigned character
-   non-selectable, should the assigned player keep it (recommended), or should
-   it be unassigned?
-4. **Toggle visibility:** Should **Selectable** be GM-only (recommended), or
-   also appear in the player's character editor?
-5. **Creator steps:** Confirm the 3-step Class → Heritage → Character details
-   wizard.
-6. **Image limit:** Confirm 5 MB for character images, with backgrounds staying
-   at 10 MB.
-7. **Clear selection UI:** Keep the main button labeled **Select character** and
-   add a small **Clear selection** action inside the selector when a character is
-   assigned. Is that the right placement?
-8. **Image token outline:** Confirm a neutral outline when an image is present,
-   with the player color only in pings and the Table bar. This follows the
-   decision; it is listed for completeness.
-9. **New tokens during GM/NPC copy-back:** Should tokens created during play be
-   added to the campaign, or ignored? Recommended: ignored in the first
-   copy-back pass.
-10. **Campaign editor scene preview:** Is a read-only character-token preview a
-    later convenience you still want, or is the Characters section enough
-    indefinitely?
-11. **Clear placements scope:** Per scene (recommended), per character, or all
-    scenes when the feature is added.
-12. **Last-played hint:** Confirm the localStorage hint is acceptable; it is not
-    authoritative and does not affect ownership.
-13. **Phase order:** Finalize the phase order and PR breakdown as the last
-    planning step, after these questions.
-14. **Between-session editing:** Should players eventually edit their character
-    between sessions (leveling/stats), or is GM-only editing acceptable for now?
-    Recommended: defer; GM-only until the stats/leveling pass.
+1. **Clear placements UI:** live session Scene drawer (recommended), the
+   campaign editor, or both?
+2. **Clear placements effect:** unplace the current player tokens immediately
+   (recommended) as well as clearing the saved cells, or clear only the saved
+   future placements?
+3. **GM/NPC copy-back fields:** copy the cell and hidden state only
+   (recommended), or also labels/renames?
+4. **Expanded catalog vs. stats adjustments:** expanded Class/Ancestry/Community
+   catalog first (recommended), then the sourced-adjustment model.
+5. **Phase order and PR breakdown:** finalize as the last planning step.
 
 ## 13. Step-by-step implementation plan
 
-### Phase 0 — Confirm decisions
+### Phase 0 — Finalize planning
 
-- Confirm the two blocking items in section 12: the phased stats model and the
-  GM/NPC copy-back timing.
+- Confirm the remaining clarifications in section 12:
+  clear-placements UI/effect, GM/NPC copy-back fields, and catalog/adjustment
+  order.
 - Finalize the phase order and PR breakdown as the last planning step.
 - Update this document's status to Approved.
 - Create the implementation branch from `main`.
 
-Exit criteria: no open blocking confirmations and an approved phase order.
+Exit criteria: approved plan, approved phase order, and no open blocking items.
 
 ### Phase 1 — Shared types and starter catalog
 
@@ -2153,7 +2154,7 @@ Deliverables:
 - List, availability, selected-by-you, taken-by-other, non-selectable, empty,
   loading, and error states.
 - **Select character** terminology and join-picker-style availability.
-- Select, switch, and (if approved) clear actions.
+- Select, switch, and clear actions.
 - Participant-token auth and join redirect.
 - Created-character highlight via `?created=<id>`.
 - Last-played localStorage highlight.
@@ -2256,8 +2257,11 @@ Deliverables:
 - GM/NPC token copy-back is not part of this phase. The
   `room_tokens.campaign_token_id` mapping exists from Phase 2 for the later
   phase.
-- Broadcast the existing `tokens:changed` / `scene:changed` events; no new
-  socket event.
+- Add a GM-only **Clear placements for this scene** action in the live session
+  Scene drawer. It clears the saved cells for the active scene and, pending
+  clarification, unplaces the current player tokens in that scene.
+- Add a `placements:clear` socket event (GM-only). Use `tokens:changed` for the
+  resulting board update.
 
 Exit criteria:
 
@@ -2274,6 +2278,8 @@ Exit criteria:
 - End Session updates the campaign timestamp, and the campaign editor's
   Characters section reflects the latest character data.
 - GM/NPC copy-back is deferred; no GM/NPC positions change in this phase.
+- The GM can clear the active scene's character placements; the saved cells are
+  gone and the tokens are unplaced (if the immediate-effect option is approved).
 
 ### Phase 10 — Documentation, polish, and verification
 
@@ -2299,14 +2305,17 @@ Exit criteria:
 
 ### Candidate later phases (order to be finalized)
 
-- **Phase 11 — GM/NPC token copy-back:** use the `campaign_token_id` mapping to
-  save GM/NPC positions and hidden state at End Session.
-- **Phase 12 — Stats adjustments and tracking:** add sourced adjustments for
-  domain cards/leveling, then live HP/Stress/Hope/Armor tracking.
-- **Phase 13 — Campaign scene character preview:** read-only character tokens in
-  the builder scene preview; full drag-and-drop placement later.
-- **Phase 14 — Polish:** clear-placements action, image downscaling/thumbnails,
-  optional last-played hint refinements.
+The full delayed-feature list, priorities, and dependencies are in the final
+**Follow up** section. Candidate later phases:
+
+- **GM/NPC token copy-back:** use the `campaign_token_id` mapping to save GM/NPC
+  positions and hidden state at End Session.
+- **Expanded catalog:** full class/ancestry/community and level-1 card set.
+- **Stats adjustments and tracking:** sourced adjustments, then live
+  HP/Stress/Hope/Armor tracking, after the expanded catalog.
+- **Optional scene preview / full builder placement:** only if needed later.
+- **Polish:** image downscaling/cleanup, GM lock, import/export, NPC stat blocks,
+  character roster, automated tests.
 
 ## 14. Acceptance criteria
 
@@ -2322,6 +2331,10 @@ Exit criteria:
 - A player can select an available character.
 - A character can be selected by only one player per live room.
 - A player can switch characters and the old one is released.
+- A player can clear their selection inside the selector; the token reverts to
+  the player initials and keeps its cell.
+- A non-selectable assigned character is kept until the player opens the selector
+  and chooses another; it is not offered in the selector.
 - A selected character survives reload and reconnect within the same session.
 - The Character tab shows the selected character's name, class/subclass,
   ancestry/community, vitals, traits, experiences, equipment, and features.
@@ -2342,6 +2355,16 @@ Exit criteria:
 - A player can edit the character assigned to them.
 - Players cannot edit another player's character or set `selectable`/`source`.
   Phase one has no free-form stat fields.
+- The creator uses three steps: Class, Heritage, Character details.
+- Character images use the 5 MB limit.
+- The last-played hint highlights the character this browser selected last.
+- The campaign editor shows the Characters section only; there is no scene
+  character selector/preview.
+- The GM can clear the active scene's character placements; saved cells are
+  removed and the current tokens are unplaced (if the immediate-effect option is
+  approved).
+- GM/NPC token copy-back is not in this phase; the mapping column is present.
+- Between-session player editing is not in this phase.
 - Deleting an assigned character clears the assignment and shows a
   choose-another state.
 - A player cannot place or move their token until they select a character. The
@@ -2443,10 +2466,15 @@ exact issue. Do not substitute a different database or port.
 | 59 | Image token outline | Neutral outline; player color only pings/Table bar |
 | 60 | **Select character** button | Same label before and after selection |
 | 61 | No GM assignment override | GM cannot assign; player switches in selector |
-| 62 | Clear selection (if approved) | Releases character; token reverts to player initials |
+| 62 | Clear selection | Releases character; token reverts to player initials |
 | 63 | Last-played hint | Highlighted only in the browser that selected it |
 | 64 | GM/NPC mapping column | Populated at launch; copy-back not yet active |
 | 65 | Stats adjustments (future) | Not exposed in phase one |
+| 66 | Clear placements per scene | Saved cells removed; current tokens unplaced; other scenes untouched |
+| 67 | Non-selectable assigned | Player keeps it until selector; not offered there |
+| 68 | Campaign editor reflection | Characters section only; no scene preview |
+| 69 | GM/NPC copy-back | Not in phase one; positions reset to campaign template |
+| 70 | Between-session editing | Not available; GM-guided in-session edits only |
 
 ### Database checks
 
@@ -2464,6 +2492,8 @@ exact issue. Do not substitute a different database or port.
   null for tokens created during play.
 - Copying a campaign remaps placements to the copy's scene ids.
 - End Session updates `campaigns.updated_at`.
+- Clear placements removes every character's placement key for the active scene
+  and leaves other scenes untouched.
 - Orphan placement keys from deleted scenes are ignored; pruning (if present)
   does not touch other scenes.
 - Existing scene and token rows are unchanged by the migration.
@@ -2491,7 +2521,10 @@ exact issue. Do not substitute a different database or port.
 | 5 MB rejects large art | 5 MB is generous for token/avatar use; add client-side downscaling and a clear error later |
 | Selectable semantics are confusing | Use the label everywhere; non-selectable characters stay in the GM list only |
 | GM/NPC copy-back changes the campaign template | Keep it a separate phase with explicit new-token rules |
-| Scene preview is out of scope | The Characters section is the required editor reflection; preview later |
+| Scene preview is out of scope | The Characters section is the required editor reflection; preview in Follow up only if needed |
+| Clear placements is destructive | Confirm first; scope it to the active scene; do not touch characters or other scenes |
+| GM/NPC copy-back is delayed | Sessions still start from the campaign template; record it as the first Follow up item |
+| Stats adjustments are delayed | Base stats only in phase one; record the dependency on the expanded catalog |
 | Scope creep into combat automation | Phase-one non-goals are explicit |
 | Header crowding | Keep identity in the drawer and participant strip |
 
@@ -2523,40 +2556,25 @@ Keep each branch focused, per `AGENTS.md`.
 4. **PR 4 — Session sheet and token face**
    - Character sheet, domain cards, GM Stats drawer, circular avatars, token
      label/face, Table bar player name only, README/implementation notes.
-5. **PR 5 — Persistent placement and End Session**
+5. **PR 5 — Persistent placement, clear placements, and End Session**
    - Character-owned placement restore/update, collision handling, scene-switch
      reconciliation, End Session character finalization, placement tests.
+   - GM **Clear placements for this scene** action and `placements:clear` event.
    - Final docs/attribution.
 
-Candidate later PRs: GM/NPC token copy-back; stats adjustments/tracking;
-campaign scene character preview; full builder placement. The final order is set
-at the end of planning.
+Candidate later PRs: GM/NPC token copy-back (first Follow up item), expanded
+catalog, stats adjustments/tracking, optional scene preview/full builder
+placement, and polish. The final order is set at the end of planning.
 
 If PR 3 becomes too large, split the selector from the creator wizard. Each PR
 should merge before the next branch is created, unless a deliberate stack is
 approved.
 
-## 18. Future passes
+## 18. Future direction
 
-- Full SRD catalog and domain-card text.
-- Sourced stat adjustments for domain cards and leveling.
-- Live HP, Stress, Hope, and Armor tracking with server events.
-- Conditions, rests, and Hope/Stress spending.
-- Leveling and level-gated cards.
-- Vault/loadout management.
-- Persistent player accounts and cross-session character ownership.
-- Player editing between sessions (leveling/stats) once identity is solved.
-- Character import/export and printable sheets.
-- Homebrew classes, ancestries, communities, and cards.
-- Read-only character tokens in the campaign scene preview.
-- Full drag-and-drop character-token placement in the campaign editor.
-- End Session copy-back of GM/NPC token positions and hidden state.
-- A **Clear placements for this scene** GM action.
-- A GM lock for pregenerated characters.
-- Image resizing, cleanup, and a character image gallery.
-- NPC and adversary stat blocks.
-- A character roster in the session drawer.
-- Automated tests for catalog, derivation, placement, and assignment.
+Delayed features, priorities, dependencies, and the GM/NPC copy-back analysis
+are in the final **Follow up** section at the end of this document. The phase
+order is finalized as the last planning step.
 
 ## Appendix A — SRD attribution
 
@@ -2645,27 +2663,115 @@ Confirmed:
 - [x] Player token shape stays with the login; character supplies the face.
 - [x] **Selectable** replaces hidden, GM-only toggle, non-selectable hidden from
       the player selector.
+- [x] Assigned player keeps a non-selectable character until the selector; it is
+      not offered there.
 - [x] Table bar shows the player name only.
 - [x] With an image, the player color appears only in pings and the Table bar.
-- [x] **Select character** terminology; no GM assignment override.
+- [x] **Select character** terminology; clear selection in the selector; no GM
+      assignment override.
+- [x] Three-step creator: Class, Heritage, Character details.
+- [x] 5 MB character-image limit.
+- [x] Neutral token outline when an image is present.
 - [x] Last-played localStorage hint.
+- [x] No scene character selector/preview; Characters section only.
+- [x] Clear placements per scene approved.
+- [x] Between-session editing deferred; GM-guided in-session edits.
+- [x] Tokens created during play ignored for now.
+- [x] Phased stats: base now; sourced adjustments after expanded catalog.
+- [x] GM/NPC copy-back: later phase; mapping column now; recorded in Follow up.
+- [x] Phase order and PR breakdown: final planning step.
 
-Blocking confirmations:
+Remaining clarifications:
 
-- [ ] Phased stats model: base now, sourced adjustments later, no free-form stat
-      fields in phase one.
-- [ ] GM/NPC copy-back timing: mapping column now, copy-back later, new tokens
-      ignored in the first pass.
-
-Non-blocking:
-
-- [ ] Three-step creator: Class, Heritage, Character details.
-- [ ] Selectable behavior while assigned: keep assigned (recommended).
-- [ ] 5 MB character-image limit.
-- [ ] Clear-selection placement in the selector.
-- [ ] New tokens during GM/NPC copy-back.
-- [ ] Campaign scene preview later, or Characters section only indefinitely.
-- [ ] Clear-placements scope.
-- [ ] Phase order and PR breakdown.
+- [ ] Clear placements UI location and immediate-effect choice.
+- [ ] GM/NPC copy-back: cell + hidden only vs. labels too.
+- [ ] Expanded catalog before stats adjustments.
+- [ ] Final phase order and PR breakdown.
 
 This is a plan review checklist, not implementation.
+
+## Follow up
+
+This section records the features, decisions, and open items intentionally pushed
+back from the character creator plan. The phase order will be finalized
+separately; the list below is prioritized by dependency.
+
+### 1. GM/NPC token copy-back — first follow-up
+
+**Status:** Approved for a later phase. The `room_tokens.campaign_token_id`
+mapping is added in the initial migration.
+
+**Behavior:** On End Session, copy the room token's cell and hidden state back to
+`campaign_tokens` for tokens that came from the campaign. Tokens created during
+play are ignored for now. Labels and renames are not copied unless a later
+decision expands the scope.
+
+**Benefits of deferring:**
+
+- Keeps the initial creator and placement phases smaller and easier to test.
+- Avoids mutating the campaign template during early character-creator testing.
+- Avoids new-token, deleted-token, renamed-token, and hidden-state edge cases in
+  the creator phase.
+- Gives a separate rollback path.
+- Reaches a playable creator and character-placement flow sooner.
+
+**Drawbacks:**
+
+- NPC positions and hidden state changed during a session do not persist across a
+  relaunch. The next session starts from the campaign template.
+- The GM may need to reposition NPCs that moved during the previous session.
+- If the table relies on NPC movement persistence, this is a real convenience
+  gap. It does not make sessions unplayable; the campaign template still supplies
+  the starting positions.
+
+**Priority:** first follow-up after character placement is stable. One focused
+PR.
+
+### 2. Expanded Class, Ancestry, and Community catalog
+
+Expand from the 4-class starter to the full 13 classes, 24 ancestries, 15
+communities, 10 domains, and 30 level-1 cards. `PHASE_ONE_CATALOG` makes this a
+data change rather than a form redesign.
+
+**Dependency:** required before sourced stat adjustments, because the adjustment
+model should be designed against the full set.
+
+### 3. Sourced stat adjustments and tracking
+
+Approved model: base stats from class/ancestry/community/traits/cards, plus
+sourced adjustments for domain cards, leveling, items, or manual changes. Show
+the base, the adjustments, and the final value; include a reset-to-base action.
+
+**Dependency:** after the expanded catalog.
+
+**Then:** live HP, Stress, Hope, and Armor tracking. Conditions, rests, and
+Hope/Stress spending follow.
+
+### 4. Between-session player editing and level-up
+
+Deferred. The GM prefers to be present when players edit, and level-up changes
+will be made in-session with GM guidance. If independent between-session editing
+is ever needed, the options are GM-only editing, a browser claim token, or real
+player accounts. Do not add a browser-local identity in the current plan.
+
+### 5. Campaign scene preview and full builder placement
+
+Not needed now. The Characters section is the only campaign-editor reflection of
+characters. If requested later, add a read-only character-token preview first;
+full drag-and-drop builder placement is a larger follow-up.
+
+### 6. Tokens created during play
+
+Ignored by the first GM/NPC copy-back. Decide later whether new tokens should be
+added to the campaign, and how to handle deleted or renamed campaign tokens.
+
+### 7. Polish and long-term
+
+- Image downscaling/thumbnails and orphan-file cleanup.
+- GM lock for pregenerated characters.
+- Character import/export and printable sheets.
+- NPC/adversary stat blocks.
+- Character roster in the session drawer.
+- Expanded domain-card text.
+- Homebrew classes, ancestries, communities, and cards.
+- Automated tests for catalog, derivation, placement, and assignment.
