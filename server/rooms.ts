@@ -20,6 +20,7 @@ import {
   roomTokens,
   rooms,
 } from './db/schema';
+import { CharacterServiceError } from './characters';
 
 export interface ServerParticipant {
   id: string;
@@ -94,12 +95,24 @@ function canControlToken(actor: TokenActor, token: TokenInfo): boolean {
 }
 
 function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === '23505'
-  );
+  let current: unknown = error;
+
+  for (let depth = 0; depth < 4; depth += 1) {
+    if (typeof current !== 'object' || current === null) return false;
+
+    if (
+      'code' in current &&
+      (current as { code?: unknown }).code === '23505'
+    ) {
+      return true;
+    }
+
+    current = 'cause' in current
+      ? (current as { cause?: unknown }).cause
+      : undefined;
+  }
+
+  return false;
 }
 
 function mapRoomToken(row: typeof roomTokens.$inferSelect): TokenInfo {
@@ -142,6 +155,21 @@ function mapParticipant(
     socketId: null,
     joinedAt: row.joinedAt.getTime(),
     character: character ? { ...character } : null,
+  };
+}
+
+function mapCharacterSummary(
+  row: typeof campaignCharacters.$inferSelect,
+): PublicCharacterSummary {
+  return {
+    id: row.id,
+    name: row.name,
+    classId: row.classId,
+    subclassId: row.subclassId,
+    ancestryId: row.ancestryId,
+    communityId: row.communityId,
+    imageUrl: row.imageUrl,
+    source: row.source,
   };
 }
 
@@ -383,7 +411,7 @@ async function switchScene(room: Room, index: number): Promise<void> {
       const token: TokenInfo = {
         id: crypto.randomUUID(),
         kind: 'player',
-        label: participant.name,
+        label: participant.character?.name ?? participant.name,
         color: participant.color,
         shape: participant.shape,
         ownerId: participant.id,
@@ -577,6 +605,139 @@ export async function removeParticipant(
   return participant;
 }
 
+export async function setParticipantCharacter(
+  room: Room,
+  participantId: string,
+  characterId: string,
+): Promise<{ participant: ServerParticipant; character: PublicCharacterSummary }> {
+  const participant = room.participants.get(participantId);
+  if (!participant) {
+    throw new CharacterServiceError(404, 'Player not found in this session.');
+  }
+  if (!room.campaignId) {
+    throw new CharacterServiceError(
+      400,
+      'This session is not linked to a campaign.',
+    );
+  }
+
+  const [row] = await db
+    .select()
+    .from(campaignCharacters)
+    .where(eq(campaignCharacters.id, characterId))
+    .limit(1);
+
+  if (!row) {
+    throw new CharacterServiceError(404, 'Character not found.');
+  }
+  if (row.campaignId !== room.campaignId) {
+    throw new CharacterServiceError(
+      403,
+      'That character belongs to a different campaign.',
+    );
+  }
+  if (!row.selectable) {
+    throw new CharacterServiceError(409, 'That character is not selectable.');
+  }
+
+  try {
+    await db.transaction(async (tx) => {
+      await lockRoom(tx, room.id);
+
+      const updated = await tx
+        .update(roomParticipants)
+        .set({ characterId })
+        .where(
+          and(
+            eq(roomParticipants.id, participantId),
+            eq(roomParticipants.roomId, room.id),
+          ),
+        )
+        .returning({ id: roomParticipants.id });
+
+      if (updated.length === 0) {
+        throw new CharacterServiceError(
+          404,
+          'Player not found in this session.',
+        );
+      }
+
+      await tx
+        .update(roomTokens)
+        .set({ label: row.name })
+        .where(eq(roomTokens.ownerParticipantId, participantId));
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new CharacterServiceError(
+        409,
+        'That character is already selected by another player.',
+      );
+    }
+    throw error;
+  }
+
+  const character = mapCharacterSummary(row);
+  participant.character = character;
+  for (const scene of room.scenes) {
+    for (const token of scene.tokens) {
+      if (token.ownerId === participant.id) {
+        token.label = character.name;
+      }
+    }
+  }
+
+  return { participant, character };
+}
+
+export async function clearParticipantCharacter(
+  room: Room,
+  participantId: string,
+): Promise<ServerParticipant> {
+  const participant = room.participants.get(participantId);
+  if (!participant) {
+    throw new CharacterServiceError(404, 'Player not found in this session.');
+  }
+
+  await db.transaction(async (tx) => {
+    await lockRoom(tx, room.id);
+
+    const updated = await tx
+      .update(roomParticipants)
+      .set({ characterId: null })
+      .where(
+        and(
+          eq(roomParticipants.id, participantId),
+          eq(roomParticipants.roomId, room.id),
+        ),
+      )
+      .returning({ id: roomParticipants.id });
+
+    if (updated.length === 0) {
+      throw new CharacterServiceError(
+        404,
+        'Player not found in this session.',
+      );
+    }
+
+    await tx
+      .update(roomTokens)
+      .set({ label: participant.name })
+      .where(eq(roomTokens.ownerParticipantId, participantId));
+  });
+
+  participant.character = null;
+  for (const scene of room.scenes) {
+    for (const token of scene.tokens) {
+      if (token.ownerId === participant.id) {
+        token.label = participant.name;
+      }
+    }
+  }
+
+  return participant;
+}
+
 export function findParticipantByToken(
   room: Room,
   token: string | undefined,
@@ -599,17 +760,23 @@ export function findParticipantBySocket(
   return null;
 }
 
+export function publicParticipant(
+  participant: ServerParticipant,
+): PublicParticipant {
+  return {
+    id: participant.id,
+    name: participant.name,
+    color: participant.color,
+    shape: participant.shape,
+    connected: Boolean(participant.socketId),
+    character: participant.character,
+  };
+}
+
 export function publicParticipants(room: Room): PublicParticipant[] {
   return [...room.participants.values()]
     .sort((a, b) => a.joinedAt - b.joinedAt)
-    .map((participant) => ({
-      id: participant.id,
-      name: participant.name,
-      color: participant.color,
-      shape: participant.shape,
-      connected: Boolean(participant.socketId),
-      character: participant.character,
-    }));
+    .map(publicParticipant);
 }
 
 export function publicTokens(room: Room): TokenInfo[] {
