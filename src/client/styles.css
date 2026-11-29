@@ -3418,3 +3418,156 @@ input[type="file"]::file-selector-button {
     width: 100%;
   }
 }
+
+/* Player character creator */
+
+.selector-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selector-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  text-align: left;
+}
+
+.selector-empty p {
+  margin: 0;
+}
+
+.creator-page {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 24px clamp(14px, 3vw, 28px) 40px;
+}
+
+.creator-head {
+  margin-bottom: 16px;
+}
+
+.creator-head h1 {
+  margin: 4px 0 8px;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+}
+
+.creator-head h1:focus {
+  outline: none;
+}
+
+.creator-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 20px;
+}
+
+.creator-form {
+  min-width: 0;
+}
+
+.creator-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.creator-actions-right {
+  display: flex;
+  gap: 8px;
+}
+
+.creator-summary {
+  position: sticky;
+  top: 73px;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.creator-summary-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.creator-summary-identity > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.creator-summary-identity small {
+  line-height: 1.3;
+}
+
+.creator-summary-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.creator-summary-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.creator-summary-list dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.creator-summary-list dd {
+  margin: 0;
+  text-align: right;
+  font-size: 0.85rem;
+}
+
+.creator-summary .character-review-stats {
+  margin-top: 0;
+}
+
+@media (max-width: 950px) {
+  .creator-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .creator-summary {
+    position: static;
+    order: -1;
+  }
+}
+
+@media (max-width: 700px) {
+  .selector-head-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .selector-head-actions .button {
+    width: 100%;
+  }
+
+  .creator-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+  }
+
+  .creator-actions-right {
+    justify-content: flex-end;
+  }
+
+  .creator-actions .button {
+    flex: 1 1 auto;
+  }
+}

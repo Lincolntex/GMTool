@@ -907,7 +907,9 @@ Player routes require a participant token in the `x-participant-token` header.
 A valid participant token takes precedence on the shared read routes; the GM
 cookie is used only when no participant token is supplied, so the GM can open a
 player's sheet. The room character list also returns the caller's participant
-summary so the selector can identify **Selected by you**.
+summary so the selector can identify **Selected by you**; the single character
+read returns it too, so the creator can verify that the character is assigned to
+the caller before showing the edit form.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -1145,8 +1147,8 @@ Changed client:
   unavailable to other players until released.
 - A small **Clear selection** action releases the current character.
 - A 409 conflict refreshes the list and shows the message.
-- The create button links to `/session/:roomId/characters/new` once the Phase 7
-  creator exists; Phase 6 lists existing characters only.
+- The **Create a character** button links to
+  `/session/:roomId/characters/new`.
 - Non-selectable characters are absent from the player list. If the GM makes a
   character non-selectable while it is already assigned, the assigned player
   keeps it; the toggle only removes it from the selector for players who have not
@@ -1169,8 +1171,9 @@ Changed client:
 - The creator does not expose **Selectable**; new characters default to
   selectable.
 - The edit route uses `PUT` and requires the character to be assigned to the
-  player. The server verifies this; the client also disables the edit action if
-  the character is not assigned.
+  player. The client verifies this from the participant summary returned with
+  the character read and shows an unavailable state otherwise; the server also
+  rejects the update.
 - Show inline validation and an error summary at the top of the review step.
 - Disable the submit button while saving; prevent double submits.
 - Warn on navigation with unsaved changes.
