@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type {
   PlayerShape,
   PointerInfo,
+  PublicCharacterSummary,
   PublicParticipant,
   PublicRoom,
   SceneInfo,
@@ -13,6 +14,7 @@ import { gridGeometry } from '../src/shared/grid';
 import { GM_TOKEN_COLORS, gmTokenShape, isPlayerShape } from '../src/shared/shapes';
 import { db, type Transaction } from './db/client';
 import {
+  campaignCharacters,
   roomParticipants,
   roomScenes,
   roomTokens,
@@ -27,6 +29,7 @@ export interface ServerParticipant {
   shape: PlayerShape;
   socketId: string | null;
   joinedAt: number;
+  character: PublicCharacterSummary | null;
 }
 
 export interface RoomScene extends SceneInfo {
@@ -115,8 +118,20 @@ function mapRoomToken(row: typeof roomTokens.$inferSelect): TokenInfo {
   };
 }
 
+type ParticipantCharacterRow = {
+  id: string;
+  name: string;
+  classId: string;
+  subclassId: string;
+  ancestryId: string;
+  communityId: string;
+  imageUrl: string | null;
+  source: PublicCharacterSummary['source'];
+};
+
 function mapParticipant(
   row: typeof roomParticipants.$inferSelect,
+  character: ParticipantCharacterRow | null,
 ): ServerParticipant {
   return {
     id: row.id,
@@ -126,6 +141,7 @@ function mapParticipant(
     shape: row.shape,
     socketId: null,
     joinedAt: row.joinedAt.getTime(),
+    character: character ? { ...character } : null,
   };
 }
 
@@ -173,8 +189,24 @@ async function loadRoomAggregate(
       : [];
 
   const participantRows = await db
-    .select()
+    .select({
+      participant: roomParticipants,
+      character: {
+        id: campaignCharacters.id,
+        name: campaignCharacters.name,
+        classId: campaignCharacters.classId,
+        subclassId: campaignCharacters.subclassId,
+        ancestryId: campaignCharacters.ancestryId,
+        communityId: campaignCharacters.communityId,
+        imageUrl: campaignCharacters.imageUrl,
+        source: campaignCharacters.source,
+      },
+    })
     .from(roomParticipants)
+    .leftJoin(
+      campaignCharacters,
+      eq(roomParticipants.characterId, campaignCharacters.id),
+    )
     .where(eq(roomParticipants.roomId, row.id))
     .orderBy(asc(roomParticipants.joinedAt));
 
@@ -195,8 +227,11 @@ async function loadRoomAggregate(
   }));
 
   const participants = new Map<string, ServerParticipant>();
-  for (const participant of participantRows) {
-    participants.set(participant.id, mapParticipant(participant));
+  for (const { participant, character } of participantRows) {
+    participants.set(
+      participant.id,
+      mapParticipant(participant, character),
+    );
   }
 
   return {
@@ -448,6 +483,7 @@ export async function addParticipant(
     shape,
     socketId: null,
     joinedAt: Date.now(),
+    character: null,
   };
 
   const scene = activeScene(room);
@@ -572,7 +608,7 @@ export function publicParticipants(room: Room): PublicParticipant[] {
       color: participant.color,
       shape: participant.shape,
       connected: Boolean(participant.socketId),
-      character: null,
+      character: participant.character,
     }));
 }
 
