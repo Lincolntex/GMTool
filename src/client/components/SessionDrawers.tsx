@@ -12,8 +12,12 @@ import {
 import type { PublicRoom, Role, TokenInfo } from '../../shared/types';
 import { gmTokenShape } from '../../shared/shapes';
 import { characterSummaryLine } from '../lib/characters';
+import { useRoomCharacter } from '../lib/roomCharacter';
 import { GM_TOKEN_COLORS, tokenInitials, tokenShapeForToken } from '../lib/tokens';
 import { CharacterAvatar } from './CharacterAvatar';
+import { CharacterDomainCards } from './CharacterDomainCards';
+import { CharacterSheet } from './CharacterSheet';
+import { CharacterTokenFace } from './CharacterTokenFace';
 import { SessionNavButton } from './SessionNavButton';
 import { TokenGlyph } from './ShapeIcon';
 
@@ -29,6 +33,7 @@ interface SessionDrawersProps {
   selfId: string | null;
   placingTokenId: string | null;
   sceneBusy: boolean;
+  charactersVersion: number;
   onStartPlacement: (tokenId: string) => void;
   onCreateToken: (kind: 'enemy' | 'npc', name: string) => void;
   onRenameToken: (tokenId: string, name: string) => void;
@@ -56,53 +61,40 @@ const RIGHT_TABS: SessionNavItem[] = [
 
 function DrawerCoin({
   token,
+  room,
   large = false,
 }: {
   token: TokenInfo;
+  room: PublicRoom;
   large?: boolean;
 }) {
+  const character =
+    token.kind === 'player'
+      ? room.participants.find(
+          (participant) => participant.id === token.ownerId,
+        )?.character ?? null
+      : null;
+
   return (
     <span
       className={large ? 'drawer-token-shape drawer-token-shape-large' : 'drawer-token-shape'}
       aria-hidden="true"
     >
-      <TokenGlyph
-        shape={tokenShapeForToken(token)}
-        color={token.color}
-        label={tokenInitials(token.label)}
-      />
+      {token.kind === 'player' ? (
+        <CharacterTokenFace
+          shape={tokenShapeForToken(token)}
+          color={token.color}
+          name={character?.name ?? token.label}
+          imageUrl={character?.imageUrl ?? null}
+        />
+      ) : (
+        <TokenGlyph
+          shape={tokenShapeForToken(token)}
+          color={token.color}
+          label={tokenInitials(token.label)}
+        />
+      )}
     </span>
-  );
-}
-
-function StatsBody({
-  token,
-  fallbackName,
-}: {
-  token: TokenInfo | null;
-  fallbackName: string;
-}) {
-  const kindLabel = token
-    ? token.kind === 'player'
-      ? 'Player character'
-      : token.kind === 'enemy'
-        ? 'Enemy'
-        : 'NPC'
-    : 'Character';
-
-  return (
-    <div className="drawer-section stats-detail">
-      {token ? (
-        <span className="stats-token-icon">
-          <DrawerCoin token={token} large />
-        </span>
-      ) : null}
-      <span className="eyebrow">{kindLabel}</span>
-      <h3 className="drawer-character-name">{token?.label ?? fallbackName}</h3>
-      <p className="muted small">
-        Daggerheart stats and abilities will appear here in a later pass.
-      </p>
-    </div>
   );
 }
 
@@ -112,6 +104,7 @@ export function SessionDrawers({
   selfId,
   placingTokenId,
   sceneBusy,
+  charactersVersion,
   onStartPlacement,
   onCreateToken,
   onRenameToken,
@@ -242,6 +235,28 @@ export function SessionDrawers({
       (token) => token.kind === 'player' && token.ownerId === selfId,
     ) ?? null;
 
+  const selfSheet = useRoomCharacter(
+    room.id,
+    selfCharacter?.id ?? null,
+    role,
+    charactersVersion,
+    leftId === 'character' || leftId === 'domainCards',
+  );
+
+  const statsParticipant =
+    statsToken && statsToken.kind === 'player'
+      ? room.participants.find(
+          (participant) => participant.id === statsToken.ownerId,
+        ) ?? null
+      : null;
+  const statsSheet = useRoomCharacter(
+    room.id,
+    statsParticipant?.character?.id ?? null,
+    role,
+    charactersVersion,
+    role === 'gm' && Boolean(statsToken),
+  );
+
   return (
     <>
       <nav className="session-nav session-nav-left" aria-label="Session tools">
@@ -348,7 +363,7 @@ export function SessionDrawers({
                         title={`Ping ${token.label}`}
                         onClick={() => onPingToken?.(token)}
                       >
-                        <DrawerCoin token={token} />
+                        <DrawerCoin token={token} room={room} />
                         <span>{token.label}</span>
                       </button>
                     ))}
@@ -475,7 +490,7 @@ export function SessionDrawers({
                             onStartPlacement(token.id);
                           }}
                         >
-                          <DrawerCoin token={token} />
+                          <DrawerCoin token={token} room={room} />
                         </button>
 
                         {editingTokenId === token.id ? (
@@ -572,7 +587,7 @@ export function SessionDrawers({
                               onStartPlacement(token.id);
                             }}
                           >
-                            <DrawerCoin token={token} />
+                            <DrawerCoin token={token} room={room} />
                           </button>
                           <span className="active-token-label">{token.label}</span>
                           <div className="active-token-actions">
@@ -676,7 +691,7 @@ export function SessionDrawers({
                         onStartPlacement(selfToken.id);
                       }}
                     >
-                      <DrawerCoin token={selfToken} large />
+                      <DrawerCoin token={selfToken} room={room} large />
                     </button>
                     <span className="character-token-copy">
                       <strong>{selfToken.label}</strong>
@@ -709,22 +724,51 @@ export function SessionDrawers({
                 )}
 
                 <div className="drawer-subhead">
-                  <span className="header-label">Stats</span>
+                  <span className="header-label">Sheet</span>
                 </div>
-                <StatsBody
-                  token={selfToken}
-                  fallbackName={self?.name ?? 'Your character'}
-                />
+                {selfCharacter ? (
+                  <>
+                    {selfSheet.loading && !selfSheet.character ? (
+                      <p className="muted small">Loading character sheet…</p>
+                    ) : null}
+                    {selfSheet.error ? (
+                      <p className="notice error">{selfSheet.error}</p>
+                    ) : null}
+                    {selfSheet.character ? (
+                      <CharacterSheet
+                        character={selfSheet.character}
+                        onOpenDomainCards={() => setLeftId('domainCards')}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="muted small">
+                    Select a character to see their sheet.
+                  </p>
+                )}
               </div>
             ) : null}
 
             {leftId === 'domainCards' && role === 'player' ? (
-              <div className="drawer-empty">
+              <div className="drawer-section">
                 <span className="eyebrow">Domain cards</span>
-                <p className="muted">
-                  Daggerheart domain cards will appear here when the character system
-                  is implemented.
-                </p>
+                {selfCharacter ? (
+                  <>
+                    {selfSheet.loading && !selfSheet.character ? (
+                      <p className="muted small">Loading domain cards…</p>
+                    ) : null}
+                    {selfSheet.error ? (
+                      <p className="notice error">{selfSheet.error}</p>
+                    ) : null}
+                    {selfSheet.character ? (
+                      <CharacterDomainCards character={selfSheet.character} />
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="muted small">
+                    Select a character to see their domain cards.
+                  </p>
+                )}
               </div>
             ) : null}
           </div>
@@ -745,7 +789,38 @@ export function SessionDrawers({
             </button>
           </div>
           <div className="drawer-body">
-            <StatsBody token={statsToken} fallbackName="Token" />
+            <div className="drawer-section stats-detail">
+              <span className="stats-token-icon">
+                <DrawerCoin token={statsToken} room={room} large />
+              </span>
+              <span className="eyebrow">
+                {statsToken.kind === 'player'
+                  ? 'Player character'
+                  : statsToken.kind === 'enemy'
+                    ? 'Enemy'
+                    : 'NPC'}
+              </span>
+              <h3 className="drawer-character-name">{statsToken.label}</h3>
+              {statsToken.kind === 'player' ? (
+                <>
+                  {statsSheet.loading && !statsSheet.character ? (
+                    <p className="muted small">Loading character sheet…</p>
+                  ) : null}
+                  {statsSheet.error ? (
+                    <p className="notice error">{statsSheet.error}</p>
+                  ) : null}
+                  {statsSheet.character ? (
+                    <CharacterSheet character={statsSheet.character} />
+                  ) : statsSheet.loading ? null : (
+                    <p className="muted small">No character selected.</p>
+                  )}
+                </>
+              ) : (
+                <p className="muted small">
+                  Enemy and NPC tokens do not have character sheets.
+                </p>
+              )}
+            </div>
           </div>
         </aside>
       ) : null}
