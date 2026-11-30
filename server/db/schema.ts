@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  index,
   integer,
   jsonb,
   pgEnum,
@@ -15,6 +16,11 @@ import type {
   GridSettings,
   SceneBackground,
 } from '../../src/shared/types';
+import type {
+  CharacterEquipment,
+  CharacterExperience,
+  CharacterTraits,
+} from '../../src/shared/daggerheart/types';
 
 const PLAYER_SHAPES = [
   'circle',
@@ -42,6 +48,7 @@ export const playerShapeEnum = pgEnum('player_shape', PLAYER_SHAPES);
 export const tokenShapeEnum = pgEnum('token_shape', TOKEN_SHAPES);
 export const roomStatusEnum = pgEnum('room_status', ['active', 'ended']);
 export const spotlightModeEnum = pgEnum('spotlight_mode', ['players', 'gm']);
+export const characterSourceEnum = pgEnum('character_source', ['gm', 'player']);
 
 export const campaigns = pgTable('campaigns', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -109,6 +116,70 @@ export const campaignTokens = pgTable(
   ],
 );
 
+export const campaignCharacters = pgTable(
+  'campaign_characters',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    pronouns: text('pronouns'),
+    ruleset: text('ruleset').notNull(),
+    classId: text('class_id').notNull(),
+    subclassId: text('subclass_id').notNull(),
+    ancestryId: text('ancestry_id').notNull(),
+    communityId: text('community_id').notNull(),
+    level: integer('level').notNull().default(1),
+    traits: jsonb('traits').$type<CharacterTraits>().notNull(),
+    evasion: integer('evasion').notNull(),
+    hpCurrent: integer('hp_current').notNull(),
+    hpMax: integer('hp_max').notNull(),
+    stressCurrent: integer('stress_current').notNull(),
+    stressMax: integer('stress_max').notNull(),
+    hopeCurrent: integer('hope_current').notNull(),
+    hopeMax: integer('hope_max').notNull(),
+    armorCurrent: integer('armor_current').notNull(),
+    armorMax: integer('armor_max').notNull(),
+    armorName: text('armor_name').notNull(),
+    experiences: jsonb('experiences').$type<CharacterExperience[]>().notNull(),
+    equipment: jsonb('equipment').$type<CharacterEquipment>().notNull(),
+    domainCardIds: jsonb('domain_card_ids').$type<string[]>().notNull(),
+    imageUrl: text('image_url'),
+    source: characterSourceEnum('source').notNull(),
+    selectable: boolean('selectable').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('campaign_characters_campaign_idx').on(table.campaignId),
+    check(
+      'campaign_characters_name_check',
+      sql`char_length(${table.name}) between 1 and 60`,
+    ),
+    check(
+      'campaign_characters_pronouns_check',
+      sql`${table.pronouns} is null or char_length(${table.pronouns}) <= 40`,
+    ),
+    check(
+      'campaign_characters_ruleset_check',
+      sql`${table.ruleset} in ('core', 'hope-and-fear')`,
+    ),
+    check(
+      'campaign_characters_level_check',
+      sql`${table.level} = 1`,
+    ),
+    check(
+      'campaign_characters_image_url_check',
+      sql`${table.imageUrl} is null or ${table.imageUrl} ~ '^/uploads/[0-9a-f-]{36}[.](png|jpg|webp)$'`,
+    ),
+  ],
+);
+
 export const rooms = pgTable(
   'rooms',
   {
@@ -172,8 +243,15 @@ export const roomParticipants = pgTable(
     joinedAt: timestamp('joined_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    characterId: uuid('character_id').references(
+      () => campaignCharacters.id,
+      { onDelete: 'set null' },
+    ),
   },
   (table) => [
+    uniqueIndex('room_participants_character_unique')
+      .on(table.roomId, table.characterId)
+      .where(sql`${table.characterId} is not null`),
     check(
       'room_participants_color_check',
       sql`${table.color} ~ '^#[0-9a-fA-F]{6}$'`,

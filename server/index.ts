@@ -1,6 +1,5 @@
 import 'dotenv/config';
-import crypto from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express, {
@@ -22,15 +21,21 @@ import {
 import {
   addParticipant,
   changeRoomScene,
+  clearCharacterAssignments,
+  clearParticipantCharacter,
   createRoom,
   endRoom,
   getActiveRoom,
   hydrateActiveRoom,
+  publicParticipant,
   publicParticipants,
   publicRoom,
   publicTokens,
+  refreshCharacterInRoom,
   removeParticipant,
+  setParticipantCharacter,
   setRoomScene,
+  type Room,
 } from './rooms';
 import {
   copyCampaign,
@@ -40,19 +45,36 @@ import {
   listCampaigns,
   updateCampaign,
 } from './campaigns';
+import {
+  CharacterServiceError,
+  createCampaignCharacter,
+  deleteCampaignCharacter,
+  getCampaignCharacter,
+  listCampaignCharacters,
+  publicCharacterSummary,
+  updateCampaignCharacter,
+  type CampaignCharacterSummary,
+} from './characters';
+import { CharacterValidationError } from '../src/shared/daggerheart/derive';
+import type { GmCharacterListItem } from '../src/shared/types';
+import {
+  getParticipantContext,
+  requireParticipant,
+  requireParticipantOrGm,
+} from './participantAuth';
+import { getRoomCharacter, listRoomCharacters } from './roomCharacters';
 import { registerSocketHandlers } from './socket';
+import { playerCharacterBody } from './playerCharacterBody';
+import {
+  backgroundImageUpload,
+  characterImageUpload,
+  uploadDir,
+} from './uploads';
 import { pool } from './db/client';
 import { runMigrations } from './db/migrate';
+import { validateDaggerheartCatalog } from '../src/shared/daggerheart/validate';
 
 const PORT = Number(process.env.PORT || 3001);
-const uploadDir = path.resolve('uploads');
-mkdirSync(uploadDir, { recursive: true });
-
-const MIME_EXTENSIONS: Record<string, string> = {
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/webp': '.webp',
-};
 
 const app = express();
 app.disable('x-powered-by');
@@ -69,24 +91,6 @@ app.use((req, res, next) => {
   next();
 });
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: uploadDir,
-    filename: (_req, file, callback) => {
-      const extension = MIME_EXTENSIONS[file.mimetype] || '';
-      callback(null, `${crypto.randomUUID()}${extension}`);
-    },
-  }),
-  limits: { fileSize: 10 * 1024 * 1024 },
-  fileFilter: (_req, file, callback) => {
-    if (!MIME_EXTENSIONS[file.mimetype]) {
-      callback(new Error('Background must be a PNG, JPEG, or WebP image.'));
-      return;
-    }
-    callback(null, true);
-  },
-});
-
 const httpServer = createServer(app);
 const io = new Server(httpServer, {
   cors: { origin: true, credentials: true },
@@ -99,6 +103,46 @@ function asyncHandler(
   return (req: Request, res: Response, next: NextFunction): void => {
     handler(req, res, next).catch(next);
   };
+}
+
+function activeRoomForCampaign(campaignId: string) {
+  const room = getActiveRoom();
+  return room && !room.ended && room.campaignId === campaignId ? room : null;
+}
+
+function gmCharacterItems(
+  campaignId: string,
+  characters: CampaignCharacterSummary[],
+): GmCharacterListItem[] {
+  const room = activeRoomForCampaign(campaignId);
+  const assignments = new Map<
+    string,
+    { participantId: string; participantName: string }
+  >();
+
+  if (room) {
+    for (const participant of room.participants.values()) {
+      if (participant.character) {
+        assignments.set(participant.character.id, {
+          participantId: participant.id,
+          participantName: participant.name,
+        });
+      }
+    }
+  }
+
+  return characters.map((character) => ({
+    ...character,
+    assignedTo: assignments.get(character.id) ?? null,
+  }));
+}
+
+function broadcastParticipantsAndTokens(room: Room): void {
+  io.to(room.id).emit('participants:update', {
+    participants: publicParticipants(room),
+    gmConnected: Boolean(room.gmSocketId),
+  });
+  io.to(room.id).emit('tokens:changed', publicTokens(room));
 }
 
 app.get(
@@ -182,7 +226,7 @@ app.post(
 );
 
 app.post('/api/uploads', requireGm, (req, res, next) => {
-  upload.single('image')(req, res, (error) => {
+  backgroundImageUpload.single('image')(req, res, (error) => {
     if (error) {
       next(error);
       return;
@@ -194,6 +238,41 @@ app.post('/api/uploads', requireGm, (req, res, next) => {
     res.status(201).json({ url: `/uploads/${req.file.filename}` });
   });
 });
+
+function uploadCharacterImageRoute(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  characterImageUpload.single('image')(req, res, (error) => {
+    if (error) {
+      if (
+        error instanceof multer.MulterError &&
+        error.code === 'LIMIT_FILE_SIZE'
+      ) {
+        res.status(400).json({
+          error: 'Character image must be 5 MB or smaller.',
+        });
+        return;
+      }
+      next(error);
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: 'An image is required.' });
+      return;
+    }
+    res.status(201).json({ url: `/uploads/${req.file.filename}` });
+  });
+}
+
+app.post('/api/character-images', requireGm, uploadCharacterImageRoute);
+
+app.post(
+  '/api/rooms/:id/character-images',
+  requireParticipant,
+  uploadCharacterImageRoute,
+);
 
 app.get(
   '/api/campaigns',
@@ -315,6 +394,348 @@ app.post(
     }
 
     res.status(201).json({ room: publicRoom(room), pin: room.pin });
+  }),
+);
+
+app.get(
+  '/api/campaigns/:id/characters',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const characters = await listCampaignCharacters(req.params.id);
+    res.json({ characters: gmCharacterItems(req.params.id, characters) });
+  }),
+);
+
+app.post(
+  '/api/campaigns/:id/characters',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const selectable =
+      typeof req.body?.selectable === 'boolean' ? req.body.selectable : true;
+
+    const character = await createCampaignCharacter(
+      req.params.id,
+      req.body,
+      'gm',
+      selectable,
+    );
+
+    const room = activeRoomForCampaign(req.params.id);
+    if (room) {
+      io.to(room.id).emit('characters:changed', {
+        characterId: character.id,
+        reason: 'created',
+      });
+    }
+
+    res.status(201).json({ character });
+  }),
+);
+
+app.get(
+  '/api/campaigns/:id/characters/:characterId',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const character = await getCampaignCharacter(
+      req.params.id,
+      req.params.characterId,
+    );
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    res.json({ character });
+  }),
+);
+
+app.put(
+  '/api/campaigns/:id/characters/:characterId',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const character = await updateCampaignCharacter(
+      req.params.id,
+      req.params.characterId,
+      req.body,
+      {
+        selectable:
+          typeof req.body?.selectable === 'boolean'
+            ? req.body.selectable
+            : undefined,
+      },
+    );
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+
+    const room = activeRoomForCampaign(req.params.id);
+    if (room) {
+      const changed = await refreshCharacterInRoom(
+        room,
+        publicCharacterSummary(character),
+      );
+
+      if (changed > 0) {
+        io.to(room.id).emit('participants:update', {
+          participants: publicParticipants(room),
+          gmConnected: Boolean(room.gmSocketId),
+        });
+        io.to(room.id).emit('tokens:changed', publicTokens(room));
+      }
+
+      io.to(room.id).emit('characters:changed', {
+        characterId: character.id,
+        reason: 'updated',
+      });
+    }
+
+    res.json({ character });
+  }),
+);
+
+app.delete(
+  '/api/campaigns/:id/characters/:characterId',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const character = await deleteCampaignCharacter(
+      req.params.id,
+      req.params.characterId,
+    );
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+
+    const room = activeRoomForCampaign(req.params.id);
+    if (room) {
+      const changed = await clearCharacterAssignments(room, character.id);
+
+      if (changed > 0) {
+        io.to(room.id).emit('participants:update', {
+          participants: publicParticipants(room),
+          gmConnected: Boolean(room.gmSocketId),
+        });
+        io.to(room.id).emit('tokens:changed', publicTokens(room));
+      }
+
+      io.to(room.id).emit('characters:changed', {
+        characterId: character.id,
+        reason: 'deleted',
+      });
+    }
+
+    res.json({ ok: true });
+  }),
+);
+
+app.get(
+  '/api/rooms/:id/characters',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const characters = await listRoomCharacters(room, gmReader);
+    res.json({
+      characters,
+      participant: participant ? publicParticipant(participant) : null,
+    });
+  }),
+);
+
+app.post(
+  '/api/rooms/:id/characters',
+  requireParticipant,
+  asyncHandler(async (req, res) => {
+    const { room } = getParticipantContext(req);
+    if (!room.campaignId) {
+      res.status(400).json({
+        error: 'This session is not linked to a campaign.',
+      });
+      return;
+    }
+
+    const character = await createCampaignCharacter(
+      room.campaignId,
+      playerCharacterBody(req.body),
+      'player',
+      true,
+    );
+
+    io.to(room.id).emit('characters:changed', {
+      characterId: character.id,
+      reason: 'created',
+    });
+
+    res.status(201).json({ character });
+  }),
+);
+
+app.get(
+  '/api/rooms/:id/characters/:characterId',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const character = await getRoomCharacter(room, req.params.characterId);
+
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+
+    if (
+      !gmReader &&
+      !character.selectable &&
+      participant?.character?.id !== character.id
+    ) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+
+    res.json({
+      character,
+      participant: participant ? publicParticipant(participant) : null,
+    });
+  }),
+);
+
+app.put(
+  '/api/rooms/:id/characters/:characterId',
+  requireParticipant,
+  asyncHandler(async (req, res) => {
+    const { room, participant } = getParticipantContext(req);
+    if (!participant) {
+      res.status(401).json({
+        error: 'Join the session before choosing a character.',
+      });
+      return;
+    }
+
+    const existing = await getRoomCharacter(room, req.params.characterId);
+    if (!existing) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    if (!existing.selectable && participant.character?.id !== existing.id) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    if (participant.character?.id !== existing.id) {
+      res.status(403).json({
+        error: 'That character is not assigned to you.',
+      });
+      return;
+    }
+
+    const body = playerCharacterBody(req.body, existing.imageUrl);
+
+    const character = await updateCampaignCharacter(
+      existing.campaignId,
+      existing.id,
+      body,
+    );
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+
+    const changed = await refreshCharacterInRoom(
+      room,
+      publicCharacterSummary(character),
+    );
+    if (changed > 0) {
+      broadcastParticipantsAndTokens(room);
+    }
+
+    io.to(room.id).emit('characters:changed', {
+      characterId: character.id,
+      reason: 'updated',
+    });
+
+    res.json({ character });
+  }),
+);
+
+app.put(
+  '/api/rooms/:id/character',
+  requireParticipant,
+  asyncHandler(async (req, res) => {
+    const { room, participant } = getParticipantContext(req);
+    if (!participant) {
+      res.status(401).json({
+        error: 'Join the session before choosing a character.',
+      });
+      return;
+    }
+
+    const raw = req.body?.characterId;
+    const previousCharacterId = participant.character?.id ?? null;
+
+    if (raw === null || raw === undefined || raw === '') {
+      const updated = await clearParticipantCharacter(room, participant.id);
+      broadcastParticipantsAndTokens(room);
+
+      if (previousCharacterId) {
+        io.to(room.id).emit('characters:changed', {
+          characterId: previousCharacterId,
+          reason: 'updated',
+        });
+      }
+
+      res.json({ participant: publicParticipant(updated), character: null });
+      return;
+    }
+
+    if (typeof raw !== 'string') {
+      res.status(400).json({ error: 'Choose a valid character.' });
+      return;
+    }
+
+    const { participant: updated, character } = await setParticipantCharacter(
+      room,
+      participant.id,
+      raw,
+    );
+
+    broadcastParticipantsAndTokens(room);
+
+    if (previousCharacterId && previousCharacterId !== character.id) {
+      io.to(room.id).emit('characters:changed', {
+        characterId: previousCharacterId,
+        reason: 'updated',
+      });
+    }
+    io.to(room.id).emit('characters:changed', {
+      characterId: character.id,
+      reason: 'updated',
+    });
+
+    res.json({ participant: publicParticipant(updated), character });
+  }),
+);
+
+app.delete(
+  '/api/rooms/:id/character',
+  requireParticipant,
+  asyncHandler(async (req, res) => {
+    const { room, participant } = getParticipantContext(req);
+    if (!participant) {
+      res.status(401).json({
+        error: 'Join the session before choosing a character.',
+      });
+      return;
+    }
+
+    const previousCharacterId = participant.character?.id ?? null;
+    const updated = await clearParticipantCharacter(room, participant.id);
+    broadcastParticipantsAndTokens(room);
+
+    if (previousCharacterId) {
+      io.to(room.id).emit('characters:changed', {
+        characterId: previousCharacterId,
+        reason: 'updated',
+      });
+    }
+
+    res.json({ ok: true, participant: publicParticipant(updated) });
   }),
 );
 
@@ -448,6 +869,17 @@ if (existsSync(clientDist)) {
 
 app.use(
   (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof CharacterValidationError) {
+      res.status(422).json({
+        error: error.errors[0] ?? 'Invalid character data.',
+        errors: error.errors,
+      });
+      return;
+    }
+    if (error instanceof CharacterServiceError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     if (error instanceof multer.MulterError) {
       res.status(400).json({ error: error.message });
       return;
@@ -461,6 +893,7 @@ app.use(
 );
 
 async function start(): Promise<void> {
+  validateDaggerheartCatalog();
   await runMigrations();
   await hydrateActiveRoom();
 

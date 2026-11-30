@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CheckCircle } from '@phosphor-icons/react';
 import { CampaignTokenEditor } from '../components/CampaignTokenEditor';
+import { CharacterSection } from '../components/CharacterSection';
 import { GridEditor } from '../components/GridEditor';
 import { ScenePreview } from '../components/ScenePreview';
 import { api } from '../lib/api';
@@ -72,8 +74,10 @@ export function CampaignBuilderPage() {
   const [placingTokenId, setPlacingTokenId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [savedAt, setSavedAt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const baselineSnapshot = useRef<string | null>(null);
+  const restoredSceneIndex = useRef<number | null>(null);
 
   if (baselineSnapshot.current === null) {
     baselineSnapshot.current = campaignSnapshot(name, scenes);
@@ -81,6 +85,12 @@ export function CampaignBuilderPage() {
 
   const currentSnapshot = useMemo(() => campaignSnapshot(name, scenes), [name, scenes]);
   const hasUnsavedChanges = currentSnapshot !== baselineSnapshot.current;
+
+  useEffect(() => {
+    if (!savedAt) return;
+    const timer = window.setTimeout(() => setSavedAt(0), 3000);
+    return () => window.clearTimeout(timer);
+  }, [savedAt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,7 +112,8 @@ export function CampaignBuilderPage() {
           );
           setName(response.campaign.name);
           setScenes(response.campaign.scenes);
-          setCurrentIndex(0);
+          setCurrentIndex(restoredSceneIndex.current ?? 0);
+          restoredSceneIndex.current = null;
         }
       } catch (bootError) {
         if (!cancelled) setError(errorMessage(bootError));
@@ -352,6 +363,7 @@ export function CampaignBuilderPage() {
           tokens: scene.tokens,
         })),
       };
+      const savedSnapshot = campaignSnapshot(name, scenes);
 
       if (campaignId) {
         await api(`/api/campaigns/${campaignId}`, {
@@ -359,15 +371,21 @@ export function CampaignBuilderPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
+        baselineSnapshot.current = savedSnapshot;
+        setSavedAt(Date.now());
       } else {
-        await api('/api/campaigns', {
+        const response = await api<CampaignResponse>('/api/campaigns', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
+        baselineSnapshot.current = savedSnapshot;
+        setSavedAt(Date.now());
+        restoredSceneIndex.current = currentIndex;
+        navigate(`/gm/campaigns/${response.campaign.id}/edit`, {
+          replace: true,
+        });
       }
-
-      navigate('/gm');
     } catch (saveError) {
       setError(errorMessage(saveError));
     } finally {
@@ -568,34 +586,6 @@ export function CampaignBuilderPage() {
                     </button>
                   </div>
                 </div>
-
-                <div
-                  className="builder-action-group builder-action-group-campaign"
-                  role="group"
-                  aria-labelledby="builder-campaign-actions-label"
-                >
-                  <span id="builder-campaign-actions-label" className="builder-action-label">
-                    Campaign
-                  </span>
-                  <div className="builder-action-row builder-action-row-end">
-                    <button
-                      className="button ghost"
-                      type="button"
-                      title="Return to the GM dashboard without saving"
-                      disabled={saving || uploading}
-                      onClick={exitBuilder}
-                    >
-                      Exit
-                    </button>
-                    <button
-                      className="button primary"
-                      type="submit"
-                      disabled={saving || uploading}
-                    >
-                      {saving ? 'Saving...' : 'Save Campaign'}
-                    </button>
-                  </div>
-                </div>
               </div>
             </section>
 
@@ -611,6 +601,42 @@ export function CampaignBuilderPage() {
               />
             </aside>
           </div>
+
+          <CharacterSection campaignId={campaignId ?? null} />
+
+          <footer className="builder-footer">
+            <div className="builder-footer-copy">
+              <span className="builder-action-label">Campaign</span>
+              <p className="muted small">
+                Characters save immediately. Use this button for campaign name
+                and scene changes.
+              </p>
+            </div>
+            <div className="builder-action-row builder-action-row-end">
+              {savedAt ? (
+                <span className="save-feedback" role="status">
+                  <CheckCircle size={18} weight="fill" aria-hidden="true" />
+                  Saved
+                </span>
+              ) : null}
+              <button
+                className="button ghost"
+                type="button"
+                title="Return to the GM dashboard without saving"
+                disabled={saving || uploading}
+                onClick={exitBuilder}
+              >
+                Exit
+              </button>
+              <button
+                className="button primary"
+                type="submit"
+                disabled={saving || uploading}
+              >
+                {saving ? 'Saving...' : 'Save Campaign'}
+              </button>
+            </div>
+          </footer>
         </form>
       </main>
     </div>

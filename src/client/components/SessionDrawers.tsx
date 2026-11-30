@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Cards,
   Image as ImageIcon,
@@ -10,7 +11,9 @@ import {
 } from '@phosphor-icons/react';
 import type { PublicRoom, Role, TokenInfo } from '../../shared/types';
 import { gmTokenShape } from '../../shared/shapes';
+import { characterSummaryLine } from '../lib/characters';
 import { GM_TOKEN_COLORS, tokenInitials, tokenShapeForToken } from '../lib/tokens';
+import { CharacterAvatar } from './CharacterAvatar';
 import { SessionNavButton } from './SessionNavButton';
 import { TokenGlyph } from './ShapeIcon';
 
@@ -233,6 +236,7 @@ export function SessionDrawers({
     : null;
   const self =
     room.participants.find((participant) => participant.id === selfId) ?? null;
+  const selfCharacter = self?.character ?? null;
   const selfToken =
     room.tokens.find(
       (token) => token.kind === 'player' && token.ownerId === selfId,
@@ -599,10 +603,45 @@ export function SessionDrawers({
 
             {leftId === 'character' && role === 'player' ? (
               <div className="drawer-section">
-                <span className="eyebrow">Session name</span>
+                <span className="eyebrow">Character</span>
                 <h3 className="drawer-character-name">
-                  {self?.name ?? 'Your character'}
+                  {selfCharacter?.name ?? self?.name ?? 'Your character'}
                 </h3>
+
+                {selfCharacter ? (
+                  <div className="drawer-character-identity">
+                    <CharacterAvatar
+                      name={selfCharacter.name}
+                      imageUrl={selfCharacter.imageUrl}
+                      size="sm"
+                    />
+                    <p className="muted small">
+                      {characterSummaryLine(selfCharacter)}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="muted small">
+                    No character selected yet. Pick one to play this session.
+                  </p>
+                )}
+
+                <div className="drawer-character-actions">
+                  <Link
+                    className="button primary small"
+                    to={`/session/${room.id}/characters`}
+                  >
+                    Select character
+                  </Link>
+                  {selfCharacter ? (
+                    <Link
+                      className="button small"
+                      to={`/session/${room.id}/characters/${selfCharacter.id}/edit`}
+                    >
+                      Edit character
+                    </Link>
+                  ) : null}
+                </div>
+
                 <p className="muted small">{room.title}</p>
 
                 {selfToken ? (

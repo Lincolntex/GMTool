@@ -1,0 +1,321 @@
+import crypto from 'node:crypto';
+import { and, asc, count, eq } from 'drizzle-orm';
+import { deriveCharacterSheet, validateCharacterInput } from '../src/shared/daggerheart/derive';
+import type {
+  CampaignCharacter,
+  CharacterInput,
+  CharacterRuleset,
+  CharacterSource,
+  PublicCharacterSummary,
+} from '../src/shared/daggerheart/types';
+import { db } from './db/client';
+import { campaignCharacters, campaigns } from './db/schema';
+
+export const MAX_CHARACTERS_PER_CAMPAIGN = 100;
+
+export type CampaignCharacterSummary = PublicCharacterSummary & {
+  selectable: boolean;
+};
+
+export class CharacterServiceError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'CharacterServiceError';
+    this.status = status;
+  }
+}
+
+function mapCharacter(
+  row: typeof campaignCharacters.$inferSelect,
+): CampaignCharacter {
+  return {
+    id: row.id,
+    campaignId: row.campaignId,
+    name: row.name,
+    pronouns: row.pronouns,
+    ruleset: row.ruleset as CharacterRuleset,
+    classId: row.classId,
+    subclassId: row.subclassId,
+    ancestryId: row.ancestryId,
+    communityId: row.communityId,
+    level: row.level,
+    traits: row.traits,
+    evasion: row.evasion,
+    hp: { current: row.hpCurrent, max: row.hpMax },
+    stress: { current: row.stressCurrent, max: row.stressMax },
+    hope: { current: row.hopeCurrent, max: row.hopeMax },
+    armor: {
+      current: row.armorCurrent,
+      max: row.armorMax,
+      name: row.armorName,
+    },
+    experiences: row.experiences,
+    equipment: row.equipment,
+    domainCardIds: row.domainCardIds,
+    imageUrl: row.imageUrl,
+    source: row.source,
+    selectable: row.selectable,
+    createdAt: row.createdAt.getTime(),
+    updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function mapSummary(
+  row: typeof campaignCharacters.$inferSelect,
+): CampaignCharacterSummary {
+  return {
+    id: row.id,
+    name: row.name,
+    classId: row.classId,
+    subclassId: row.subclassId,
+    ancestryId: row.ancestryId,
+    communityId: row.communityId,
+    imageUrl: row.imageUrl,
+    source: row.source,
+    selectable: row.selectable,
+  };
+}
+
+export function publicCharacterSummary(
+  character: PublicCharacterSummary,
+): PublicCharacterSummary {
+  return {
+    id: character.id,
+    name: character.name,
+    classId: character.classId,
+    subclassId: character.subclassId,
+    ancestryId: character.ancestryId,
+    communityId: character.communityId,
+    imageUrl: character.imageUrl,
+    source: character.source,
+  };
+}
+
+async function campaignExists(campaignId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: campaigns.id })
+    .from(campaigns)
+    .where(eq(campaigns.id, campaignId))
+    .limit(1);
+  return Boolean(row);
+}
+
+async function requireCampaign(campaignId: string): Promise<void> {
+  if (!(await campaignExists(campaignId))) {
+    throw new CharacterServiceError(404, 'Campaign not found.');
+  }
+}
+
+async function findCharacterRow(
+  campaignId: string,
+  characterId: string,
+): Promise<typeof campaignCharacters.$inferSelect | null> {
+  const [row] = await db
+    .select()
+    .from(campaignCharacters)
+    .where(eq(campaignCharacters.id, characterId))
+    .limit(1);
+
+  if (!row) return null;
+  if (row.campaignId !== campaignId) {
+    throw new CharacterServiceError(
+      403,
+      'That character belongs to a different campaign.',
+    );
+  }
+  return row;
+}
+
+function characterValues(
+  campaignId: string,
+  input: CharacterInput,
+) {
+  const sheet = deriveCharacterSheet(input);
+
+  return {
+    campaignId,
+    name: input.name,
+    pronouns: input.pronouns,
+    ruleset: sheet.ruleset,
+    classId: input.classId,
+    subclassId: input.subclassId,
+    ancestryId: input.ancestryId,
+    communityId: input.communityId,
+    level: input.level,
+    traits: sheet.traits,
+    evasion: sheet.evasion,
+    hpCurrent: sheet.hp.current,
+    hpMax: sheet.hp.max,
+    stressCurrent: sheet.stress.current,
+    stressMax: sheet.stress.max,
+    hopeCurrent: sheet.hope.current,
+    hopeMax: sheet.hope.max,
+    armorCurrent: sheet.armor.current,
+    armorMax: sheet.armor.max,
+    armorName: sheet.armor.name,
+    experiences: sheet.experiences,
+    equipment: sheet.equipment,
+    domainCardIds: sheet.domainCardIds,
+    imageUrl: input.imageUrl,
+  };
+}
+
+export async function listCampaignCharacters(
+  campaignId: string,
+): Promise<CampaignCharacterSummary[]> {
+  await requireCampaign(campaignId);
+
+  const rows = await db
+    .select()
+    .from(campaignCharacters)
+    .where(eq(campaignCharacters.campaignId, campaignId))
+    .orderBy(asc(campaignCharacters.createdAt), asc(campaignCharacters.name));
+
+  return rows.map(mapSummary);
+}
+
+export async function getCampaignCharacter(
+  campaignId: string,
+  characterId: string,
+): Promise<CampaignCharacter | null> {
+  const row = await findCharacterRow(campaignId, characterId);
+  return row ? mapCharacter(row) : null;
+}
+
+export async function createCampaignCharacter(
+  campaignId: string,
+  input: unknown,
+  source: CharacterSource,
+  selectable = true,
+): Promise<CampaignCharacter> {
+  await requireCampaign(campaignId);
+
+  const normalized = validateCharacterInput(input);
+  const values = characterValues(campaignId, normalized);
+  const now = new Date();
+
+  const created = await db.transaction(async (tx) => {
+    const [campaign] = await tx
+      .select({ id: campaigns.id })
+      .from(campaigns)
+      .where(eq(campaigns.id, campaignId))
+      .for('update');
+
+    if (!campaign) {
+      throw new CharacterServiceError(404, 'Campaign not found.');
+    }
+
+    const [countRow] = await tx
+      .select({ value: count() })
+      .from(campaignCharacters)
+      .where(eq(campaignCharacters.campaignId, campaignId));
+
+    if (Number(countRow?.value ?? 0) >= MAX_CHARACTERS_PER_CAMPAIGN) {
+      throw new CharacterServiceError(
+        422,
+        `A campaign can have at most ${MAX_CHARACTERS_PER_CAMPAIGN} characters.`,
+      );
+    }
+
+    const [row] = await tx
+      .insert(campaignCharacters)
+      .values({
+        id: crypto.randomUUID(),
+        ...values,
+        source,
+        selectable,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    if (!row) {
+      throw new Error('Character could not be loaded after creation.');
+    }
+
+    await tx
+      .update(campaigns)
+      .set({ updatedAt: now })
+      .where(eq(campaigns.id, campaignId));
+
+    return row;
+  });
+
+  return mapCharacter(created);
+}
+
+export async function updateCampaignCharacter(
+  campaignId: string,
+  characterId: string,
+  input: unknown,
+  options: { selectable?: boolean } = {},
+): Promise<CampaignCharacter | null> {
+  const existing = await findCharacterRow(campaignId, characterId);
+  if (!existing) return null;
+
+  const normalized = validateCharacterInput(input);
+  const values = characterValues(campaignId, normalized);
+  const now = new Date();
+
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(campaignCharacters)
+      .set({
+        ...values,
+        selectable: options.selectable ?? existing.selectable,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(campaignCharacters.id, characterId),
+          eq(campaignCharacters.campaignId, campaignId),
+        ),
+      )
+      .returning();
+
+    if (!row) return null;
+
+    await tx
+      .update(campaigns)
+      .set({ updatedAt: now })
+      .where(eq(campaigns.id, campaignId));
+
+    return row;
+  });
+
+  return updated ? mapCharacter(updated) : null;
+}
+
+export async function deleteCampaignCharacter(
+  campaignId: string,
+  characterId: string,
+): Promise<CampaignCharacter | null> {
+  const existing = await findCharacterRow(campaignId, characterId);
+  if (!existing) return null;
+
+  const now = new Date();
+  const deleted = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .delete(campaignCharacters)
+      .where(
+        and(
+          eq(campaignCharacters.id, characterId),
+          eq(campaignCharacters.campaignId, campaignId),
+        ),
+      )
+      .returning();
+
+    if (!row) return null;
+
+    await tx
+      .update(campaigns)
+      .set({ updatedAt: now })
+      .where(eq(campaigns.id, campaignId));
+
+    return row;
+  });
+
+  return deleted ? mapCharacter(deleted) : null;
+}

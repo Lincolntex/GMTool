@@ -14,7 +14,12 @@
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:app": "tsx server/db/migrate.ts",
     "db:check": "drizzle-kit check",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "check:catalog": "tsx scripts/check-catalog.ts",
+    "check:character-schema": "tsx scripts/check-character-schema.ts",
+    "check:character-api": "tsx scripts/check-character-api.ts",
+    "check:character-assignment": "tsx scripts/check-character-assignment.ts",
+    "check:player-character-images": "tsx scripts/check-player-character-images.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -28,7 +33,8 @@
     "react-dom": "^18.3.1",
     "react-router-dom": "7.18.6",
     "socket.io": "^4.8.1",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.1",
+    "tsx": "^4.19.2"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.8",
@@ -41,7 +47,6 @@
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
     "drizzle-kit": "^0.31.11",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "6.4.6"
   }

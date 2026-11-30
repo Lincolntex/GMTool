@@ -13,6 +13,7 @@ import { clampCellsAcross, gridGeometry, wrapOffset } from '../src/shared/grid';
 import { GM_TOKEN_COLORS, gmTokenShape } from '../src/shared/shapes';
 import { db, type Transaction } from './db/client';
 import {
+  campaignCharacters,
   campaignScenes,
   campaignTokens,
   campaigns,
@@ -358,6 +359,11 @@ export async function copyCampaign(id: string): Promise<Campaign | null> {
   const source = await loadCampaign(id);
   if (!source) return null;
 
+  const characterRows = await db
+    .select()
+    .from(campaignCharacters)
+    .where(eq(campaignCharacters.campaignId, id));
+
   const copyId = crypto.randomUUID();
   const now = new Date();
   const scenes = source.scenes.map((scene) => ({
@@ -379,6 +385,18 @@ export async function copyCampaign(id: string): Promise<Campaign | null> {
       updatedAt: now,
     });
     await insertSceneTree(tx, copyId, scenes);
+
+    if (characterRows.length > 0) {
+      await tx.insert(campaignCharacters).values(
+        characterRows.map((character) => ({
+          ...character,
+          id: crypto.randomUUID(),
+          campaignId: copyId,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      );
+    }
   });
 
   return loadCampaign(copyId);
