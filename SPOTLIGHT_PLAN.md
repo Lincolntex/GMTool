@@ -1,6 +1,6 @@
 # Spotlight Toggle Plan
 
-Status: Approved — ready for implementation.
+Status: Implemented.
 
 ## 1. Request
 
@@ -484,3 +484,18 @@ Use a GM window and two player windows.
 
 This plan is intentionally scoped to the live room. Movement allowances, movement
 requests, and disconnect auto-pause remain future work.
+
+## 11. Implementation notes
+
+- Added `SpotlightMode` and `PublicRoom.spotlight`.
+- Added the `spotlight_mode` enum and `rooms.spotlight` column with migration
+  `0001_spotlight_mode.sql`.
+- Added `setSpotlightMode`, the `spotlight:set` socket command, and the
+  `spotlight:changed` broadcast.
+- Player `token:place` and `token:unplace` are rejected server-side during GM spotlight.
+- Added the GM segmented control and the player badge.
+- Added the player-only map tint with the 180ms fade and reduced-motion fallback.
+- Player drawers, stats, notes, and pings remain available; only movement controls are
+  disabled.
+- The mode is included in `room:state` and `scene:changed`, persisted in PostgreSQL, and
+  hydrated on server restart.

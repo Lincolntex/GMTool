@@ -109,7 +109,8 @@ Browser (Player) ── HTTPS/HTTP + WebSocket ───┼── Express + Sock
 - There is exactly one active room, enforced by a partial unique index.
 - A new room ends the previous room and invalidates its join link.
 - Pointer updates and socket IDs are ephemeral and never written to the database.
-- The active room, scene index, tokens, and participants survive a server restart.
+- The active room, scene index, grid visibility, spotlight mode, tokens, and participants survive a
+  server restart.
 
 ---
 
@@ -126,6 +127,7 @@ Room {
   scenes: RoomScene[]
   activeSceneIndex: number
   gridVisible: boolean
+  spotlight: "players" | "gm"
   participants: Map<participantId, ServerParticipant>
   pointers: Map<participantId | "gm", PointerInfo>
   gmSocketId: string | null
@@ -205,12 +207,13 @@ room_tokens
 - `room_tokens_visible_cell_unique` prevents visible tokens from sharing a square.
 - `room_tokens_player_per_scene_unique` allows one player token per participant per scene.
 - `room_participants.token_hash` stores only the SHA-256 digest of the rejoin token.
+- `rooms.spotlight` is a `spotlight_mode` enum (`players`, `gm`) that defaults to `players`.
 - `rooms`, `room_scenes`, `room_participants`, and `room_tokens` cascade on delete.
 
 Pointers, `socketId`, `gmSocketId`, and connected flags are never persisted.
 
 The public room shape omits participant tokens and the PIN, but includes the active scene,
-scene summaries, grid visibility, and the active scene's tokens:
+scene summaries, grid visibility, spotlight mode, and the active scene's tokens:
 
 ```ts
 PublicRoom {
@@ -218,6 +221,7 @@ PublicRoom {
   scene: { title, background, grid },
   sceneList: { title, hasGrid }[],
   sceneCount, activeSceneIndex, gridVisible,
+  spotlight: "players" | "gm",
   tokens: TokenInfo[],
   participants: { id, name, color, shape, connected }[],
   gmConnected, createdAt
@@ -298,6 +302,8 @@ built-in snow/grass/dungeon preset.
 | S→C | `tokens:changed` | Full token list for the active scene |
 | C→S | `grid:toggle` | `{ visible: boolean }`; GM only, acknowledged |
 | S→C | `grid:changed` | `{ visible: boolean }` |
+| C→S | `spotlight:set` | `{ spotlight: "players" \| "gm" }`; GM only, acknowledged |
+| S→C | `spotlight:changed` | `{ spotlight: "players" \| "gm" }` |
 | S→C | `scene:changed` | Updated `PublicRoom` with the new active scene and tokens |
 | S→C | `session:ended` | No payload |
 | S→C | `room:error` | Error string |
@@ -327,6 +333,13 @@ scene regardless of window size or image aspect ratio.
 - Grid visibility is session-wide and starts **off**. The GM toggles it for everyone.
 - While a participant is in movement mode, their client shows a faint local-only grid if the
   shared grid is hidden.
+- **Spotlight** is session-wide and starts on **Players**. Only the GM can switch it. On GM
+  spotlight, the server rejects player placement, movement, and removal of their own token; the GM
+  can still move any token. Players keep drawers, stats, notes, and pings, and see a persistent
+  header badge plus a subtle non-interactive tint over the map background and grid.
+- Spotlight mode is stored in `rooms.spotlight`, included in `PublicRoom`/`room:state`, and
+  survives reconnects and server restarts. The GM header control is disabled while the socket is
+  reconnecting.
 - Campaign scenes own pre-launch GM tokens. The builder places them in the same preview geometry,
   saves them with the scene, and the launch copies them into the live room.
 - Scenes can be reordered from the campaign builder with the **Order** arrows. Scene order is
@@ -526,6 +539,13 @@ Do not expose this alpha to the internet.
   - Token movement, Backspace deletion, and drawer return
   - Player character drawer and player token placement
   - GM control of a player token
+  - GM Spotlight switch mirrored to every player
+  - Player placement, movement, and removal locked during GM spotlight
+  - Server rejection of player token moves during GM spotlight
+  - GM can move any token during either spotlight mode
+  - Player badge and map tint update during GM spotlight; pings, drawers, and stats remain usable
+  - Spotlight persists across scene changes, reloads, reconnects, and a server restart
+  - New players cannot place during GM spotlight and can place when Players returns
   - Scene switch with per-scene tokens and player token reset
   - Faint local-only grid while the shared grid is hidden
   - Shift+wheel cursor-anchored zoom on grid and non-grid scenes

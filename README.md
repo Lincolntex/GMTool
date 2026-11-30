@@ -16,7 +16,8 @@ The current shell includes:
 Campaigns, scenes, tokens, live rooms, and participants persist in PostgreSQL. Pointers, socket
 connections, and presence remain ephemeral.
 
-No movement rules, movement approvals, character sheets, or note storage yet.
+Movement is unrestricted except for the GM Spotlight. No movement allowance, movement approvals,
+character sheets, or note storage yet.
 
 ---
 
@@ -212,12 +213,16 @@ Notes:
     button resets to 100%.
 27. Zoom the GM view and the player view separately. Each client keeps its own zoom and pan, and
     both reset to 100% when the scene changes.
+28. In the GM header, switch **Spotlight** to **GM**. Players should see the GM spotlight badge, a
+    subtle map tint, and disabled token movement. Click a player token in the GM view and move it;
+    the GM can still control any token. Switch back to **Players** and confirm player movement
+    works again. Pings, drawers, and stats should remain usable throughout.
 
 To test more players, repeat the join flow in more browser windows. Each participant needs a
 display name plus a color and shape that are not already claimed; the join screen disables used
-markers. Players can only place, move, and remove their own token; the GM can control every token.
-While a session is live, the GM can click a player's marker in the session bar to remove that
-player after a confirmation prompt.
+markers. Players can only place, move, and remove their own token, and only while the spotlight is
+on **Players**; the GM can control every token in either mode. While a session is live, the GM can
+click a player's marker in the session bar to remove that player after a confirmation prompt.
 
 ---
 
@@ -263,6 +268,9 @@ actions.
 - Live session uses the campaign's scenes with forward/back scene arrows in the GM header.
 - Scene picker in the GM **Scenes** drawer.
 - Shared grid visibility toggle in the GM header, off by default.
+- GM-controlled **Spotlight** in the session header. On **Players**, players can place, move, and
+  remove their own token. On **GM**, those player actions are locked, the player map gets a subtle
+  tint, and the GM can still move any token. Drawers, stats, and pings remain usable for players.
 - A faint local-only grid appears while a player or GM is placing a token with the shared grid
   hidden.
 - Red enemy tokens are upward triangles; green NPC tokens are downward triangles. Both are
@@ -290,7 +298,8 @@ actions.
 - Occupied squares are rejected by the client and the server, except a player token may share a
   square with an invisible hidden GM token.
 - `Backspace`/`Delete` or the token **×** returns a token to its drawer.
-- Players can control only their own token; the GM can control every token.
+- Players can control only their own token, and only while the Spotlight is on **Players**; the GM
+  can control every token in either mode.
 - Per-scene token placement. Returning to a scene restores its tokens.
 - Session nav: GM Scenes/Token/Requests and Notes; player Scene/Character/Domain cards and Notes.
   The icon rails start below the top bar, and each drawer opens directly from its rail. Drawers
@@ -313,7 +322,7 @@ actions.
 
 ## What does not exist yet
 
-- Movement rules, movement allowance, board lock, or movement approvals.
+- Movement allowance, movement approvals, or turn tracking beyond the Spotlight lock.
 - Multi-square tokens, token images, or token stacking outside the hidden-token case.
 - Daggerheart stats and abilities. The Stats drawers are placeholders.
 - Scene zoom, pan, rotation, or perspective correction for grids.
