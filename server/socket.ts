@@ -13,12 +13,13 @@ import {
   publicTokens,
   renameToken,
   setGridVisible,
+  setSpotlightMode,
   setTokenHidden,
   unplaceToken,
   type Room,
   type TokenActor,
 } from './rooms';
-import type { PointerInfo, SocketAck } from '../src/shared/types';
+import type { PointerInfo, SocketAck, SpotlightMode } from '../src/shared/types';
 
 interface JoinPayload {
   roomId?: unknown;
@@ -62,6 +63,10 @@ interface TokenHidePayload {
 
 interface GridTogglePayload {
   visible?: unknown;
+}
+
+interface SpotlightSetPayload {
+  spotlight?: unknown;
 }
 
 type Ack = (response: SocketAck) => void;
@@ -326,6 +331,27 @@ export function registerSocketHandlers(io: Server): void {
         const visible = Boolean(payload?.visible);
         await setGridVisible(room, visible);
         io.to(room.id).emit('grid:changed', { visible });
+        return { ok: true };
+      });
+    });
+
+    socket.on('spotlight:set', (payload: SpotlightSetPayload, ack?: Ack) => {
+      handleAck(ack, 'Could not change the spotlight.', async () => {
+        const room = currentRoom(socket);
+        if (!room) {
+          return { ok: false, error: 'Session not found or already ended.' };
+        }
+        if (socket.data.role !== 'gm') {
+          return { ok: false, error: 'Only the GM can change the spotlight.' };
+        }
+
+        const spotlight: unknown = payload?.spotlight;
+        if (spotlight !== 'players' && spotlight !== 'gm') {
+          return { ok: false, error: 'Invalid spotlight mode.' };
+        }
+
+        await setSpotlightMode(room, spotlight as SpotlightMode);
+        io.to(room.id).emit('spotlight:changed', { spotlight });
         return { ok: true };
       });
     });

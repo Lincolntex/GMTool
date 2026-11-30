@@ -3,9 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ParticipantStrip } from '../components/ParticipantStrip';
 import { SceneStage } from '../components/SceneStage';
 import { SessionDrawers } from '../components/SessionDrawers';
+import { SpotlightControl } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { api } from '../lib/api';
-import type { PublicParticipant, PublicRoom } from '../../shared/types';
+import type {
+  PublicParticipant,
+  PublicRoom,
+  SpotlightMode,
+} from '../../shared/types';
 
 type GmRoom = PublicRoom & { pin: string };
 
@@ -125,6 +130,7 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
   const [ending, setEnding] = useState(false);
   const [sceneBusy, setSceneBusy] = useState(false);
   const [gridBusy, setGridBusy] = useState(false);
+  const [spotlightBusy, setSpotlightBusy] = useState(false);
   const [placingTokenId, setPlacingTokenId] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -246,6 +252,17 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
     setGridBusy(false);
   }
 
+  async function setSpotlight(spotlight: SpotlightMode): Promise<void> {
+    if (spotlightBusy || room.spotlight === spotlight) return;
+    setSpotlightBusy(true);
+    setLocalError(null);
+    const response = await request('spotlight:set', { spotlight });
+    if (!response.ok) {
+      setLocalError(response.error ?? 'Could not change the spotlight.');
+    }
+    setSpotlightBusy(false);
+  }
+
   async function endSession(): Promise<void> {
     if (
       !window.confirm(
@@ -319,6 +336,12 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
         </div>
 
         <div className="session-header-actions">
+          <SpotlightControl
+            spotlight={room.spotlight}
+            busy={spotlightBusy}
+            disabled={!connected}
+            onChange={(spotlight) => void setSpotlight(spotlight)}
+          />
           <button
             className={room.gridVisible ? 'button ghost small is-active' : 'button ghost small'}
             type="button"

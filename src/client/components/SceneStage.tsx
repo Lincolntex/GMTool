@@ -125,6 +125,7 @@ export function SceneStage({
   const selectedToken = placingTokenId
     ? tokens.find((token) => token.id === placingTokenId) ?? null
     : null;
+  const movementLocked = role === 'player' && room.spotlight === 'gm';
 
   function characterForToken(token: TokenInfo) {
     if (token.kind !== 'player' || !token.ownerId) return null;
@@ -417,13 +418,19 @@ export function SceneStage({
 
       if (event.key === 'Backspace' || event.key === 'Delete') {
         event.preventDefault();
-        if (selectedToken?.cell) onUnplaceToken(tokenId);
+        if (!movementLocked && selectedToken?.cell) onUnplaceToken(tokenId);
       }
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [placingTokenId, selectedToken?.cell, onCancelPlacement, onUnplaceToken]);
+  }, [
+    placingTokenId,
+    selectedToken?.cell,
+    movementLocked,
+    onCancelPlacement,
+    onUnplaceToken,
+  ]);
 
   function readClientPoint(clientX: number, clientY: number): { x: number; y: number } | null {
     const frame = frameRef.current;
@@ -715,6 +722,7 @@ export function SceneStage({
   }
 
   function handleFrameClick(event: ReactMouseEvent<HTMLDivElement>): void {
+    if (movementLocked) return;
     if (performance.now() - panEndedAtRef.current < 200) return;
     if (!placingTokenId || !geometry || event.shiftKey) return;
     const point = readClientPoint(event.clientX, event.clientY);
@@ -727,6 +735,7 @@ export function SceneStage({
 
   function handleTokenClick(event: ReactMouseEvent, token: TokenInfo): void {
     event.stopPropagation();
+    if (movementLocked) return;
     if (event.shiftKey) return;
     if (role === 'player' && token.ownerId !== selfId) return;
     if (placingTokenId === token.id) {
@@ -837,6 +846,17 @@ export function SceneStage({
             />
           ) : null}
 
+          {role === 'player' ? (
+            <div
+              className={
+                movementLocked
+                  ? 'scene-spotlight-tint is-visible'
+                  : 'scene-spotlight-tint'
+              }
+              aria-hidden="true"
+            />
+          ) : null}
+
           {geometry ? (
             <div className="token-layer">
               {tokens.map((token) => {
@@ -844,7 +864,10 @@ export function SceneStage({
                 const center = cellCenter(geometry, token.cell);
                 const size = tokenDiameterPercent(geometry);
                 const selected = placingTokenId === token.id;
-                const controllable = role === 'gm' || token.ownerId === selfId;
+                const lockedForPlayer =
+                  movementLocked && token.ownerId === selfId;
+                const controllable =
+                  role === 'gm' || (!lockedForPlayer && token.ownerId === selfId);
 
                 return (
                   <div
@@ -869,15 +892,24 @@ export function SceneStage({
                           : 'board-token board-token-locked'
                       }
                       type="button"
-                      title={token.label}
-                      aria-label={`${token.label} token`}
+                      title={
+                        lockedForPlayer
+                          ? `${token.label} — GM spotlight: movement paused`
+                          : token.label
+                      }
+                      aria-label={
+                        lockedForPlayer
+                          ? `${token.label} token, movement paused`
+                          : `${token.label} token`
+                      }
+                      aria-disabled={lockedForPlayer || undefined}
                       style={{ '--token-color': token.color } as CSSProperties}
                       onClick={(event) => handleTokenClick(event, token)}
                     >
                       {tokenFace(token)}
                     </button>
 
-                    {selected && token.cell ? (
+                    {selected && token.cell && !movementLocked ? (
                       <button
                         className="token-remove"
                         type="button"

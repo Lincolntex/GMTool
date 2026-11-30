@@ -217,6 +217,7 @@ export function SessionDrawers({
   const rightLabel =
     RIGHT_TABS.find((tab) => tab.id === rightId)?.label ?? 'Notes';
   const hasGrid = Boolean(room.scene.grid);
+  const movementLocked = role === 'player' && room.spotlight === 'gm';
 
   const gmTokens = room.tokens.filter((token) => token.kind !== 'player');
   const playerTokens = room.tokens.filter((token) => token.kind === 'player');
@@ -670,12 +671,20 @@ export function SessionDrawers({
                     <button
                       className="character-token-icon"
                       type="button"
-                      disabled={!hasGrid}
-                      title={selfToken.cell ? 'Move token' : 'Place token'}
+                      disabled={!hasGrid || movementLocked}
+                      title={
+                        movementLocked
+                          ? 'GM spotlight: movement paused'
+                          : selfToken.cell
+                            ? 'Move token'
+                            : 'Place token'
+                      }
                       aria-label={
-                        selfToken.cell
-                          ? `Move ${selfToken.label}`
-                          : `Place ${selfToken.label}`
+                        movementLocked
+                          ? `${selfToken.label}: movement paused`
+                          : selfToken.cell
+                            ? `Move ${selfToken.label}`
+                            : `Place ${selfToken.label}`
                       }
                       onClick={() => {
                         closeLeft();
@@ -687,9 +696,11 @@ export function SessionDrawers({
                     <span className="character-token-copy">
                       <strong>{selfToken.label}</strong>
                       <small>
-                        {selfToken.cell
-                          ? 'Click the token icon to move your token'
-                          : 'Click the token icon to place your token'}
+                        {movementLocked
+                          ? 'The GM has the spotlight. Movement is paused.'
+                          : selfToken.cell
+                            ? 'Click the token icon to move your token'
+                            : 'Click the token icon to place your token'}
                       </small>
                     </span>
                   </div>
@@ -701,6 +712,10 @@ export function SessionDrawers({
                   <div className="notice warning">
                     This scene has no grid, so tokens cannot be placed here.
                   </div>
+                ) : movementLocked ? (
+                  <p className="muted small">
+                    The GM has the spotlight. Your token movement is paused.
+                  </p>
                 ) : (
                   <p className="muted small">
                     While placing, use Backspace or Delete to return your token to the

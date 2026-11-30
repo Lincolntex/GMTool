@@ -6,6 +6,7 @@ import {
   type LocalTokenPing,
 } from '../components/SceneStage';
 import { SessionDrawers } from '../components/SessionDrawers';
+import { SpotlightBadge } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { clearParticipantToken, getParticipantToken } from '../lib/storage';
 import type { TokenInfo } from '../../shared/types';
@@ -63,6 +64,10 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
     setPlacingTokenId(null);
     setLocalPing(null);
   }, [room?.activeSceneIndex]);
+
+  useEffect(() => {
+    if (room?.spotlight === 'gm') setPlacingTokenId(null);
+  }, [room?.spotlight]);
 
   useEffect(() => {
     return () => {
@@ -208,6 +213,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
             <span className="eyebrow">Player view</span>
             <div className="session-title-row">
               <h1>{room.title}</h1>
+              <SpotlightBadge spotlight={room.spotlight} />
               {!room.gmConnected ? <span className="status-chip offline">GM offline</span> : null}
             </div>
             <p className="scene-subtitle">Active scene · {room.scene.title}</p>
