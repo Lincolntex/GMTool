@@ -9,6 +9,7 @@
 ## Access and credentials
 
 - If a task needs a login, credential, token, account, or permission you do not have, stop and flag it to the user so the real environment can be fixed. Do not build another test environment, create another account, or substitute a local stand-in.
+- App-owned credentials are the exception. Use the app's own logins, such as the GM passphrase in `.env`, and start an extra session when that is what testing the app needs. Never create a new account for an external service.
 
 ## Plane work tracking
 
