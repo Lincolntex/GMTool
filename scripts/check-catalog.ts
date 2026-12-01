@@ -218,6 +218,20 @@ function checkInvalidInputs(): void {
   expectInvalid(
     {
       ...bard,
+      traits: {
+        agility: 2,
+        strength: 2,
+        finesse: 2,
+        instinct: 2,
+        presence: 2,
+        knowledge: 2,
+      },
+    },
+    'Assign one trait +2, two traits +1, two traits +0, and one trait -1.',
+  );
+  expectInvalid(
+    {
+      ...bard,
       domainCardIds: [
         ...(bard.domainCardIds as string[]),
         firstEnabledCardForDomain('domain:valor'),
@@ -294,7 +308,7 @@ function main(): void {
       .map((id) => requiredClass(id).name)
       .join(', ')}.`,
   );
-  console.log('Negative validation checks passed: 10.');
+  console.log('Negative validation checks passed: 11.');
 }
 
 try {

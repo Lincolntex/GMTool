@@ -3157,14 +3157,40 @@ input[type="file"]::file-selector-button {
 }
 
 .character-trait-field {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.character-trait-field:hover {
+  border-color: var(--border-strong);
+}
+
+.character-trait-field.selected {
+  border-color: var(--accent);
+  background: rgba(216, 173, 87, 0.12);
+  box-shadow: 0 0 0 1px rgba(216, 173, 87, 0.35);
 }
 
 .character-trait-field span {
   color: var(--muted);
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.character-trait-field .character-trait-value {
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .character-experience-row {

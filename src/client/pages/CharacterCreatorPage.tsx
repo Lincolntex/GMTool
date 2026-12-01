@@ -210,10 +210,17 @@ function CharacterCreator({
     setServerErrors([]);
   }
 
-  function changeTrait(trait: CharacterTrait, value: number): void {
+  function swapTraits(from: CharacterTrait, to: CharacterTrait): void {
     setDraft((previous) =>
       previous
-        ? { ...previous, traits: { ...previous.traits, [trait]: value } }
+        ? {
+            ...previous,
+            traits: {
+              ...previous.traits,
+              [from]: previous.traits[to],
+              [to]: previous.traits[from],
+            },
+          }
         : previous,
     );
     setServerErrors([]);
@@ -416,7 +423,7 @@ function CharacterCreator({
               <CharacterDetailsStep
                 draft={draft}
                 onPatch={updateDraft}
-                onTraitChange={changeTrait}
+                onSwapTraits={swapTraits}
                 onExperienceChange={changeExperience}
                 onToggleDomainCard={toggleDomainCard}
                 imageSlot={imageSlot}
