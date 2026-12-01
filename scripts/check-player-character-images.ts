@@ -102,9 +102,11 @@ async function main(): Promise<void> {
       setParticipantCharacter,
     } = await import('../server/rooms');
     const {
+      CharacterServiceError,
       createCampaignCharacter,
       getCampaignCharacter,
       publicCharacterSummary,
+      setCampaignCharacterImage,
       updateCampaignCharacter,
     } = await import('../server/characters');
 
@@ -219,6 +221,34 @@ async function main(): Promise<void> {
 
       const fetched = await getCampaignCharacter(campaign.id, created.id);
       assert.equal(fetched?.imageUrl, null);
+
+      // Image-only updates are the only writes a player keeps after creation.
+      const imageOnly = await setCampaignCharacterImage(
+        campaign.id,
+        created.id,
+        IMAGE_URL,
+      );
+      assert.ok(imageOnly);
+      assert.equal(imageOnly.imageUrl, IMAGE_URL);
+      assert.equal(imageOnly.name, 'Image Hero II');
+
+      await assert.rejects(
+        () =>
+          setCampaignCharacterImage(
+            campaign.id,
+            created.id,
+            'https://example.com/hero.png',
+          ),
+        CharacterServiceError,
+      );
+
+      const cleared = await setCampaignCharacterImage(
+        campaign.id,
+        created.id,
+        null,
+      );
+      assert.ok(cleared);
+      assert.equal(cleared.imageUrl, null);
     } finally {
       await deleteCampaign(campaign.id);
     }

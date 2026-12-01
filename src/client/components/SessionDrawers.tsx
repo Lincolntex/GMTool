@@ -12,10 +12,13 @@ import {
 import type { PublicRoom, Role, TokenInfo } from '../../shared/types';
 import { gmTokenShape } from '../../shared/shapes';
 import { characterSummaryLine } from '../lib/characters';
+import { participantApi } from '../lib/participantApi';
 import { useRoomCharacter } from '../lib/roomCharacter';
+import { getParticipantToken } from '../lib/storage';
 import { GM_TOKEN_COLORS, tokenInitials, tokenShapeForToken } from '../lib/tokens';
 import { CharacterAvatar } from './CharacterAvatar';
 import { CharacterDomainCards } from './CharacterDomainCards';
+import { CharacterImageField } from './CharacterImageField';
 import { CharacterSheet } from './CharacterSheet';
 import { CharacterTokenFace } from './CharacterTokenFace';
 import { SessionNavButton } from './SessionNavButton';
@@ -256,6 +259,27 @@ export function SessionDrawers({
     charactersVersion,
     role === 'gm' && Boolean(statsToken),
   );
+
+  const participantToken =
+    role === 'player' ? getParticipantToken(room.id) : null;
+
+  async function saveCharacterImage(
+    characterId: string,
+    imageUrl: string | null,
+  ): Promise<void> {
+    if (!participantToken) {
+      throw new Error('Join the session before changing the image.');
+    }
+    await participantApi(
+      participantToken,
+      `/api/rooms/${room.id}/characters/${characterId}/image`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrl }),
+      },
+    );
+  }
 
   return (
     <>
@@ -647,15 +671,27 @@ export function SessionDrawers({
                   >
                     Select character
                   </Link>
-                  {selfCharacter ? (
-                    <Link
-                      className="button small"
-                      to={`/session/${room.id}/characters/${selfCharacter.id}/edit`}
-                    >
-                      Edit character
-                    </Link>
-                  ) : null}
                 </div>
+
+                {selfCharacter && role === 'player' && participantToken ? (
+                  <>
+                    <div className="drawer-subhead">
+                      <span className="header-label">Portrait</span>
+                    </div>
+                    <CharacterImageField
+                      roomId={room.id}
+                      token={participantToken}
+                      name={selfCharacter.name}
+                      imageUrl={selfCharacter.imageUrl}
+                      onUploaded={(url) =>
+                        saveCharacterImage(selfCharacter.id, url)
+                      }
+                      onRemoved={() =>
+                        saveCharacterImage(selfCharacter.id, null)
+                      }
+                    />
+                  </>
+                ) : null}
 
                 <p className="muted small">{room.title}</p>
 

@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { and, asc, count, eq } from 'drizzle-orm';
-import { deriveCharacterSheet, validateCharacterInput } from '../src/shared/daggerheart/derive';
+import {
+  deriveCharacterSheet,
+  isValidCharacterImageUrl,
+  validateCharacterInput,
+} from '../src/shared/daggerheart/derive';
 import type {
   CampaignCharacter,
   CharacterInput,
@@ -267,6 +271,55 @@ export async function updateCampaignCharacter(
         selectable: options.selectable ?? existing.selectable,
         updatedAt: now,
       })
+      .where(
+        and(
+          eq(campaignCharacters.id, characterId),
+          eq(campaignCharacters.campaignId, campaignId),
+        ),
+      )
+      .returning();
+
+    if (!row) return null;
+
+    await tx
+      .update(campaigns)
+      .set({ updatedAt: now })
+      .where(eq(campaigns.id, campaignId));
+
+    return row;
+  });
+
+  return updated ? mapCharacter(updated) : null;
+}
+
+/**
+ * Updates only the image of a character. Players may change the image of the
+ * character assigned to them after creation; every other field is GM-only.
+ */
+export async function setCampaignCharacterImage(
+  campaignId: string,
+  characterId: string,
+  imageUrl: unknown,
+): Promise<CampaignCharacter | null> {
+  const existing = await findCharacterRow(campaignId, characterId);
+  if (!existing) return null;
+
+  let normalized: string | null = null;
+  if (typeof imageUrl === 'string' && imageUrl !== '') {
+    if (!isValidCharacterImageUrl(imageUrl)) {
+      throw new CharacterServiceError(
+        422,
+        'Character image must be an uploaded PNG, JPEG, or WebP file.',
+      );
+    }
+    normalized = imageUrl;
+  }
+
+  const now = new Date();
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(campaignCharacters)
+      .set({ imageUrl: normalized, updatedAt: now })
       .where(
         and(
           eq(campaignCharacters.id, characterId),
