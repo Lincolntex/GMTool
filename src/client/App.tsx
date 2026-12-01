@@ -51,10 +51,6 @@ export function App() {
         element={<CharacterCreatorPage />}
       />
       <Route
-        path="/session/:roomId/characters/:characterId/edit"
-        element={<CharacterCreatorPage />}
-      />
-      <Route
         path="/session/:roomId/characters"
         element={<CharacterSelectorPage />}
       />

@@ -9,7 +9,7 @@ import {
 import { CharacterAvatar } from '../components/CharacterAvatar';
 import { CharacterImageField } from '../components/CharacterImageField';
 import { ApiError, api } from '../lib/api';
-import { characterSummaryLine, characterToInput } from '../lib/characters';
+import { characterSummaryLine } from '../lib/characters';
 import { participantApi } from '../lib/participantApi';
 import { getLastCharacterId, getParticipantToken, setLastCharacterId } from '../lib/storage';
 import type { CampaignCharacter } from '../../shared/daggerheart/types';
@@ -184,18 +184,13 @@ function CharacterSelector({ roomId, token }: { roomId: string; token: string })
     characterId: string,
     imageUrl: string | null,
   ): Promise<void> {
-    const fetched = await participantApi<{ character: CampaignCharacter }>(
-      token,
-      `/api/rooms/${roomId}/characters/${characterId}`,
-    );
-    const input = { ...characterToInput(fetched.character), imageUrl };
     const updated = await participantApi<{ character: CampaignCharacter }>(
       token,
-      `/api/rooms/${roomId}/characters/${characterId}`,
+      `/api/rooms/${roomId}/characters/${characterId}/image`,
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
+        body: JSON.stringify({ imageUrl }),
       },
     );
 

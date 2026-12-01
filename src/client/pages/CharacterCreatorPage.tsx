@@ -18,10 +18,9 @@ import type {
   CampaignCharacter,
   CharacterTrait,
 } from '../../shared/daggerheart/types';
-import type { PublicParticipant, PublicRoom } from '../../shared/types';
+import type { PublicRoom } from '../../shared/types';
 import { ApiError, api } from '../lib/api';
 import {
-  characterToDraft,
   createEmptyCharacterDraft,
   defaultDomainCards,
   draftToInput,
@@ -47,7 +46,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function CharacterCreatorPage() {
-  const { roomId = '', characterId } = useParams();
+  const { roomId = '' } = useParams();
   const token = roomId ? getParticipantToken(roomId) : null;
 
   if (!roomId) {
@@ -67,23 +66,15 @@ export function CharacterCreatorPage() {
     return <Navigate to={`/join/${roomId}`} replace />;
   }
 
-  return (
-    <CharacterCreator
-      roomId={roomId}
-      token={token}
-      characterId={characterId ?? null}
-    />
-  );
+  return <CharacterCreator roomId={roomId} token={token} />;
 }
 
 function CharacterCreator({
   roomId,
   token,
-  characterId,
 }: {
   roomId: string;
   token: string;
-  characterId: string | null;
 }) {
   const navigate = useNavigate();
   const [room, setRoom] = useState<PublicRoom | null>(null);
@@ -97,7 +88,6 @@ function CharacterCreator({
   const initialDraft = useRef<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  const editing = Boolean(characterId);
   const selectorPath = `/session/${roomId}/characters`;
 
   const validation = useMemo(
@@ -120,30 +110,9 @@ function CharacterCreator({
         if (cancelled) return;
         setRoom(roomResponse.room);
 
-        if (!characterId) {
-          const empty = createEmptyCharacterDraft();
-          setDraft(empty);
-          initialDraft.current = JSON.stringify(empty);
-          return;
-        }
-
-        const characterResponse = await participantApi<{
-          character: CampaignCharacter;
-          participant: PublicParticipant | null;
-        }>(
-          token,
-          `/api/rooms/${roomId}/characters/${characterId}`,
-        );
-        if (cancelled) return;
-
-        if (characterResponse.participant?.character?.id !== characterId) {
-          setUnavailable('You can only edit the character assigned to you.');
-          return;
-        }
-
-        const nextDraft = characterToDraft(characterResponse.character);
-        setDraft(nextDraft);
-        initialDraft.current = JSON.stringify(nextDraft);
+        const empty = createEmptyCharacterDraft();
+        setDraft(empty);
+        initialDraft.current = JSON.stringify(empty);
       } catch (loadError) {
         if (cancelled) return;
         if (loadError instanceof ApiError && (loadError.status === 404 || loadError.status === 409)) {
@@ -160,7 +129,7 @@ function CharacterCreator({
     return () => {
       cancelled = true;
     };
-  }, [roomId, token, characterId]);
+  }, [roomId, token]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -277,21 +246,6 @@ function CharacterCreator({
     setSaving(true);
     setServerErrors([]);
     try {
-      if (editing && characterId) {
-        await participantApi<{ character: CampaignCharacter }>(
-          token,
-          `/api/rooms/${roomId}/characters/${characterId}`,
-          {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(result.input),
-          },
-        );
-        initialDraft.current = JSON.stringify(draft);
-        navigate(selectorPath);
-        return;
-      }
-
       const response = await participantApi<{ character: CampaignCharacter }>(
         token,
         `/api/rooms/${roomId}/characters`,
@@ -381,7 +335,7 @@ function CharacterCreator({
           <div>
             <span className="eyebrow">Characters</span>
             <h1 ref={headingRef} tabIndex={-1}>
-              {editing ? 'Edit character' : 'Create a character'}
+              Create a character
             </h1>
             <p className="muted">
               {room ? room.title : 'Choose a class, heritage, and character details.'}
@@ -450,13 +404,7 @@ function CharacterCreator({
                   </button>
                 ) : null}
                 <button className="button primary" type="submit" disabled={saving}>
-                  {step < 3
-                    ? 'Next'
-                    : saving
-                      ? 'Saving...'
-                      : editing
-                        ? 'Save character'
-                        : 'Create character'}
+                  {step < 3 ? 'Next' : saving ? 'Saving...' : 'Create character'}
                 </button>
               </div>
             </footer>

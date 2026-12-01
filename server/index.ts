@@ -52,6 +52,7 @@ import {
   getCampaignCharacter,
   listCampaignCharacters,
   publicCharacterSummary,
+  setCampaignCharacterImage,
   updateCampaignCharacter,
   type CampaignCharacterSummary,
 } from './characters';
@@ -598,7 +599,7 @@ app.get(
 );
 
 app.put(
-  '/api/rooms/:id/characters/:characterId',
+  '/api/rooms/:id/characters/:characterId/image',
   requireParticipant,
   asyncHandler(async (req, res) => {
     const { room, participant } = getParticipantContext(req);
@@ -614,10 +615,6 @@ app.put(
       res.status(404).json({ error: 'Character not found.' });
       return;
     }
-    if (!existing.selectable && participant.character?.id !== existing.id) {
-      res.status(404).json({ error: 'Character not found.' });
-      return;
-    }
     if (participant.character?.id !== existing.id) {
       res.status(403).json({
         error: 'That character is not assigned to you.',
@@ -625,13 +622,21 @@ app.put(
       return;
     }
 
-    const body = playerCharacterBody(req.body, existing.imageUrl);
+    let character;
+    try {
+      character = await setCampaignCharacterImage(
+        existing.campaignId,
+        existing.id,
+        req.body?.imageUrl,
+      );
+    } catch (error) {
+      if (error instanceof CharacterServiceError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      throw error;
+    }
 
-    const character = await updateCampaignCharacter(
-      existing.campaignId,
-      existing.id,
-      body,
-    );
     if (!character) {
       res.status(404).json({ error: 'Character not found.' });
       return;
@@ -647,7 +652,7 @@ app.put(
 
     io.to(room.id).emit('characters:changed', {
       characterId: character.id,
-      reason: 'updated',
+      reason: 'image-updated',
     });
 
     res.json({ character });

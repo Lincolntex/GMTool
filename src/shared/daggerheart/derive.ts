@@ -180,6 +180,11 @@ function normalizeDomainCardIds(value: unknown, errors: string[]): string[] {
   return ids;
 }
 
+/** Exported so image-only updates can validate without a full character input. */
+export function isValidCharacterImageUrl(value: unknown): boolean {
+  return typeof value === 'string' && CHARACTER_IMAGE_URL_PATTERN.test(value);
+}
+
 function normalizeImageUrl(value: unknown, errors: string[]): string | null {
   if (value === undefined || value === null || value === '') return null;
 
