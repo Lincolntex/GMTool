@@ -288,17 +288,20 @@ deletion records after applying them.
 - Gives a separate rollback path.
 - Live token creation is not considered complete until it lands.
 
-## F3 — Expanded Class, Ancestry, and Community catalog
+## F3 - Expanded Class, Ancestry, and Community catalog
 
-Expand from the 4-class starter to the full SRD 2.0 catalog: 13 classes, 26
-subclasses, 24 ancestries, 15 communities, 10 domains, and 30 level-1 cards.
+Completed in GMTOOL-9. Expanded from the 4-class starter to the full SRD 2.0
+catalog: 13 classes, 26 subclasses, 24 ancestries, 15 communities, 10 domains,
+and the full 210-card domain library across levels 1–10. Character creation still
+uses level 1 and level-1 cards; higher-level cards are ready for the level-up
+flow.
 
 `PHASE_ONE_CATALOG` makes this a data change rather than a form redesign. The
-expanded options will dynamically affect the default/base stats and are the first
-dependency for the stats-adjustment model.
+expanded options drive the default/base stats and are the first dependency for
+the stats-adjustment model.
 
 **Gate:** the full catalog validator passes, every option is usable in the
-creator, and existing characters still render.
+creator, and existing characters still render. ✅
 
 ## F4 — Sourced stat adjustments and live tracking
 

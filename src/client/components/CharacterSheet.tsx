@@ -13,6 +13,7 @@ import {
 } from '../lib/characters';
 import { CharacterAvatar } from './CharacterAvatar';
 import { rulesetLabel, TRAIT_LABELS } from './CharacterCreatorSteps';
+import { SrdAttribution } from './SrdAttribution';
 
 interface CharacterSheetProps {
   character: CampaignCharacter;
@@ -219,6 +220,8 @@ export function CharacterSheet({
           </ul>
         )}
       </section>
+
+      <SrdAttribution />
     </div>
   );
 }

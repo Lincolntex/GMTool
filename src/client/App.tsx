@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom';
+import { SrdAttribution } from './components/SrdAttribution';
 import { CampaignBuilderPage } from './pages/CampaignBuilderPage';
 import { CharacterCreatorPage } from './pages/CharacterCreatorPage';
 import { CharacterSelectorPage } from './pages/CharacterSelectorPage';
@@ -18,6 +19,7 @@ function LandingPage() {
         <Link className="button primary landing-button" to="/gm">
           Set a Scene
         </Link>
+        <SrdAttribution />
       </div>
     </main>
   );

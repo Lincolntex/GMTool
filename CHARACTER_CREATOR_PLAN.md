@@ -98,10 +98,10 @@ clarification questions, and the concerns with suggested solutions.
    campaign save replaces every scene and token. Characters need their own
    persistence, or a stale builder tab could delete characters created during a
    live session.
-6. **The SRD 2.0 is the content source, but phase one uses a small starter
-   catalog.** The license allows digital character tools with attribution. The
-   first slice should prove the flow with a limited set of classes, ancestries,
-   communities, and level-1 cards (section 8).
+6. **The SRD 2.0 is the content source.** The license allows digital character
+   tools with attribution. The catalog now covers all Core and Hope & Fear
+   classes, ancestries, communities, and domain cards; character creation still
+   starts at level 1.
 7. **Stats are simplified and display-only for now.** Character editing is in
    scope; live HP, Stress, Hope, and Armor tracking are not.
 8. **Placement persistence is a follow-up.** The creator ships with room-scoped
@@ -147,8 +147,8 @@ clarification questions, and the concerns with suggested solutions.
 - Copying GM/NPC token positions, hidden state, labels/renames, new tokens, or
   deletions from a live session back into the campaign. This is in
   `FOLLOW_UPS.md` (F2) and is required before live token creation is complete.
-- Expanded catalog beyond the starter slice and sourced stat adjustments or live
-  tracking. These are in `FOLLOW_UPS.md` (F3, F4).
+- Expanded catalog beyond the starter slice is complete; sourced stat
+  adjustments and live tracking remain in `FOLLOW_UPS.md` (F4).
 - NPC or adversary stat blocks. This is playable characters only.
 - Homebrew classes, ancestries, communities, or cards.
 - Character import/export.
@@ -173,7 +173,7 @@ clarification questions, and the concerns with suggested solutions.
 | 10 | Stats | Approved: class/ancestry/community plus traits/cards set the base. Phase one does not expose free-form stat fields. Sourced adjustments and live tracking are in `FOLLOW_UPS.md` (F4). |
 | 11 | Character saves | Characters save immediately and independently of Save Campaign. |
 | 12 | Save feedback | Save Campaign keeps the GM on the editor and shows a small success check. Exit and Dashboard are the ways back. |
-| 13 | Catalog | Starter catalog confirmed: Bard, Guardian, Witch, Warlock; 6 ancestries; 4 communities; 6 domains; 18 level-1 cards. The full catalog is `FOLLOW_UPS.md` (F3). |
+| 13 | Catalog | Full SRD 2.0 catalog: 13 classes, 26 subclasses, 24 ancestries, 15 communities, 10 domains, 210 domain cards across levels 1–10, and 4 armor entries. The creator still limits starting characters to level 1 and level-1 cards. |
 | 14 | Domain cards | Pick two level-1 cards from the class's two domains. |
 | 15 | Selectable | The GM character editor has a **Selectable** toggle. Non-selectable characters do not appear in the player selector. The toggle does not appear in the player editor. |
 | 16 | Table bar | Player name only. It is the one place where the player name, shape, and color are paired. |
@@ -321,9 +321,8 @@ Route: `/session/:roomId/characters/new`
 
 A three-step wizard:
 
-1. **Class** — ruleset filter (All, Core, Hope & Fear), the phase-one class
-   cards, and each class's two subclasses. Show domains, starting Evasion,
-   starting HP, and the suggested trait array.
+1. **Class** — the enabled class cards and each class's two subclasses. Show
+   domains, starting Evasion, starting HP, and the suggested trait array.
 2. **Heritage** — ancestry and community cards with a ruleset badge and a short
    description.
 3. **Character** — name, pronouns, optional character image (upload or remove),
@@ -339,8 +338,8 @@ Behavior:
 
 - The catalog is bundled into the client and server from the same shared
   module, so there is no catalog API.
-- Only the phase-one starter catalog is shown. Expanding the catalog later is a
-  data change, not a form redesign.
+- Only the enabled catalog is shown. Expanding the catalog later is a data
+  change, not a form redesign.
 - The wizard shows a sticky summary on wide screens and a compact summary on
   narrow screens.
 - Changing the class clears the subclass and any selected domain cards that no
@@ -725,36 +724,31 @@ drop type if exists character_source;
 
 ## 8. Phase-one rules content
 
-### 8.1 Starter catalog strategy
+### 8.1 Full catalog
 
-The full SRD 2.0 catalog is larger than the first slice needs. Phase one ships
-a curated `PHASE_ONE_CATALOG` of ids while keeping the catalog module shaped for
-the full set. Expanding later means adding entries and enabling ids, not
-redesigning the form or the database.
+The full SRD 2.0 catalog is now enabled through `PHASE_ONE_CATALOG`; the module
+keeps the same shape, so future content additions are data changes rather than
+form or database redesigns.
 
-Confirmed first slice:
+Enabled set:
 
-- **Classes (4):** Bard and Guardian from the core set; Witch and Warlock from
-  *Hope & Fear*.
-- **Subclasses (8):** the two per included class.
-- **Ancestries (6):** Human, Elf, Dwarf (core); Aetheris, Gnome, Skykin
-  (*Hope & Fear*).
-- **Communities (4):** Highborne, Wanderborne (core); Duneborne, Hearthborne
-  (*Hope & Fear*).
-- **Domains (6):** Codex, Grace, Blade, Valor, Dread, Sage.
-- **Level-1 cards (18):** three per included domain. Each class sees six cards
-  (three from each of its domains) and picks two.
+- **Classes (13):** the nine core classes plus Assassin, Brawler, Warlock, and
+  Witch from *Hope & Fear*.
+- **Subclasses (26):** the two per class.
+- **Ancestries (24):** every playable SRD ancestry. Mixed Ancestry is a rules
+  option for combining two ancestries, not a separate selectable entry.
+- **Communities (15):** every SRD community.
+- **Domains (10):** Arcana, Blade, Bone, Codex, Dread, Grace, Midnight, Sage,
+  Splendor, Valor.
+- **Domain cards (210):** the full library, three level-1 cards per domain plus
+  two cards at each level from 2 to 10. Character creation still offers only
+  level-1 cards and picks two.
 - **Stats:** the simplified sheet in section 8.5.
-
-The starter slice is confirmed. If you later want a wider class list, all 13
-classes and 26 subclasses are cheap to add because they are names plus two
-numbers each. The real data burden is the ancestry/community features and the
-cards.
 
 ### 8.2 Class reference
 
-The table below is the full SRD 2.0 class inventory, kept for later expansion.
-**Bold rows are in the confirmed first slice.**
+The table below is the full SRD 2.0 class inventory. All rows are enabled; the
+bold rows were the original starter slice.
 
 | Class | Ruleset | Domains | Evasion | HP | Suggested traits (A/S/F/I/P/K) | Subclasses |
 |---|---|---|---|---|---|---|
@@ -774,39 +768,33 @@ The table below is the full SRD 2.0 class inventory, kept for later expansion.
 
 ### 8.3 Ancestries and communities
 
-Both are required. Phase one stores the ids and shows the name plus short
-feature summaries. Full feature text can follow later under the same license.
+Ancestries (24, all enabled):
 
-Ancestries:
+- **Core:** Clank, Drakona, Dwarf, Elf, Faun, Firbolg, Fungril, Galapa, Giant,
+  Goblin, Halfling, Human, Infernis, Katari, Orc, Ribbet, Simiah.
+- **Hope & Fear:** Aetheris, Earthkin, Emberkin, Faerie, Gnome, Skykin, Tidekin.
+- **Mixed Ancestry:** a rules option for combining two ancestries, not a
+  separate selectable entry.
 
-- **Core starter:** Human, Elf, Dwarf.
-- **Core later:** Clank, Drakona, Faerie, Faun, Firbolg, Fungril, Galapa, Giant,
-  Goblin, Halfling, Infernis, Katari, Orc, Ribbet, Simiah.
-- **Hope & Fear starter:** Aetheris, Gnome, Skykin.
-- **Hope & Fear later:** Earthkin, Emberkin, Tidekin.
+Communities (15, all enabled):
 
-Communities:
-
-- **Core starter:** Highborne, Wanderborne.
-- **Core later:** Loreborne, Orderborne, Ridgeborne, Seaborne, Slyborne,
-  Underborne, Wildborne.
-- **Hope & Fear starter:** Duneborne, Hearthborne.
-- **Hope & Fear later:** Freeborne, Frostborne, Reborne, Warborne.
+- **Core:** Highborne, Loreborne, Orderborne, Ridgeborne, Seaborne, Slyborne,
+  Underborne, Wanderborne, Wildborne.
+- **Hope & Fear:** Duneborne, Freeborne, Frostborne, Hearthborne, Reborne,
+  Warborne.
 
 ### 8.4 Domains and domain cards
 
 Ten domains exist in SRD 2.0: Arcana, Blade, Bone, Codex, Dread, Grace, Midnight,
 Sage, Splendor, Valor.
 
-The starter slice includes six domains: Codex, Grace, Blade, Valor, Dread, Sage.
-Each has three level-1 cards, so the starter catalog has 18 cards. The creator
-offers the six level-1 cards from the chosen class's two domains and requires
-the player to choose two. Each card stores its name, domain, level, recall cost,
-and a short original summary.
-
-Examples: Arcana has Rune Ward, Unleash Chaos, and Wall Walk; Blade has Get Back
-Up, Not Good Enough, and Whirlwind. The starter six domains are transcribed in
-the same way. The full 10-domain/30-card set is a later data expansion.
+The catalog includes all 210 domain cards: 21 per domain, with three level-1
+cards and two cards at each level from 2 to 10. The creator offers the six
+level-1 cards from the chosen class's two domains and requires the player to
+choose two. Each card stores its name, domain, level, recall cost, a condensed
+summary for the picker, and the full SRD card text for the character sheet.
+Higher-level cards are enabled in the catalog but rejected by creation
+validation until the level-up flow exists.
 
 ### 8.5 Simplified sheet numbers
 

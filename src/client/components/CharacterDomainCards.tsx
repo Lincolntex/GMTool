@@ -47,7 +47,9 @@ export function CharacterDomainCards({ character }: CharacterDomainCardsProps) {
                 <span className="domain-card-meta">
                   {domain.name} · {card.type} · level {card.level}
                 </span>
-                <p className="muted small">{card.summary}</p>
+                <p className="muted small domain-card-rules">
+                  {card.rulesText}
+                </p>
               </article>
             ))}
           </div>
