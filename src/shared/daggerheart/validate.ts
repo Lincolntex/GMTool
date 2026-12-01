@@ -1,5 +1,5 @@
 import { DAGGERHEART_CATALOG, PHASE_ONE_CATALOG } from './catalog';
-import { CHARACTER_TRAIT_KEYS } from './derive';
+import { CHARACTER_TRAIT_KEYS, isValidTraitSpread } from './derive';
 import type {
   CharacterDomainCardType,
   CharacterTraits,
@@ -54,6 +54,7 @@ function validateTraits(
   path: string,
   addIssue: (path: string, message: string) => void,
 ): void {
+  let inRange = true;
   for (const trait of CHARACTER_TRAIT_KEYS) {
     const amount = traits[trait];
     if (!Number.isInteger(amount) || amount < -1 || amount > 2) {
@@ -61,7 +62,15 @@ function validateTraits(
         `${path}.suggestedTraits.${trait}`,
         'Suggested trait values must be integers between -1 and +2.',
       );
+      inRange = false;
     }
+  }
+
+  if (inRange && !isValidTraitSpread(traits)) {
+    addIssue(
+      `${path}.suggestedTraits`,
+      'Suggested traits must be one +2, two +1, two +0, and one -1.',
+    );
   }
 }
 

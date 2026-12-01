@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { DAGGERHEART_CATALOG } from '../../shared/daggerheart';
 import { CHARACTER_TRAIT_KEYS } from '../../shared/daggerheart/derive';
 import type { CharacterTrait } from '../../shared/daggerheart/types';
@@ -233,7 +233,7 @@ export function CharacterHeritageStep({
 interface CharacterDetailsStepProps {
   draft: CharacterDraft;
   onPatch: (patch: Partial<CharacterDraft>) => void;
-  onTraitChange: (trait: CharacterTrait, value: number) => void;
+  onSwapTraits: (from: CharacterTrait, to: CharacterTrait) => void;
   onExperienceChange: (index: number, name: string) => void;
   onToggleDomainCard: (cardId: string) => void;
   imageSlot?: ReactNode;
@@ -243,12 +243,15 @@ interface CharacterDetailsStepProps {
 export function CharacterDetailsStep({
   draft,
   onPatch,
-  onTraitChange,
+  onSwapTraits,
   onExperienceChange,
   onToggleDomainCard,
   imageSlot,
   extra,
 }: CharacterDetailsStepProps) {
+  const [selectedTrait, setSelectedTrait] = useState<CharacterTrait | null>(
+    null,
+  );
   const validation = useMemo(() => validateDraft(draft), [draft]);
   const selectedClass = enabledClasses().find(
     (entry) => entry.id === draft.classId,
@@ -264,6 +267,23 @@ export function CharacterDetailsStep({
   );
   const domainCards = classDomainCards(draft.classId);
   const experienceFields = [0, 1];
+
+  function traitLabel(value: number): string {
+    return value > 0 ? `+${value}` : String(value);
+  }
+
+  function handleTraitClick(trait: CharacterTrait): void {
+    if (!selectedTrait) {
+      setSelectedTrait(trait);
+      return;
+    }
+    if (selectedTrait === trait) {
+      setSelectedTrait(null);
+      return;
+    }
+    onSwapTraits(selectedTrait, trait);
+    setSelectedTrait(null);
+  }
 
   return (
     <div className="character-step-panel">
@@ -298,26 +318,46 @@ export function CharacterDetailsStep({
 
       <fieldset className="character-fieldset">
         <legend>Traits</legend>
-        <div className="character-trait-grid">
-          {CHARACTER_TRAIT_KEYS.map((trait) => (
-            <label key={trait} className="character-trait-field">
-              <span>{TRAIT_LABELS[trait]}</span>
-              <select
-                value={draft.traits[trait]}
-                onChange={(event) =>
-                  onTraitChange(trait, Number(event.target.value))
+        <p className="muted small">
+          Select a trait, then another trait to swap their values. One trait is
+          +2, two are +1, two are 0, and one is -1.
+        </p>
+        <div
+          className="character-trait-grid"
+          role="group"
+          aria-label="Trait values"
+        >
+          {CHARACTER_TRAIT_KEYS.map((trait) => {
+            const value = draft.traits[trait];
+            const selected = selectedTrait === trait;
+            return (
+              <button
+                key={trait}
+                className={
+                  selected
+                    ? 'character-trait-field selected'
+                    : 'character-trait-field'
                 }
-                name={`trait-${trait}`}
+                type="button"
+                aria-pressed={selected}
+                aria-label={`${TRAIT_LABELS[trait]} ${traitLabel(value)}${
+                  selected ? ', selected for swap' : ', select to swap'
+                }`}
+                onClick={() => handleTraitClick(trait)}
               >
-                {[-1, 0, 1, 2].map((value) => (
-                  <option key={value} value={value}>
-                    {value > 0 ? `+${value}` : value}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
+                <span>{TRAIT_LABELS[trait]}</span>
+                <span className="character-trait-value">
+                  {traitLabel(value)}
+                </span>
+              </button>
+            );
+          })}
         </div>
+        <p className="muted small" role="status">
+          {selectedTrait
+            ? `${TRAIT_LABELS[selectedTrait]} selected. Choose another trait to swap.`
+            : ''}
+        </p>
       </fieldset>
 
       <fieldset className="character-fieldset">

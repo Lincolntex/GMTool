@@ -1,8 +1,11 @@
 import {
+  CHARACTER_TRAIT_KEYS,
+  CHARACTER_TRAIT_SPREAD,
   CharacterValidationError,
   DAGGERHEART_CATALOG,
   PHASE_ONE_CATALOG,
   deriveCharacterSheet,
+  isValidTraitSpread,
   validateCharacterInput,
 } from '../../shared/daggerheart';
 import type {
@@ -124,12 +127,36 @@ export function characterToDraft(character: CampaignCharacter): CharacterDraft {
     subclassId: character.subclassId,
     ancestryId: character.ancestryId,
     communityId: character.communityId,
-    traits: { ...character.traits },
+    traits: editableTraits(character),
     experiences,
     domainCardIds: [...character.domainCardIds],
     imageUrl: character.imageUrl,
     selectable: character.selectable,
   };
+}
+
+/**
+ * Traits loaded for editing must be swap-able into the required spread. A
+ * legacy character saved before the rule is reset to its class suggestion so
+ * the GM can correct and save it; the swap UI can only permute a valid spread.
+ */
+function editableTraits(character: CampaignCharacter): CharacterTraits {
+  if (isValidTraitSpread(character.traits)) {
+    return { ...character.traits };
+  }
+
+  const classRecord = characterClass(character);
+  if (classRecord && isValidTraitSpread(classRecord.suggestedTraits)) {
+    return { ...classRecord.suggestedTraits };
+  }
+
+  return CHARACTER_TRAIT_KEYS.reduce(
+    (traits, trait, index) => ({
+      ...traits,
+      [trait]: CHARACTER_TRAIT_SPREAD[index],
+    }),
+    {} as CharacterTraits,
+  );
 }
 
 export function draftToInput(draft: CharacterDraft): CharacterInput {

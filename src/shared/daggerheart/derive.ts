@@ -27,6 +27,19 @@ export const CHARACTER_TRAIT_KEYS: readonly CharacterTrait[] = [
   'knowledge',
 ];
 
+/** The only trait distribution a saved character may have. */
+export const CHARACTER_TRAIT_SPREAD: readonly number[] = [2, 1, 1, 0, 0, -1];
+
+export const TRAIT_SPREAD_ERROR =
+  'Assign one trait +2, two traits +1, two traits +0, and one trait -1.';
+
+export function isValidTraitSpread(traits: CharacterTraits): boolean {
+  const values = CHARACTER_TRAIT_KEYS.map((trait) => traits[trait]).sort(
+    (left, right) => right - left,
+  );
+  return values.every((value, index) => value === CHARACTER_TRAIT_SPREAD[index]);
+}
+
 const CHARACTER_IMAGE_URL_PATTERN =
   /^\/uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/i;
 
@@ -74,17 +87,25 @@ function normalizeTraits(value: unknown, errors: string[]): CharacterTraits {
     return traits;
   }
 
+  let parsed = true;
+
   for (const trait of CHARACTER_TRAIT_KEYS) {
     const amount = value[trait];
     if (typeof amount !== 'number' || !Number.isInteger(amount)) {
       errors.push(`Trait ${trait} must be an integer.`);
+      parsed = false;
       continue;
     }
     if (amount < -1 || amount > 2) {
       errors.push(`Trait ${trait} must be between -1 and +2.`);
+      parsed = false;
       continue;
     }
     traits[trait] = amount;
+  }
+
+  if (parsed && !isValidTraitSpread(traits)) {
+    errors.push(TRAIT_SPREAD_ERROR);
   }
 
   return traits;

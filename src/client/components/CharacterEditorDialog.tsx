@@ -91,10 +91,14 @@ export function CharacterEditorDialog({
     setServerErrors([]);
   }
 
-  function changeTrait(trait: CharacterTrait, value: number): void {
+  function swapTraits(from: CharacterTrait, to: CharacterTrait): void {
     setDraft((previous) => ({
       ...previous,
-      traits: { ...previous.traits, [trait]: value },
+      traits: {
+        ...previous.traits,
+        [from]: previous.traits[to],
+        [to]: previous.traits[from],
+      },
     }));
     setServerErrors([]);
   }
@@ -340,7 +344,7 @@ export function CharacterEditorDialog({
             <CharacterDetailsStep
               draft={draft}
               onPatch={updateDraft}
-              onTraitChange={changeTrait}
+              onSwapTraits={swapTraits}
               onExperienceChange={changeExperience}
               onToggleDomainCard={toggleDomainCard}
               imageSlot={imageSlot}
