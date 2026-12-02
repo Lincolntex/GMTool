@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Cards,
@@ -14,6 +14,16 @@ import { gmTokenShape } from '../../shared/shapes';
 import { characterSummaryLine } from '../lib/characters';
 import { participantApi } from '../lib/participantApi';
 import { useRoomCharacter } from '../lib/roomCharacter';
+import {
+  SIDE_DRAWER_DEFAULT_WIDTH,
+  SIDE_DRAWER_MAX_WIDTH,
+  SIDE_DRAWER_MIN_WIDTH,
+  STATS_DRAWER_DEFAULT_WIDTH,
+  STATS_DRAWER_MAX_WIDTH,
+  STATS_DRAWER_MIN_WIDTH,
+  useCompactLayout,
+  useDrawerWidth,
+} from '../lib/useDrawerWidth';
 import { getParticipantToken } from '../lib/storage';
 import { GM_TOKEN_COLORS, tokenInitials, tokenShapeForToken } from '../lib/tokens';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -21,6 +31,7 @@ import { CharacterDomainCards } from './CharacterDomainCards';
 import { CharacterImageField } from './CharacterImageField';
 import { CharacterSheet } from './CharacterSheet';
 import { CharacterTokenFace } from './CharacterTokenFace';
+import { DrawerResizeHandle } from './DrawerResizeHandle';
 import { SessionNavButton } from './SessionNavButton';
 import { TokenGlyph } from './ShapeIcon';
 
@@ -123,12 +134,63 @@ export function SessionDrawers({
   const [editingTokenId, setEditingTokenId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [statsTokenId, setStatsTokenId] = useState<string | null>(null);
+  const compactLayout = useCompactLayout();
+  const leftDrawer = useDrawerWidth(
+    'left',
+    SIDE_DRAWER_DEFAULT_WIDTH,
+    SIDE_DRAWER_MIN_WIDTH,
+    SIDE_DRAWER_MAX_WIDTH,
+    compactLayout,
+  );
+  const rightDrawer = useDrawerWidth(
+    'right',
+    SIDE_DRAWER_DEFAULT_WIDTH,
+    SIDE_DRAWER_MIN_WIDTH,
+    SIDE_DRAWER_MAX_WIDTH,
+    compactLayout,
+  );
+  const statsDrawer = useDrawerWidth(
+    'stats',
+    STATS_DRAWER_DEFAULT_WIDTH,
+    STATS_DRAWER_MIN_WIDTH,
+    STATS_DRAWER_MAX_WIDTH,
+    compactLayout,
+  );
   const editCommitted = useRef(false);
   const navButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const leftIdRef = useRef<string | null>(null);
   const rightIdRef = useRef<string | null>(null);
   leftIdRef.current = leftId;
   rightIdRef.current = rightId;
+
+  // Drawer widths live on the root so the stats drawer can follow the left
+  // drawer's resized edge. Layout effects apply them before the next paint.
+  useLayoutEffect(() => {
+    if (compactLayout) return;
+    const root = document.documentElement;
+    root.style.setProperty(
+      '--session-drawer-left-width',
+      `${leftDrawer.width}px`,
+    );
+    root.style.setProperty(
+      '--session-drawer-right-width',
+      `${rightDrawer.width}px`,
+    );
+    root.style.setProperty(
+      '--session-stats-drawer-width',
+      `${statsDrawer.width}px`,
+    );
+    return () => {
+      root.style.removeProperty('--session-drawer-left-width');
+      root.style.removeProperty('--session-drawer-right-width');
+      root.style.removeProperty('--session-stats-drawer-width');
+    };
+  }, [
+    compactLayout,
+    leftDrawer.width,
+    rightDrawer.width,
+    statsDrawer.width,
+  ]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
@@ -179,7 +241,15 @@ export function SessionDrawers({
   }
 
   function toggleRight(tabId: string): void {
-    setRightId((current) => (current === tabId ? null : tabId));
+    const nextId = rightId === tabId ? null : tabId;
+    setRightId(nextId);
+    if (nextId) setStatsTokenId(null);
+  }
+
+  function openStats(tokenId: string): void {
+    // Stats sits beside the left drawer; close Notes so it keeps a usable width.
+    setRightId(null);
+    setStatsTokenId(tokenId);
   }
 
   function closeLeft(): void {
@@ -323,6 +393,18 @@ export function SessionDrawers({
           className="session-drawer session-drawer-left"
           aria-label={leftLabel}
         >
+          {!compactLayout ? (
+            <DrawerResizeHandle
+              label="Resize left drawer"
+              edge="right"
+              width={leftDrawer.width}
+              minWidth={SIDE_DRAWER_MIN_WIDTH}
+              maxWidth={SIDE_DRAWER_MAX_WIDTH}
+              onBeginResize={leftDrawer.beginResize}
+              onNudge={leftDrawer.nudge}
+              onReset={leftDrawer.reset}
+            />
+          ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">{leftLabel}</strong>
             <button
@@ -566,7 +648,7 @@ export function SessionDrawers({
                           <button
                             className="token-action"
                             type="button"
-                            onClick={() => setStatsTokenId(token.id)}
+                            onClick={() => openStats(token.id)}
                           >
                             Stats
                           </button>
@@ -618,7 +700,7 @@ export function SessionDrawers({
                             <button
                               className="token-action"
                               type="button"
-                              onClick={() => setStatsTokenId(token.id)}
+                              onClick={() => openStats(token.id)}
                             >
                               Stats
                             </button>
@@ -813,6 +895,18 @@ export function SessionDrawers({
 
       {leftId === 'token' && role === 'gm' && statsToken ? (
         <aside className="session-stats-drawer" aria-label="Token stats">
+          {!compactLayout ? (
+            <DrawerResizeHandle
+              label="Resize token stats drawer"
+              edge="right"
+              width={statsDrawer.width}
+              minWidth={STATS_DRAWER_MIN_WIDTH}
+              maxWidth={STATS_DRAWER_MAX_WIDTH}
+              onBeginResize={statsDrawer.beginResize}
+              onNudge={statsDrawer.nudge}
+              onReset={statsDrawer.reset}
+            />
+          ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">Stats</strong>
             <button
@@ -867,6 +961,18 @@ export function SessionDrawers({
           className="session-drawer session-drawer-right"
           aria-label={rightLabel}
         >
+          {!compactLayout ? (
+            <DrawerResizeHandle
+              label="Resize notes drawer"
+              edge="left"
+              width={rightDrawer.width}
+              minWidth={SIDE_DRAWER_MIN_WIDTH}
+              maxWidth={SIDE_DRAWER_MAX_WIDTH}
+              onBeginResize={rightDrawer.beginResize}
+              onNudge={rightDrawer.nudge}
+              onReset={rightDrawer.reset}
+            />
+          ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">{rightLabel}</strong>
             <button
