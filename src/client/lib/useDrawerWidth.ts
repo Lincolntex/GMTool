@@ -3,25 +3,18 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 
 export const SIDE_DRAWER_DEFAULT_WIDTH = 540;
 export const SIDE_DRAWER_MIN_WIDTH = 280;
-export const SIDE_DRAWER_MAX_WIDTH = 720;
+export const SIDE_DRAWER_MAX_WIDTH = 2400;
 export const STATS_DRAWER_DEFAULT_WIDTH = 450;
 export const STATS_DRAWER_MIN_WIDTH = 260;
-export const STATS_DRAWER_MAX_WIDTH = 640;
+export const STATS_DRAWER_MAX_WIDTH = 2400;
+
+export const DRAWER_EDGE_GUTTER = 8;
+export const DRAWER_HANDLE_SIZE = 14;
+export const DESKTOP_RAIL_WIDTH = 56;
+export const COMPACT_RAIL_WIDTH = 48;
 
 const STORAGE_PREFIX = 'gmtool.drawer-width.v1';
 const COMPACT_QUERY = '(max-width: 620px)';
-const VIEWPORT_GUTTER = 280;
-const CROWDED_SCENE_MIN_WIDTH = 120;
-const CROWDED_SIDE_COMFORT_WIDTH = 360;
-const DESKTOP_RAIL_WIDTH = 56;
-
-function widthLimit(maxWidth: number): number {
-  if (typeof window === 'undefined') return maxWidth;
-  return Math.max(
-    SIDE_DRAWER_MIN_WIDTH,
-    Math.min(maxWidth, window.innerWidth - VIEWPORT_GUTTER),
-  );
-}
 
 export function clampDrawerWidth(
   value: number,
@@ -29,49 +22,6 @@ export function clampDrawerWidth(
   maxWidth: number,
 ): number {
   return Math.round(Math.min(Math.max(value, minWidth), maxWidth));
-}
-
-/**
- * When the left, stats, and right drawers are all open there is not enough
- * room for three full-size panels. Keep the stats drawer at its preferred
- * width when possible and split the remainder between the two side drawers,
- * leaving a slice of scene visible when the viewport allows it.
- */
-export function fitThreeDrawerWidths(
-  leftWidth: number,
-  rightWidth: number,
-  statsWidth: number,
-  viewportWidth: number,
-  railWidth = DESKTOP_RAIL_WIDTH,
-): { left: number; right: number; stats: number } {
-  const sceneMin = Math.min(
-    CROWDED_SCENE_MIN_WIDTH,
-    Math.max(
-      0,
-      viewportWidth -
-        railWidth * 2 -
-        CROWDED_SIDE_COMFORT_WIDTH * 2 -
-        STATS_DRAWER_MIN_WIDTH,
-    ),
-  );
-  const budget = Math.max(0, viewportWidth - railWidth * 2 - sceneMin);
-  const stats = Math.min(
-    statsWidth,
-    Math.max(
-      STATS_DRAWER_MIN_WIDTH,
-      budget - CROWDED_SIDE_COMFORT_WIDTH * 2,
-    ),
-  );
-  const sideBudget = Math.max(0, budget - stats);
-  const half = Math.floor(sideBudget / 2);
-  const left = Math.min(leftWidth, half);
-  const right = Math.min(rightWidth, sideBudget - left);
-
-  return {
-    left: Math.min(left, Math.max(0, sideBudget - right)),
-    right,
-    stats,
-  };
 }
 
 function readStoredWidth(storageKey: string): number | null {
@@ -86,25 +36,22 @@ function readStoredWidth(storageKey: string): number | null {
 }
 
 /**
- * Drag/keyboard-resizable drawer width, persisted per browser. The width is
- * clamped against the viewport so a stored desktop size cannot swallow a
- * smaller window on the next visit.
+ * Drag/keyboard-resizable drawer width, persisted per browser. The caller
+ * supplies the maximum so a drawer can grow across other panels while its
+ * handle stays reachable inside the rails.
  */
 export function useDrawerWidth(
   storageKey: string,
   defaultWidth: number,
   minWidth: number,
   maxWidth: number,
-  compact: boolean,
 ) {
-  const [width, setWidthState] = useState(() => {
-    const stored = readStoredWidth(storageKey);
-    return clampDrawerWidth(
-      stored ?? defaultWidth,
-      minWidth,
-      compact ? maxWidth : widthLimit(maxWidth),
-    );
-  });
+  const [desiredWidth, setDesiredWidth] = useState(() =>
+    Math.max(readStoredWidth(storageKey) ?? defaultWidth, minWidth),
+  );
+  // Render within the current maximum without losing the user's desired size.
+  // When the viewport or neighboring drawer frees up room, it returns.
+  const width = Math.min(desiredWidth, maxWidth);
   const widthRef = useRef(width);
   widthRef.current = width;
   const dragCleanup = useRef<(() => void) | null>(null);
@@ -113,27 +60,12 @@ export function useDrawerWidth(
     try {
       window.localStorage.setItem(
         `${STORAGE_PREFIX}.${storageKey}`,
-        String(width),
+        String(desiredWidth),
       );
     } catch {
       // Private mode or a full storage quota: resizing still works for this visit.
     }
-  }, [storageKey, width]);
-
-  useEffect(() => {
-    function handleViewportResize(): void {
-      setWidthState((current) =>
-        clampDrawerWidth(
-          current,
-          minWidth,
-          compact ? maxWidth : widthLimit(maxWidth),
-        ),
-      );
-    }
-    handleViewportResize();
-    window.addEventListener('resize', handleViewportResize);
-    return () => window.removeEventListener('resize', handleViewportResize);
-  }, [compact, minWidth, maxWidth]);
+  }, [desiredWidth, storageKey]);
 
   useEffect(
     () => () => {
@@ -160,14 +92,12 @@ export function useDrawerWidth(
       }
       document.body.classList.add('is-resizing-drawer');
 
-      const liveMax = (): number =>
-        compact ? maxWidth : widthLimit(maxWidth);
       const move = (moveEvent: PointerEvent): void => {
-        setWidthState(
+        setDesiredWidth(
           clampDrawerWidth(
             startWidth + (moveEvent.clientX - startX) * direction,
             minWidth,
-            liveMax(),
+            maxWidth,
           ),
         );
       };
@@ -188,31 +118,21 @@ export function useDrawerWidth(
       window.addEventListener('pointerup', finish);
       window.addEventListener('pointercancel', finish);
     },
-    [compact, maxWidth, minWidth],
+    [maxWidth, minWidth],
   );
 
   const nudge = useCallback(
     (delta: number): void => {
-      setWidthState((current) =>
-        clampDrawerWidth(
-          current + delta,
-          minWidth,
-          compact ? maxWidth : widthLimit(maxWidth),
-        ),
+      setDesiredWidth(
+        clampDrawerWidth(widthRef.current + delta, minWidth, maxWidth),
       );
     },
-    [compact, maxWidth, minWidth],
+    [maxWidth, minWidth],
   );
 
   const reset = useCallback((): void => {
-    setWidthState(
-      clampDrawerWidth(
-        defaultWidth,
-        minWidth,
-        compact ? maxWidth : widthLimit(maxWidth),
-      ),
-    );
-  }, [compact, defaultWidth, maxWidth, minWidth]);
+    setDesiredWidth(Math.max(defaultWidth, minWidth));
+  }, [defaultWidth, minWidth]);
 
   return { width, beginResize, nudge, reset };
 }

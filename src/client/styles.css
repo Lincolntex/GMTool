@@ -101,6 +101,7 @@ p {
 .session-shell {
   --session-rail-width: 56px;
   --session-drawer-width: min(540px, 60vw);
+  --drawer-handle-size: 14px;
 }
 
 .sr-only {
@@ -1931,7 +1932,7 @@ input[type="file"]::file-selector-button {
 
 .session-drawer {
   position: fixed;
-  top: var(--session-top-offset);
+  top: var(--session-drawer-top, var(--session-top-offset));
   bottom: 0;
   z-index: 70;
   display: flex;
@@ -1964,32 +1965,25 @@ input[type="file"]::file-selector-button {
   animation: drawer-in-right 0.17s ease-out;
 }
 
+.session-drawer.is-front,
+.session-stats-drawer.is-front {
+  z-index: 72;
+}
+
 .session-stats-drawer {
   position: fixed;
-  top: var(--session-top-offset);
+  top: var(--session-drawer-top, var(--session-top-offset));
   bottom: 0;
   left: calc(
     var(--session-rail-width, 56px) +
       var(
         --session-drawer-left-width,
         var(--session-drawer-width, min(540px, 60vw))
-      )
+      ) + var(--drawer-handle-size, 14px)
   );
-  z-index: 71;
+  z-index: 70;
   display: flex;
-  width: min(
-    var(--session-stats-drawer-width, min(450px, 46vw)),
-    max(
-      180px,
-      calc(
-        100vw - var(--session-rail-width, 56px) -
-          var(
-            --session-drawer-left-width,
-            var(--session-drawer-width, min(540px, 60vw))
-          ) - 24px
-      )
-    )
-  );
+  width: var(--session-stats-drawer-width, min(450px, 46vw));
   flex-direction: column;
   border: 1px solid var(--border-strong);
   border-left: 0;
@@ -2051,7 +2045,7 @@ input[type="file"]::file-selector-button {
   top: 0;
   bottom: 0;
   z-index: 3;
-  width: 14px;
+  width: var(--drawer-handle-size, 14px);
   padding: 0;
   border: 0;
   background: transparent;
@@ -2878,7 +2872,6 @@ input[type="file"]::file-selector-button {
 
   .session-stats-drawer {
     left: var(--session-rail-width, 48px);
-    z-index: 73;
     width: min(300px, 84vw);
   }
 }
