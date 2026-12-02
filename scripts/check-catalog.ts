@@ -24,6 +24,15 @@ interface ExpectedSheet {
 }
 
 const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
+  'class:assassin': {
+    evasion: 12,
+    hp: 5,
+    armor: 3,
+    armorName: 'Gambeson Armor',
+    ruleset: 'hope-and-fear',
+    primaryWeapon: 'Rapier',
+    secondaryWeapon: 'Small Dagger',
+  },
   'class:bard': {
     evasion: 10,
     hp: 5,
@@ -33,21 +42,66 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     primaryWeapon: 'Rapier',
     secondaryWeapon: 'Small Dagger',
   },
+  'class:brawler': {
+    evasion: 10,
+    hp: 6,
+    armor: 3,
+    armorName: 'Leather Armor',
+    ruleset: 'hope-and-fear',
+    primaryWeapon: 'Quarterstaff',
+    secondaryWeapon: null,
+  },
+  'class:druid': {
+    evasion: 10,
+    hp: 6,
+    armor: 3,
+    armorName: 'Leather Armor',
+    ruleset: 'core',
+    primaryWeapon: 'Shortstaff',
+    secondaryWeapon: 'Round Shield',
+  },
   'class:guardian': {
     evasion: 9,
     hp: 7,
     armor: 4,
     armorName: 'Chainmail Armor',
     ruleset: 'core',
-    primaryWeapon: 'Mace',
+    primaryWeapon: 'Battleaxe',
+    secondaryWeapon: null,
+  },
+  'class:ranger': {
+    evasion: 12,
+    hp: 6,
+    armor: 3,
+    armorName: 'Leather Armor',
+    ruleset: 'core',
+    primaryWeapon: 'Shortbow',
+    secondaryWeapon: null,
+  },
+  'class:rogue': {
+    evasion: 12,
+    hp: 6,
+    armor: 3,
+    armorName: 'Gambeson Armor',
+    ruleset: 'core',
+    primaryWeapon: 'Dagger',
+    secondaryWeapon: 'Small Dagger',
+  },
+  'class:seraph': {
+    evasion: 9,
+    hp: 7,
+    armor: 4,
+    armorName: 'Chainmail Armor',
+    ruleset: 'core',
+    primaryWeapon: 'Hallowed Axe',
     secondaryWeapon: 'Round Shield',
   },
-  'class:witch': {
+  'class:sorcerer': {
     evasion: 10,
     hp: 6,
-    armor: 2,
-    armorName: 'Mage Robes',
-    ruleset: 'hope-and-fear',
+    armor: 3,
+    armorName: 'Gambeson Armor',
+    ruleset: 'core',
     primaryWeapon: 'Dualstaff',
     secondaryWeapon: null,
   },
@@ -58,6 +112,33 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     armorName: 'Leather Armor',
     ruleset: 'hope-and-fear',
     primaryWeapon: 'Scepter',
+    secondaryWeapon: null,
+  },
+  'class:warrior': {
+    evasion: 11,
+    hp: 6,
+    armor: 4,
+    armorName: 'Chainmail Armor',
+    ruleset: 'core',
+    primaryWeapon: 'Longsword',
+    secondaryWeapon: null,
+  },
+  'class:witch': {
+    evasion: 10,
+    hp: 6,
+    armor: 3,
+    armorName: 'Gambeson Armor',
+    ruleset: 'hope-and-fear',
+    primaryWeapon: 'Dualstaff',
+    secondaryWeapon: null,
+  },
+  'class:wizard': {
+    evasion: 11,
+    hp: 5,
+    armor: 3,
+    armorName: 'Leather Armor',
+    ruleset: 'core',
+    primaryWeapon: 'Greatstaff',
     secondaryWeapon: null,
   },
 };
@@ -123,17 +204,17 @@ function expectInvalid(input: unknown, messageFragment: string): void {
 }
 
 function checkCounts(): void {
-  assert.equal(PHASE_ONE_CATALOG.classIds.length, 4, 'Expected 4 enabled classes');
-  assert.equal(PHASE_ONE_CATALOG.ancestryIds.length, 6, 'Expected 6 enabled ancestries');
-  assert.equal(PHASE_ONE_CATALOG.communityIds.length, 4, 'Expected 4 enabled communities');
-  assert.equal(PHASE_ONE_CATALOG.domainIds.length, 6, 'Expected 6 enabled domains');
-  assert.equal(PHASE_ONE_CATALOG.cardIds.length, 18, 'Expected 18 enabled cards');
+  assert.equal(PHASE_ONE_CATALOG.classIds.length, 13, 'Expected 13 enabled classes');
+  assert.equal(PHASE_ONE_CATALOG.ancestryIds.length, 24, 'Expected 24 enabled ancestries');
+  assert.equal(PHASE_ONE_CATALOG.communityIds.length, 15, 'Expected 15 enabled communities');
+  assert.equal(PHASE_ONE_CATALOG.domainIds.length, 10, 'Expected 10 enabled domains');
+  assert.equal(PHASE_ONE_CATALOG.cardIds.length, 210, 'Expected 210 enabled cards');
   assert.equal(PHASE_ONE_CATALOG.armorIds.length, 4, 'Expected 4 enabled armor entries');
 
   const enabledSubclasses = PHASE_ONE_CATALOG.classIds.flatMap(
     (classId) => requiredClass(classId).subclassIds,
   );
-  assert.equal(enabledSubclasses.length, 8, 'Expected 8 enabled subclasses');
+  assert.equal(enabledSubclasses.length, 26, 'Expected 26 enabled subclasses');
 }
 
 function checkDerivation(): void {
@@ -286,6 +367,25 @@ function checkInvalidInputs(): void {
     'A character can have at most two experiences.',
   );
   expectInvalid({ ...bard, level: 2 }, 'Level must be 1 in phase one.');
+
+  const bardDomains = requiredClass('class:bard').domains;
+  const levelTwoCard = DAGGERHEART_CATALOG.cards.find(
+    (card) =>
+      card.level === 2 &&
+      card.domainId === bardDomains[1] &&
+      PHASE_ONE_CATALOG.cardIds.includes(card.id),
+  );
+  assert.ok(levelTwoCard, 'Expected a level-2 card in the enabled catalog.');
+  expectInvalid(
+    {
+      ...bard,
+      domainCardIds: [
+        firstEnabledCardForDomain(bardDomains[0]),
+        levelTwoCard.id,
+      ],
+    },
+    'is not a level-1 card.',
+  );
 }
 
 function main(): void {
@@ -296,11 +396,12 @@ function main(): void {
 
   console.log('Daggerheart catalog check passed.');
   console.log(
-    `Enabled: ${PHASE_ONE_CATALOG.classIds.length} classes, 8 subclasses, ` +
+    `Enabled: ${PHASE_ONE_CATALOG.classIds.length} classes, ` +
+      `${PHASE_ONE_CATALOG.classIds.flatMap((classId) => requiredClass(classId).subclassIds).length} subclasses, ` +
       `${PHASE_ONE_CATALOG.ancestryIds.length} ancestries, ` +
       `${PHASE_ONE_CATALOG.communityIds.length} communities, ` +
       `${PHASE_ONE_CATALOG.domainIds.length} domains, ` +
-      `${PHASE_ONE_CATALOG.cardIds.length} level-1 cards, ` +
+      `${PHASE_ONE_CATALOG.cardIds.length} cards across all levels, ` +
       `${PHASE_ONE_CATALOG.armorIds.length} armor entries.`,
   );
   console.log(
@@ -308,7 +409,7 @@ function main(): void {
       .map((id) => requiredClass(id).name)
       .join(', ')}.`,
   );
-  console.log('Negative validation checks passed: 11.');
+  console.log('Negative validation checks passed: 12.');
 }
 
 try {

@@ -6,6 +6,7 @@ export const DAGGERHEART_SRD_VERSION = '2.0';
  */
 export const DAGGERHEART_ATTRIBUTION =
   'This product includes materials from the Daggerheart System Reference Document 2.0, ' +
-  '© 2026 Critical Role, LLC. under the terms of the Darrington Press Community Gaming ' +
-  '(DPCGL) License. More information can be found at https://www.daggerheart.com. ' +
-  'There are no previous modifications by others.';
+  '© Critical Role, LLC. All rights reserved. It is used under the terms of the ' +
+  'Darrington Press Community Gaming (DPCGL) License. Darrington Press, LLC is the ' +
+  'creator of this Public Game Content. More information can be found at ' +
+  'https://www.daggerheart.com.';

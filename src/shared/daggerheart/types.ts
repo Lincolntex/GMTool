@@ -173,6 +173,8 @@ export interface DaggerheartDomainCard {
   recallCost: number;
   type: CharacterDomainCardType;
   summary: string;
+  /** Full SRD card text, shown on the character sheet. */
+  rulesText: string;
 }
 
 export interface DaggerheartArmor {

@@ -38,6 +38,7 @@ import {
   CharacterStepPills,
 } from '../components/CharacterCreatorSteps';
 import { CharacterAvatar } from '../components/CharacterAvatar';
+import { SrdAttribution } from '../components/SrdAttribution';
 import { participantApi } from '../lib/participantApi';
 import { getParticipantToken } from '../lib/storage';
 
@@ -412,6 +413,8 @@ function CharacterCreator({
 
           <CreatorSummary draft={draft} />
         </div>
+
+        <SrdAttribution />
       </main>
     </div>
   );

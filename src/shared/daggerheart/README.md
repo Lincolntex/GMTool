@@ -14,12 +14,18 @@ here.
 | `attribution.ts` | DPCGL attribution text |
 | `index.ts` | Stable public exports |
 
-## Phase-one slice
+## Catalog coverage
 
-The enabled catalog is four classes (Bard, Guardian, Witch, Warlock), eight
-subclasses, six ancestries, four communities, six domains, eighteen level-1
-cards, and four armor entries. Guest classes and future content stay out of
-`PHASE_ONE_CATALOG` until they are ready.
+The catalog contains the full playable SRD 2.0 set from the Core rules and
+Hope & Fear: 13 classes, 26 subclasses, 24 ancestries, 15 communities, 10
+domains, 210 domain cards across levels 1–10, and 4 suggested armor entries.
+`PHASE_ONE_CATALOG` enables all of it. The creator still starts every character
+at level 1 and offers only level-1 cards; the higher-level cards are available
+for the later level-up flow.
+
+`Mixed Ancestry` is not a selectable ancestry, so it stays out of the catalog.
+Class suggestions for traits, primary weapon, and armor come from the official
+class guidance because the SRD class pages do not print them.
 
 ## Adding content
 
@@ -43,6 +49,7 @@ derived stats.
 
 ## Licensing
 
-The catalog uses names and short original summaries from the Daggerheart SRD
-2.0. Do not add official art, logos, or verbatim copyrighted text. See
-`DAGGERHEART_ATTRIBUTION` for the required DPCGL notice.
+The catalog uses names and condensed SRD 2.0 text, including the full domain
+card rules, under the Darrington Press Community Gaming License. Do not add
+official art, logos, or text from outside the SRD. See `DAGGERHEART_ATTRIBUTION`
+for the required DPCGL notice.

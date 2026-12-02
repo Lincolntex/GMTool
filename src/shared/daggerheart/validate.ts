@@ -8,17 +8,20 @@ import type {
 } from './types';
 
 const EXPECTED_PHASE_ONE_COUNTS = {
-  classes: 4,
-  subclasses: 8,
-  ancestries: 6,
-  communities: 4,
-  domains: 6,
-  cards: 18,
+  classes: 13,
+  subclasses: 26,
+  ancestries: 24,
+  communities: 15,
+  domains: 10,
+  cards: 210,
   armor: 4,
 } as const;
 
 const CARDS_PER_ENABLED_DOMAIN = 3;
 const CLASS_CARDS_AVAILABLE = 6;
+const CARDS_PER_DOMAIN = 21;
+const CARD_LEVELS_PER_DOMAIN = 10;
+const MAX_CARD_LEVEL = 10;
 
 const CARD_TYPES: readonly CharacterDomainCardType[] = [
   'ability',
@@ -269,11 +272,18 @@ export function validateDaggerheartCatalog(
     if (!isNonEmptyString(card.summary)) {
       addIssue(path, 'Card summary is required.');
     }
+    if (!isNonEmptyString(card.rulesText)) {
+      addIssue(path, 'Card rules text is required.');
+    }
     if (!catalog.domains.some((domain) => domain.id === card.domainId)) {
       addIssue(path, `Unknown domain id: ${card.domainId}`);
     }
-    if (!Number.isInteger(card.level) || card.level < 1) {
-      addIssue(path, 'Card level must be a positive integer.');
+    if (
+      !Number.isInteger(card.level) ||
+      card.level < 1 ||
+      card.level > MAX_CARD_LEVEL
+    ) {
+      addIssue(path, `Card level must be an integer from 1 to ${MAX_CARD_LEVEL}.`);
     }
     if (!Number.isInteger(card.recallCost) || card.recallCost < 0) {
       addIssue(path, 'Recall cost must be a non-negative integer.');
@@ -374,6 +384,9 @@ export function validateDaggerheartCatalog(
   const enabledClasses = catalog.classes.filter((entry) =>
     enabled.classIds.includes(entry.id),
   );
+  const enabledCards = catalog.cards.filter((card) =>
+    enabled.cardIds.includes(card.id),
+  );
 
   const enabledSubclassIds = enabledClasses.flatMap(
     (entry) => entry.subclassIds,
@@ -401,11 +414,8 @@ export function validateDaggerheartCatalog(
         continue;
       }
 
-      const domainsCards = catalog.cards.filter(
-        (card) =>
-          enabled.cardIds.includes(card.id) &&
-          card.domainId === domainId &&
-          card.level === 1,
+      const domainsCards = enabledCards.filter(
+        (card) => card.domainId === domainId && card.level === 1,
       );
       if (domainsCards.length !== CARDS_PER_ENABLED_DOMAIN) {
         addIssue(
@@ -415,16 +425,46 @@ export function validateDaggerheartCatalog(
       }
     }
 
-    const classCards = catalog.cards.filter(
+    const classCards = enabledCards.filter(
       (card) =>
-        enabled.cardIds.includes(card.id) &&
-        card.level === 1 &&
-        classRecord.domains.includes(card.domainId),
+        card.level === 1 && classRecord.domains.includes(card.domainId),
     );
     if (classCards.length !== CLASS_CARDS_AVAILABLE) {
       addIssue(
         path,
         `Enabled class must have exactly ${CLASS_CARDS_AVAILABLE} level-1 cards available, found ${classCards.length}.`,
+      );
+    }
+  }
+
+  for (const domainId of enabled.domainIds) {
+    const domainCards = enabledCards.filter(
+      (card) => card.domainId === domainId,
+    );
+    if (domainCards.length !== CARDS_PER_DOMAIN) {
+      addIssue(
+        `PHASE_ONE_CATALOG.domainIds`,
+        `Enabled domain ${domainId} must have ${CARDS_PER_DOMAIN} cards in the full library, found ${domainCards.length}.`,
+      );
+    }
+
+    const levels = new Set(domainCards.map((card) => card.level));
+    const hasEveryLevel = Array.from(
+      { length: MAX_CARD_LEVEL },
+      (_, index) => index + 1,
+    ).every((level) => levels.has(level));
+    if (levels.size !== CARD_LEVELS_PER_DOMAIN || !hasEveryLevel) {
+      addIssue(
+        `PHASE_ONE_CATALOG.domainIds`,
+        `Enabled domain ${domainId} must have cards at every level from 1 to ${MAX_CARD_LEVEL}.`,
+      );
+    }
+
+    const starterCards = domainCards.filter((card) => card.level === 1);
+    if (starterCards.length !== CARDS_PER_ENABLED_DOMAIN) {
+      addIssue(
+        `PHASE_ONE_CATALOG.domainIds`,
+        `Enabled domain ${domainId} must have exactly ${CARDS_PER_ENABLED_DOMAIN} level-1 cards, found ${starterCards.length}.`,
       );
     }
   }
@@ -436,12 +476,6 @@ export function validateDaggerheartCatalog(
       addIssue(
         `PHASE_ONE_CATALOG.cardIds`,
         `Enabled card ${card.id} belongs to a disabled domain: ${card.domainId}`,
-      );
-    }
-    if (card.level !== 1) {
-      addIssue(
-        `PHASE_ONE_CATALOG.cardIds`,
-        `Enabled starter card ${card.id} must be level 1.`,
       );
     }
   }
