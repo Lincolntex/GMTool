@@ -21,8 +21,10 @@ import {
   STATS_DRAWER_DEFAULT_WIDTH,
   STATS_DRAWER_MAX_WIDTH,
   STATS_DRAWER_MIN_WIDTH,
+  fitThreeDrawerWidths,
   useCompactLayout,
   useDrawerWidth,
+  useViewportWidth,
 } from '../lib/useDrawerWidth';
 import { getParticipantToken } from '../lib/storage';
 import { GM_TOKEN_COLORS, tokenInitials, tokenShapeForToken } from '../lib/tokens';
@@ -156,6 +158,21 @@ export function SessionDrawers({
     STATS_DRAWER_MAX_WIDTH,
     compactLayout,
   );
+  const viewportWidth = useViewportWidth();
+  const crowdedLayout =
+    !compactLayout && Boolean(statsTokenId) && Boolean(rightId);
+  const drawerWidths = crowdedLayout
+    ? fitThreeDrawerWidths(
+        leftDrawer.width,
+        rightDrawer.width,
+        statsDrawer.width,
+        viewportWidth,
+      )
+    : {
+        left: leftDrawer.width,
+        right: rightDrawer.width,
+        stats: statsDrawer.width,
+      };
   const editCommitted = useRef(false);
   const navButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const leftIdRef = useRef<string | null>(null);
@@ -170,15 +187,15 @@ export function SessionDrawers({
     const root = document.documentElement;
     root.style.setProperty(
       '--session-drawer-left-width',
-      `${leftDrawer.width}px`,
+      `${drawerWidths.left}px`,
     );
     root.style.setProperty(
       '--session-drawer-right-width',
-      `${rightDrawer.width}px`,
+      `${drawerWidths.right}px`,
     );
     root.style.setProperty(
       '--session-stats-drawer-width',
-      `${statsDrawer.width}px`,
+      `${drawerWidths.stats}px`,
     );
     return () => {
       root.style.removeProperty('--session-drawer-left-width');
@@ -187,9 +204,9 @@ export function SessionDrawers({
     };
   }, [
     compactLayout,
-    leftDrawer.width,
-    rightDrawer.width,
-    statsDrawer.width,
+    drawerWidths.left,
+    drawerWidths.right,
+    drawerWidths.stats,
   ]);
 
   useEffect(() => {
@@ -243,12 +260,12 @@ export function SessionDrawers({
   function toggleRight(tabId: string): void {
     const nextId = rightId === tabId ? null : tabId;
     setRightId(nextId);
-    if (nextId) setStatsTokenId(null);
+    // Phones cannot show three panels at once; desktop fits them below.
+    if (nextId && compactLayout) setStatsTokenId(null);
   }
 
   function openStats(tokenId: string): void {
-    // Stats sits beside the left drawer; close Notes so it keeps a usable width.
-    setRightId(null);
+    if (compactLayout) setRightId(null);
     setStatsTokenId(tokenId);
   }
 
@@ -393,7 +410,7 @@ export function SessionDrawers({
           className="session-drawer session-drawer-left"
           aria-label={leftLabel}
         >
-          {!compactLayout ? (
+          {!compactLayout && !crowdedLayout ? (
             <DrawerResizeHandle
               label="Resize left drawer"
               edge="right"
@@ -895,7 +912,7 @@ export function SessionDrawers({
 
       {leftId === 'token' && role === 'gm' && statsToken ? (
         <aside className="session-stats-drawer" aria-label="Token stats">
-          {!compactLayout ? (
+          {!compactLayout && !crowdedLayout ? (
             <DrawerResizeHandle
               label="Resize token stats drawer"
               edge="right"
@@ -961,7 +978,7 @@ export function SessionDrawers({
           className="session-drawer session-drawer-right"
           aria-label={rightLabel}
         >
-          {!compactLayout ? (
+          {!compactLayout && !crowdedLayout ? (
             <DrawerResizeHandle
               label="Resize notes drawer"
               edge="left"

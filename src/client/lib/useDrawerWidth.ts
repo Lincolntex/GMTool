@@ -11,6 +11,9 @@ export const STATS_DRAWER_MAX_WIDTH = 640;
 const STORAGE_PREFIX = 'gmtool.drawer-width.v1';
 const COMPACT_QUERY = '(max-width: 620px)';
 const VIEWPORT_GUTTER = 280;
+const CROWDED_SCENE_MIN_WIDTH = 120;
+const CROWDED_SIDE_COMFORT_WIDTH = 360;
+const DESKTOP_RAIL_WIDTH = 56;
 
 function widthLimit(maxWidth: number): number {
   if (typeof window === 'undefined') return maxWidth;
@@ -26,6 +29,49 @@ export function clampDrawerWidth(
   maxWidth: number,
 ): number {
   return Math.round(Math.min(Math.max(value, minWidth), maxWidth));
+}
+
+/**
+ * When the left, stats, and right drawers are all open there is not enough
+ * room for three full-size panels. Keep the stats drawer at its preferred
+ * width when possible and split the remainder between the two side drawers,
+ * leaving a slice of scene visible when the viewport allows it.
+ */
+export function fitThreeDrawerWidths(
+  leftWidth: number,
+  rightWidth: number,
+  statsWidth: number,
+  viewportWidth: number,
+  railWidth = DESKTOP_RAIL_WIDTH,
+): { left: number; right: number; stats: number } {
+  const sceneMin = Math.min(
+    CROWDED_SCENE_MIN_WIDTH,
+    Math.max(
+      0,
+      viewportWidth -
+        railWidth * 2 -
+        CROWDED_SIDE_COMFORT_WIDTH * 2 -
+        STATS_DRAWER_MIN_WIDTH,
+    ),
+  );
+  const budget = Math.max(0, viewportWidth - railWidth * 2 - sceneMin);
+  const stats = Math.min(
+    statsWidth,
+    Math.max(
+      STATS_DRAWER_MIN_WIDTH,
+      budget - CROWDED_SIDE_COMFORT_WIDTH * 2,
+    ),
+  );
+  const sideBudget = Math.max(0, budget - stats);
+  const half = Math.floor(sideBudget / 2);
+  const left = Math.min(leftWidth, half);
+  const right = Math.min(rightWidth, sideBudget - left);
+
+  return {
+    left: Math.min(left, Math.max(0, sideBudget - right)),
+    right,
+    stats,
+  };
 }
 
 function readStoredWidth(storageKey: string): number | null {
@@ -169,6 +215,21 @@ export function useDrawerWidth(
   }, [compact, defaultWidth, maxWidth, minWidth]);
 
   return { width, beginResize, nudge, reset };
+}
+
+export function useViewportWidth(): number {
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window === 'undefined' ? 0 : window.innerWidth,
+  );
+
+  useEffect(() => {
+    const update = (): void => setViewportWidth(window.innerWidth);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  return viewportWidth;
 }
 
 export function useCompactLayout(): boolean {
