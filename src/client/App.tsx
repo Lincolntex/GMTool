@@ -6,6 +6,7 @@ import { CharacterSelectorPage } from './pages/CharacterSelectorPage';
 import { GmPage } from './pages/GmPage';
 import { GmSessionPage } from './pages/GmSessionPage';
 import { JoinPage } from './pages/JoinPage';
+import { PopoutDrawerPage } from './pages/PopoutDrawerPage';
 import { SessionPage } from './pages/SessionPage';
 
 function LandingPage() {
@@ -55,6 +56,10 @@ export function App() {
       <Route
         path="/session/:roomId/characters"
         element={<CharacterSelectorPage />}
+      />
+      <Route
+        path="/session/:roomId/popout/:drawer"
+        element={<PopoutDrawerPage />}
       />
       <Route path="/session/:roomId" element={<SessionPage />} />
       <Route path="*" element={<NotFoundPage />} />
