@@ -133,7 +133,7 @@ export function useMainPopoutBridge({
     postState();
     const heartbeat = window.setInterval(() => {
       channel.postMessage({ type: 'heartbeat' } satisfies MainToPopoutMessage);
-    }, 2000);
+    }, 10000);
 
     return () => {
       window.clearInterval(heartbeat);
@@ -184,10 +184,6 @@ export function usePopoutBridge({
     const channel = new BroadcastChannel(popoutChannelName(roomId, mainId));
     channelRef.current = channel;
 
-    const hello = (): void => {
-      channel.postMessage({ type: 'hello' } satisfies PopoutToMainMessage);
-    };
-
     channel.onmessage = (event: MessageEvent<MainToPopoutMessage>) => {
       const message = event.data;
       if (!message || typeof message !== 'object') return;
@@ -209,21 +205,29 @@ export function usePopoutBridge({
       }
     };
 
+    const hello = (): void => {
+      channel.postMessage({ type: 'hello' } satisfies PopoutToMainMessage);
+    };
+    const handleFocus = (): void => hello();
+    const handleVisibility = (): void => {
+      if (document.visibilityState === 'visible') hello();
+    };
+
     hello();
-    const helloInterval = window.setInterval(() => {
-      if (lastSeen.current === 0) hello();
-    }, 1500);
+    const helloInterval = window.setInterval(hello, 10000);
     const watchdog = window.setInterval(() => {
-      if (lastSeen.current > 0 && Date.now() - lastSeen.current > 6000) {
-        lastSeen.current = 0;
+      if (lastSeen.current > 0 && Date.now() - lastSeen.current > 30000) {
         setConnected(false);
-        hello();
       }
-    }, 2000);
+    }, 5000);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       window.clearInterval(helloInterval);
       window.clearInterval(watchdog);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
       channel.close();
       channelRef.current = null;
     };
