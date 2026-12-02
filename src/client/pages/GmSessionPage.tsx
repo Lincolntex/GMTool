@@ -415,6 +415,7 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
           placingTokenId={placingTokenId}
           sceneBusy={sceneBusy}
           charactersVersion={charactersVersion}
+          connected={connected}
           onStartPlacement={setPlacingTokenId}
           onCreateToken={(kind, name) => void createToken(kind, name)}
           onRenameToken={(tokenId, name) => void renameToken(tokenId, name)}

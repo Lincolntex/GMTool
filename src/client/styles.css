@@ -4056,3 +4056,80 @@ input[type="file"]::file-selector-button {
   line-height: 1.45;
   text-align: center;
 }
+
+/* Pop-out drawer window */
+
+.drawer-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.popout-app {
+  min-height: 100dvh;
+  background: #080d13;
+  color: var(--text);
+}
+
+.popout-status {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.session-drawer.is-popout,
+.session-stats-drawer.is-popout {
+  inset: 0;
+  z-index: 1;
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  animation: none;
+}
+
+.session-drawer.is-popout .drawer-resize-handle,
+.session-stats-drawer.is-popout .drawer-resize-handle {
+  display: none;
+}
+
+.session-drawer.is-popout .drawer-head,
+.session-stats-drawer.is-popout .drawer-head {
+  padding: 16px 20px;
+}
+
+.session-drawer.is-popout .drawer-tabbar,
+.session-stats-drawer.is-popout .drawer-tabbar {
+  padding: 10px 16px;
+}
+
+.session-drawer.is-popout .drawer-body,
+.session-stats-drawer.is-popout .drawer-body {
+  padding: 20px;
+}
+
+.popout-banner {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 100;
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(216, 173, 87, 0.5);
+  background: rgba(98, 63, 12, 0.96);
+  color: #f7e2a6;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.popout-error {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  z-index: 110;
+  max-width: 520px;
+  margin: 0 auto;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}

@@ -258,6 +258,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
             placingTokenId={placingTokenId}
             sceneBusy={false}
             charactersVersion={charactersVersion}
+            connected={connected}
             onStartPlacement={setPlacingTokenId}
             onCreateToken={() => undefined}
             onRenameToken={() => undefined}

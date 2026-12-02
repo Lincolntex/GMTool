@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowSquareIn,
+  ArrowSquareOut,
   Cards,
   Image as ImageIcon,
   Notebook,
@@ -11,7 +13,15 @@ import {
 } from '@phosphor-icons/react';
 import type { PublicRoom, Role, TokenInfo } from '../../shared/types';
 import { gmTokenShape } from '../../shared/shapes';
+import { useMainPopoutBridge } from '../hooks/useDrawerPopoutBridge';
 import { characterSummaryLine } from '../lib/characters';
+import {
+  buildPopoutUrl,
+  openPopoutWindow,
+  popoutWindowName,
+  type DrawerDockContext,
+  type PopoutDrawer,
+} from '../lib/drawerPopout';
 import { participantApi } from '../lib/participantApi';
 import { useRoomCharacter } from '../lib/roomCharacter';
 import {
@@ -46,6 +56,15 @@ interface SessionNavItem {
   icon: PhosphorIcon;
 }
 
+export interface SessionDrawersPopout {
+  drawer: PopoutDrawer;
+  leftTab?: string;
+  statsTokenId?: string | null;
+  onDockBack: (context: DrawerDockContext) => void;
+  onClose: () => void;
+  onOpenStats?: (tokenId: string) => void;
+}
+
 interface SessionDrawersProps {
   role: Role;
   room: PublicRoom;
@@ -53,6 +72,7 @@ interface SessionDrawersProps {
   placingTokenId: string | null;
   sceneBusy: boolean;
   charactersVersion: number;
+  connected?: boolean;
   onStartPlacement: (tokenId: string) => void;
   onCreateToken: (kind: 'enemy' | 'npc', name: string) => void;
   onRenameToken: (tokenId: string, name: string) => void;
@@ -60,6 +80,7 @@ interface SessionDrawersProps {
   onToggleHidden: (tokenId: string, hidden: boolean) => void;
   onPingToken?: (token: TokenInfo) => void;
   onSelectScene: (index: number) => void;
+  popout?: SessionDrawersPopout;
 }
 
 const GM_LEFT_TABS: SessionNavItem[] = [
@@ -124,6 +145,7 @@ export function SessionDrawers({
   placingTokenId,
   sceneBusy,
   charactersVersion,
+  connected = true,
   onStartPlacement,
   onCreateToken,
   onRenameToken,
@@ -131,14 +153,28 @@ export function SessionDrawers({
   onToggleHidden,
   onPingToken,
   onSelectScene,
+  popout,
 }: SessionDrawersProps) {
   const leftTabs = role === 'gm' ? GM_LEFT_TABS : PLAYER_LEFT_TABS;
-  const [leftId, setLeftId] = useState<string | null>(null);
-  const [rightId, setRightId] = useState<string | null>(null);
+  const popoutLeftTab =
+    popout?.drawer === 'left'
+      ? leftTabs.some((tab) => tab.id === popout.leftTab)
+        ? popout.leftTab ?? null
+        : leftTabs[0]?.id ?? null
+      : popout?.drawer === 'stats' && role === 'gm'
+        ? 'token'
+        : null;
+  const [leftId, setLeftId] = useState<string | null>(popoutLeftTab);
+  const [rightId, setRightId] = useState<string | null>(
+    popout?.drawer === 'notes' ? 'notes' : null,
+  );
   const [tokenName, setTokenName] = useState('');
   const [editingTokenId, setEditingTokenId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
-  const [statsTokenId, setStatsTokenId] = useState<string | null>(null);
+  const [statsTokenId, setStatsTokenId] = useState<string | null>(
+    popout?.drawer === 'stats' ? popout.statsTokenId ?? null : null,
+  );
+  const [popoutError, setPopoutError] = useState<string | null>(null);
   const [frontDrawer, setFrontDrawer] = useState<
     'left' | 'stats' | 'right' | null
   >(null);
@@ -189,6 +225,28 @@ export function SessionDrawers({
   leftIdRef.current = leftId;
   rightIdRef.current = rightId;
 
+  const mainId = useMainPopoutBridge({
+    enabled: !popout,
+    roomId: room.id,
+    room,
+    selfId,
+    charactersVersion,
+    connected,
+    handlers: {
+      onCreateToken,
+      onRenameToken,
+      onDeleteToken,
+      onToggleHidden,
+      onSelectScene,
+      onStartPlacement,
+      onPingToken,
+      getToken: (tokenId) =>
+        room.tokens.find((token) => token.id === tokenId) ?? null,
+      onDock: dockDrawer,
+      onPopoutOpened: handlePopoutOpened,
+    },
+  });
+
   // Drawer widths live on the root so the stats drawer can follow the left
   // drawer's resized edge. Layout effects apply them before the next paint.
   useLayoutEffect(() => {
@@ -225,6 +283,10 @@ export function SessionDrawers({
         return;
       }
       if (event.key === 'Escape') {
+        if (popout) {
+          popout.onClose();
+          return;
+        }
         const left = leftIdRef.current;
         const right = rightIdRef.current;
         setLeftId(null);
@@ -276,6 +338,94 @@ export function SessionDrawers({
     };
   }, [compactLayout]);
 
+  function dockDrawer(
+    drawer: PopoutDrawer,
+    context: DrawerDockContext,
+  ): void {
+    if (drawer === 'left') {
+      setStatsTokenId(null);
+      setLeftId(
+        context.tab ??
+          (role === 'gm' ? GM_LEFT_TABS[0].id : PLAYER_LEFT_TABS[0].id),
+      );
+      setFrontDrawer('left');
+      return;
+    }
+    if (drawer === 'notes') {
+      setRightId('notes');
+      setFrontDrawer('right');
+      return;
+    }
+    setLeftId('token');
+    setStatsTokenId(context.tokenId ?? null);
+    setFrontDrawer('stats');
+  }
+
+  function handlePopoutOpened(
+    drawer: PopoutDrawer,
+    tokenId?: string,
+  ): void {
+    if (drawer === 'left') {
+      setLeftId(null);
+      setStatsTokenId(null);
+      return;
+    }
+    if (drawer === 'notes') {
+      setRightId(null);
+      return;
+    }
+    if (tokenId) {
+      setStatsTokenId((current) => (current === tokenId ? null : current));
+    }
+  }
+
+  function openDrawerPopout(
+    drawer: PopoutDrawer,
+    context: DrawerDockContext,
+  ): void {
+    if (popout) return;
+    const url = buildPopoutUrl({
+      roomId: room.id,
+      role,
+      mainId,
+      drawer,
+      tab: context.tab,
+      tokenId: context.tokenId,
+    });
+    const opened = openPopoutWindow(
+      url,
+      popoutWindowName(room.id, mainId, drawer),
+    );
+    if (!opened) {
+      setPopoutError(
+        'The pop-out window was blocked. Allow pop-ups for this site and try again.',
+      );
+      return;
+    }
+
+    setPopoutError(null);
+    if (drawer === 'left') {
+      setLeftId(null);
+      setStatsTokenId(null);
+    } else if (drawer === 'notes') {
+      setRightId(null);
+    } else {
+      setStatsTokenId(null);
+    }
+  }
+
+  function startPlacement(tokenId: string): void {
+    if (!popout) closeLeft();
+    onStartPlacement(tokenId);
+  }
+
+  function dockPopout(): void {
+    popout?.onDockBack({
+      tab: leftId ?? undefined,
+      tokenId: statsTokenId ?? undefined,
+    });
+  }
+
   function toggleLeft(tabId: string): void {
     const isOpen = leftId === tabId;
     if (isOpen && frontDrawer === 'left') {
@@ -302,12 +452,20 @@ export function SessionDrawers({
   }
 
   function openStats(tokenId: string): void {
+    if (popout) {
+      popout.onOpenStats?.(tokenId);
+      return;
+    }
     if (compactLayout) setRightId(null);
     setStatsTokenId(tokenId);
     setFrontDrawer('stats');
   }
 
   function closeLeft(): void {
+    if (popout) {
+      popout.onClose();
+      return;
+    }
     const current = leftId;
     setLeftId(null);
     setStatsTokenId(null);
@@ -318,6 +476,10 @@ export function SessionDrawers({
   }
 
   function closeRight(): void {
+    if (popout) {
+      popout.onClose();
+      return;
+    }
     const current = rightId;
     setRightId(null);
     if (frontDrawer === 'right') {
@@ -327,6 +489,10 @@ export function SessionDrawers({
   }
 
   function closeStats(): void {
+    if (popout) {
+      popout.onClose();
+      return;
+    }
     setStatsTokenId(null);
     if (frontDrawer === 'stats') {
       setFrontDrawer(leftId ? 'left' : rightId ? 'right' : null);
@@ -424,46 +590,51 @@ export function SessionDrawers({
 
   return (
     <>
-      <nav className="session-nav session-nav-left" aria-label="Session tools">
-        {leftTabs.map((tab) => (
-          <SessionNavButton
-            key={tab.id}
-            label={tab.label}
-            icon={tab.icon}
-            active={leftId === tab.id}
-            side="left"
-            controlsId="session-drawer-left"
-            buttonRef={(node) => {
-              navButtons.current[`left:${tab.id}`] = node;
-            }}
-            onClick={() => toggleLeft(tab.id)}
-          />
-        ))}
-      </nav>
+      {!popout ? (
+        <>
+          <nav className="session-nav session-nav-left" aria-label="Session tools">
+            {leftTabs.map((tab) => (
+              <SessionNavButton
+                key={tab.id}
+                label={tab.label}
+                icon={tab.icon}
+                active={leftId === tab.id}
+                side="left"
+                controlsId="session-drawer-left"
+                buttonRef={(node) => {
+                  navButtons.current[`left:${tab.id}`] = node;
+                }}
+                onClick={() => toggleLeft(tab.id)}
+              />
+            ))}
+          </nav>
 
-      <nav className="session-nav session-nav-right" aria-label="Session notes">
-        {RIGHT_TABS.map((tab) => (
-          <SessionNavButton
-            key={tab.id}
-            label={tab.label}
-            icon={tab.icon}
-            active={rightId === tab.id}
-            side="right"
-            controlsId="session-drawer-right"
-            buttonRef={(node) => {
-              navButtons.current[`right:${tab.id}`] = node;
-            }}
-            onClick={() => toggleRight(tab.id)}
-          />
-        ))}
-      </nav>
+          <nav className="session-nav session-nav-right" aria-label="Session notes">
+            {RIGHT_TABS.map((tab) => (
+              <SessionNavButton
+                key={tab.id}
+                label={tab.label}
+                icon={tab.icon}
+                active={rightId === tab.id}
+                side="right"
+                controlsId="session-drawer-right"
+                buttonRef={(node) => {
+                  navButtons.current[`right:${tab.id}`] = node;
+                }}
+                onClick={() => toggleRight(tab.id)}
+              />
+            ))}
+          </nav>
+        </>
+      ) : null}
 
-      {leftId ? (
+      {leftId && (!popout || popout.drawer === 'left') ? (
         <aside
           id="session-drawer-left"
           className={[
             'session-drawer',
             'session-drawer-left',
+            popout ? 'is-popout' : '',
             frontDrawer === 'left' ? 'is-front' : '',
           ]
             .filter(Boolean)
@@ -472,7 +643,7 @@ export function SessionDrawers({
           onPointerDown={() => setFrontDrawer('left')}
           onFocusCapture={() => setFrontDrawer('left')}
         >
-          {!compactLayout && !statsToken ? (
+          {!compactLayout && !statsToken && !popout ? (
             <DrawerResizeHandle
               label="Resize left drawer"
               edge="right"
@@ -486,15 +657,60 @@ export function SessionDrawers({
           ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">{leftLabel}</strong>
-            <button
-              className="icon-button"
-              type="button"
-              onClick={closeLeft}
-              aria-label="Close drawer"
-            >
-              ×
-            </button>
+            <div className="drawer-head-actions">
+              {!popout && !compactLayout ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={() =>
+                    openDrawerPopout('left', { tab: leftId ?? undefined })
+                  }
+                  aria-label="Pop out drawer"
+                  title="Pop out drawer"
+                >
+                  <ArrowSquareOut size={17} />
+                </button>
+              ) : null}
+              {popout ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={dockPopout}
+                  aria-label="Dock back to session"
+                  title="Dock back to session"
+                >
+                  <ArrowSquareIn size={17} />
+                </button>
+              ) : null}
+              <button
+                className="icon-button"
+                type="button"
+                onClick={closeLeft}
+                aria-label="Close drawer"
+              >
+                ×
+              </button>
+            </div>
           </div>
+
+          {popout?.drawer === 'left' ? (
+            <div className="drawer-tabbar" role="tablist" aria-label="Drawer tabs">
+              {leftTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  className={
+                    leftId === tab.id ? 'drawer-tab active' : 'drawer-tab'
+                  }
+                  type="button"
+                  role="tab"
+                  aria-selected={leftId === tab.id}
+                  onClick={() => setLeftId(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           <div className="drawer-body">
             {leftId === 'scene' && role === 'gm' ? (
@@ -670,10 +886,7 @@ export function SessionDrawers({
                               ? `Move ${token.label}`
                               : `Place ${token.label}`
                           }
-                          onClick={() => {
-                            closeLeft();
-                            onStartPlacement(token.id);
-                          }}
+                          onClick={() => startPlacement(token.id)}
                         >
                           <DrawerCoin token={token} room={room} />
                         </button>
@@ -767,10 +980,7 @@ export function SessionDrawers({
                                 ? `Move ${token.label}`
                                 : `Place ${token.label}`
                             }
-                            onClick={() => {
-                              closeLeft();
-                              onStartPlacement(token.id);
-                            }}
+                            onClick={() => startPlacement(token.id)}
                           >
                             <DrawerCoin token={token} room={room} />
                           </button>
@@ -829,6 +1039,8 @@ export function SessionDrawers({
                   <Link
                     className="button primary small"
                     to={`/session/${room.id}/characters`}
+                    target={popout ? '_blank' : undefined}
+                    rel={popout ? 'noreferrer' : undefined}
                   >
                     Select character
                   </Link>
@@ -883,10 +1095,7 @@ export function SessionDrawers({
                             ? `Move ${selfToken.label}`
                             : `Place ${selfToken.label}`
                       }
-                      onClick={() => {
-                        closeLeft();
-                        onStartPlacement(selfToken.id);
-                      }}
+                      onClick={() => startPlacement(selfToken.id)}
                     >
                       <DrawerCoin token={selfToken} room={room} large />
                     </button>
@@ -972,10 +1181,14 @@ export function SessionDrawers({
         </aside>
       ) : null}
 
-      {leftId === 'token' && role === 'gm' && statsToken ? (
+      {leftId === 'token' &&
+      role === 'gm' &&
+      statsToken &&
+      (!popout || popout.drawer === 'stats') ? (
         <aside
           className={[
             'session-stats-drawer',
+            popout ? 'is-popout' : '',
             statsIsFront ? 'is-front' : '',
           ]
             .filter(Boolean)
@@ -984,7 +1197,7 @@ export function SessionDrawers({
           onPointerDown={() => setFrontDrawer('stats')}
           onFocusCapture={() => setFrontDrawer('stats')}
         >
-          {!compactLayout ? (
+          {!compactLayout && !popout ? (
             <>
               <DrawerResizeHandle
                 label="Resize token drawer"
@@ -1012,14 +1225,42 @@ export function SessionDrawers({
           ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">Stats</strong>
-            <button
-              className="icon-button"
-              type="button"
-              onClick={closeStats}
-              aria-label="Close stats"
-            >
-              ×
-            </button>
+            <div className="drawer-head-actions">
+              {!popout && !compactLayout ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={() =>
+                    openDrawerPopout('stats', {
+                      tokenId: statsToken.id,
+                    })
+                  }
+                  aria-label="Pop out stats"
+                  title="Pop out stats"
+                >
+                  <ArrowSquareOut size={17} />
+                </button>
+              ) : null}
+              {popout ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={dockPopout}
+                  aria-label="Dock back to session"
+                  title="Dock back to session"
+                >
+                  <ArrowSquareIn size={17} />
+                </button>
+              ) : null}
+              <button
+                className="icon-button"
+                type="button"
+                onClick={closeStats}
+                aria-label="Close stats"
+              >
+                ×
+              </button>
+            </div>
           </div>
           <div className="drawer-body">
             <div className="drawer-section stats-detail">
@@ -1058,12 +1299,49 @@ export function SessionDrawers({
         </aside>
       ) : null}
 
-      {rightId ? (
+      {popout?.drawer === 'stats' && !statsToken ? (
+        <aside
+          className="session-stats-drawer is-popout"
+          aria-label="Token stats"
+        >
+          <div className="drawer-head">
+            <strong className="drawer-title">Stats</strong>
+            <div className="drawer-head-actions">
+              <button
+                className="icon-button"
+                type="button"
+                onClick={dockPopout}
+                aria-label="Dock back to session"
+                title="Dock back to session"
+              >
+                <ArrowSquareIn size={17} />
+              </button>
+              <button
+                className="icon-button"
+                type="button"
+                onClick={closeStats}
+                aria-label="Close stats"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+          <div className="drawer-body">
+            <div className="drawer-empty">
+              <span className="eyebrow">Stats</span>
+              <p className="muted">This token is no longer available.</p>
+            </div>
+          </div>
+        </aside>
+      ) : null}
+
+      {rightId && (!popout || popout.drawer === 'notes') ? (
         <aside
           id="session-drawer-right"
           className={[
             'session-drawer',
             'session-drawer-right',
+            popout ? 'is-popout' : '',
             frontDrawer === 'right' ? 'is-front' : '',
           ]
             .filter(Boolean)
@@ -1072,7 +1350,7 @@ export function SessionDrawers({
           onPointerDown={() => setFrontDrawer('right')}
           onFocusCapture={() => setFrontDrawer('right')}
         >
-          {!compactLayout ? (
+          {!compactLayout && !popout ? (
             <DrawerResizeHandle
               label="Resize notes drawer"
               edge="left"
@@ -1086,14 +1364,38 @@ export function SessionDrawers({
           ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">{rightLabel}</strong>
-            <button
-              className="icon-button"
-              type="button"
-              onClick={closeRight}
-              aria-label="Close drawer"
-            >
-              ×
-            </button>
+            <div className="drawer-head-actions">
+              {!popout && !compactLayout ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={() => openDrawerPopout('notes', {})}
+                  aria-label="Pop out notes"
+                  title="Pop out notes"
+                >
+                  <ArrowSquareOut size={17} />
+                </button>
+              ) : null}
+              {popout ? (
+                <button
+                  className="icon-button"
+                  type="button"
+                  onClick={dockPopout}
+                  aria-label="Dock back to session"
+                  title="Dock back to session"
+                >
+                  <ArrowSquareIn size={17} />
+                </button>
+              ) : null}
+              <button
+                className="icon-button"
+                type="button"
+                onClick={closeRight}
+                aria-label="Close drawer"
+              >
+                ×
+              </button>
+            </div>
           </div>
           <div className="drawer-body">
             <div className="drawer-empty">
@@ -1105,6 +1407,12 @@ export function SessionDrawers({
             </div>
           </div>
         </aside>
+      ) : null}
+
+      {popoutError ? (
+        <div className="notice error popout-error" role="status">
+          {popoutError}
+        </div>
       ) : null}
     </>
   );
