@@ -1979,7 +1979,7 @@ input[type="file"]::file-selector-button {
       var(
         --session-drawer-left-width,
         var(--session-drawer-width, min(540px, 60vw))
-      ) + var(--drawer-handle-size, 14px)
+      )
   );
   z-index: 70;
   display: flex;
@@ -2055,6 +2055,10 @@ input[type="file"]::file-selector-button {
 
 .drawer-resize-handle-left {
   left: -14px;
+}
+
+.drawer-resize-handle-left.is-inside {
+  left: 0;
 }
 
 .drawer-resize-handle-right {

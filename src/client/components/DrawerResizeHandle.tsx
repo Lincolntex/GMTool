@@ -9,6 +9,8 @@ const KEYBOARD_STEP_LARGE = 48;
 interface DrawerResizeHandleProps {
   label: string;
   edge: 'left' | 'right';
+  direction?: 1 | -1;
+  inside?: boolean;
   width: number;
   minWidth: number;
   maxWidth: number;
@@ -28,6 +30,8 @@ interface DrawerResizeHandleProps {
 export function DrawerResizeHandle({
   label,
   edge,
+  direction: explicitDirection,
+  inside = false,
   width,
   minWidth,
   maxWidth,
@@ -35,7 +39,7 @@ export function DrawerResizeHandle({
   onNudge,
   onReset,
 }: DrawerResizeHandleProps) {
-  const direction = edge === 'right' ? 1 : -1;
+  const direction = explicitDirection ?? (edge === 'right' ? 1 : -1);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -53,7 +57,13 @@ export function DrawerResizeHandle({
 
   return (
     <div
-      className={`drawer-resize-handle drawer-resize-handle-${edge}`}
+      className={[
+        'drawer-resize-handle',
+        `drawer-resize-handle-${edge}`,
+        inside ? 'is-inside' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       role="separator"
       tabIndex={0}
       aria-label={label}

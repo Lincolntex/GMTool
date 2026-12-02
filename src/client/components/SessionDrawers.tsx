@@ -368,6 +368,9 @@ export function SessionDrawers({
   const statsToken = statsTokenId
     ? room.tokens.find((token) => token.id === statsTokenId) ?? null
     : null;
+  const statsIsFront =
+    Boolean(statsToken) &&
+    (frontDrawer === 'stats' || frontDrawer === 'left');
   const self =
     room.participants.find((participant) => participant.id === selfId) ?? null;
   const selfCharacter = self?.character ?? null;
@@ -469,7 +472,7 @@ export function SessionDrawers({
           onPointerDown={() => setFrontDrawer('left')}
           onFocusCapture={() => setFrontDrawer('left')}
         >
-          {!compactLayout ? (
+          {!compactLayout && !statsToken ? (
             <DrawerResizeHandle
               label="Resize left drawer"
               edge="right"
@@ -973,7 +976,7 @@ export function SessionDrawers({
         <aside
           className={[
             'session-stats-drawer',
-            frontDrawer === 'stats' ? 'is-front' : '',
+            statsIsFront ? 'is-front' : '',
           ]
             .filter(Boolean)
             .join(' ')}
@@ -982,16 +985,30 @@ export function SessionDrawers({
           onFocusCapture={() => setFrontDrawer('stats')}
         >
           {!compactLayout ? (
-            <DrawerResizeHandle
-              label="Resize token stats drawer"
-              edge="right"
-              width={statsDrawer.width}
-              minWidth={STATS_DRAWER_MIN_WIDTH}
-              maxWidth={statsDrawerMax}
-              onBeginResize={statsDrawer.beginResize}
-              onNudge={statsDrawer.nudge}
-              onReset={statsDrawer.reset}
-            />
+            <>
+              <DrawerResizeHandle
+                label="Resize token drawer"
+                edge="left"
+                direction={1}
+                inside
+                width={leftDrawer.width}
+                minWidth={SIDE_DRAWER_MIN_WIDTH}
+                maxWidth={sideDrawerMax}
+                onBeginResize={leftDrawer.beginResize}
+                onNudge={leftDrawer.nudge}
+                onReset={leftDrawer.reset}
+              />
+              <DrawerResizeHandle
+                label="Resize token stats drawer"
+                edge="right"
+                width={statsDrawer.width}
+                minWidth={STATS_DRAWER_MIN_WIDTH}
+                maxWidth={statsDrawerMax}
+                onBeginResize={statsDrawer.beginResize}
+                onNudge={statsDrawer.nudge}
+                onReset={statsDrawer.reset}
+              />
+            </>
           ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">Stats</strong>
