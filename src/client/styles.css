@@ -100,7 +100,8 @@ p {
 
 .session-shell {
   --session-rail-width: 56px;
-  --session-drawer-width: min(360px, 42vw);
+  --session-drawer-width: min(540px, 60vw);
+  --drawer-handle-size: 14px;
 }
 
 .sr-only {
@@ -1931,11 +1932,11 @@ input[type="file"]::file-selector-button {
 
 .session-drawer {
   position: fixed;
-  top: var(--session-top-offset);
+  top: var(--session-drawer-top, var(--session-top-offset));
   bottom: 0;
   z-index: 70;
   display: flex;
-  width: var(--session-drawer-width, min(360px, 42vw));
+  width: var(--session-drawer-width, min(540px, 60vw));
   flex-direction: column;
   border: 1px solid var(--border-strong);
   background: linear-gradient(180deg, #131b26, #0b1119);
@@ -1944,6 +1945,10 @@ input[type="file"]::file-selector-button {
 
 .session-drawer-left {
   left: var(--session-rail-width, 56px);
+  width: var(
+    --session-drawer-left-width,
+    var(--session-drawer-width, min(540px, 60vw))
+  );
   border-left: 0;
   border-radius: 0 14px 14px 0;
   animation: drawer-in-left 0.17s ease-out;
@@ -1951,38 +1956,40 @@ input[type="file"]::file-selector-button {
 
 .session-drawer-right {
   right: var(--session-rail-width, 56px);
+  width: var(
+    --session-drawer-right-width,
+    var(--session-drawer-width, min(540px, 60vw))
+  );
   border-right: 0;
   border-radius: 14px 0 0 14px;
   animation: drawer-in-right 0.17s ease-out;
 }
 
+.session-drawer.is-front,
+.session-stats-drawer.is-front {
+  z-index: 72;
+}
+
 .session-stats-drawer {
   position: fixed;
-  top: var(--session-top-offset);
+  top: var(--session-drawer-top, var(--session-top-offset));
   bottom: 0;
-  left: calc(var(--session-rail-width, 56px) + var(--session-drawer-width, min(360px, 42vw)));
-  z-index: 71;
+  left: calc(
+    var(--session-rail-width, 56px) +
+      var(
+        --session-drawer-left-width,
+        var(--session-drawer-width, min(540px, 60vw))
+      )
+  );
+  z-index: 70;
   display: flex;
-  width: min(300px, 46%);
+  width: var(--session-stats-drawer-width, min(450px, 46vw));
   flex-direction: column;
   border: 1px solid var(--border-strong);
   border-left: 0;
   background: linear-gradient(180deg, #131b26, #0b1119);
   box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55);
   animation: stats-in 0.17s ease-out;
-}
-
-.scene-workspace:has(.session-drawer-right) .session-stats-drawer {
-  width: min(
-    300px,
-    max(
-      0px,
-      calc(
-        100vw - var(--session-rail-width, 56px) * 2 -
-          var(--session-drawer-width, min(360px, 42vw)) * 2
-      )
-    )
-  );
 }
 
 @keyframes stats-in {
@@ -2033,6 +2040,63 @@ input[type="file"]::file-selector-button {
   }
 }
 
+.drawer-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  width: var(--drawer-handle-size, 14px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.drawer-resize-handle-left {
+  left: -14px;
+}
+
+.drawer-resize-handle-left.is-inside {
+  left: 0;
+}
+
+.drawer-resize-handle-right {
+  right: -14px;
+}
+
+.drawer-resize-handle::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 46px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  content: '';
+  transform: translate(-50%, -50%);
+  transition:
+    height 0.15s ease,
+    background 0.15s ease;
+}
+
+.drawer-resize-handle:hover::after,
+.drawer-resize-handle:focus-visible::after,
+.is-resizing-drawer .drawer-resize-handle::after {
+  height: 74px;
+  background: var(--accent);
+}
+
+.drawer-resize-handle:focus-visible {
+  outline: none;
+}
+
+.is-resizing-drawer,
+.is-resizing-drawer * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
 .drawer-head {
   display: flex;
   align-items: center;
@@ -2077,13 +2141,22 @@ input[type="file"]::file-selector-button {
 }
 
 .drawer-body {
+  display: flex;
   overflow-y: auto;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   padding: 16px;
+  container-name: drawer-body;
+  container-type: inline-size;
 }
 
 .drawer-section {
-  display: grid;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   gap: 12px;
+  min-height: 0;
 }
 
 .drawer-section > p {
@@ -2506,6 +2579,7 @@ input[type="file"]::file-selector-button {
 
 .drawer-empty {
   display: grid;
+  flex: 1 1 auto;
   gap: 6px;
   place-items: center;
   padding: 22px 4px;
@@ -2789,13 +2863,21 @@ input[type="file"]::file-selector-button {
     border-radius: 0 12px 12px 0;
   }
 
+  .session-drawer-left,
+  .session-drawer-right {
+    width: var(--session-drawer-width, min(320px, 84vw));
+  }
+
   .session-drawer-right {
     border-radius: 12px 0 0 12px;
   }
 
+  .drawer-resize-handle {
+    display: none;
+  }
+
   .session-stats-drawer {
     left: var(--session-rail-width, 48px);
-    z-index: 73;
     width: min(300px, 84vw);
   }
 }
@@ -3821,7 +3903,9 @@ input[type="file"]::file-selector-button {
 
 .trait {
   display: flex;
+  min-width: 0;
   align-items: baseline;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
   padding: 7px 9px;
@@ -3831,11 +3915,19 @@ input[type="file"]::file-selector-button {
 }
 
 .trait-label {
+  min-width: 0;
   color: var(--muted);
   font-size: 0.7rem;
 }
 
+@container drawer-body (max-width: 320px) {
+  .trait-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .trait-value {
+  flex: 0 0 auto;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }

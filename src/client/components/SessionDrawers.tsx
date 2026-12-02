@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Cards,
@@ -14,6 +14,21 @@ import { gmTokenShape } from '../../shared/shapes';
 import { characterSummaryLine } from '../lib/characters';
 import { participantApi } from '../lib/participantApi';
 import { useRoomCharacter } from '../lib/roomCharacter';
+import {
+  COMPACT_RAIL_WIDTH,
+  DESKTOP_RAIL_WIDTH,
+  DRAWER_EDGE_GUTTER,
+  DRAWER_HANDLE_SIZE,
+  SIDE_DRAWER_DEFAULT_WIDTH,
+  SIDE_DRAWER_MAX_WIDTH,
+  SIDE_DRAWER_MIN_WIDTH,
+  STATS_DRAWER_DEFAULT_WIDTH,
+  STATS_DRAWER_MAX_WIDTH,
+  STATS_DRAWER_MIN_WIDTH,
+  useCompactLayout,
+  useDrawerWidth,
+  useViewportWidth,
+} from '../lib/useDrawerWidth';
 import { getParticipantToken } from '../lib/storage';
 import { GM_TOKEN_COLORS, tokenInitials, tokenShapeForToken } from '../lib/tokens';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -21,6 +36,7 @@ import { CharacterDomainCards } from './CharacterDomainCards';
 import { CharacterImageField } from './CharacterImageField';
 import { CharacterSheet } from './CharacterSheet';
 import { CharacterTokenFace } from './CharacterTokenFace';
+import { DrawerResizeHandle } from './DrawerResizeHandle';
 import { SessionNavButton } from './SessionNavButton';
 import { TokenGlyph } from './ShapeIcon';
 
@@ -123,12 +139,84 @@ export function SessionDrawers({
   const [editingTokenId, setEditingTokenId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [statsTokenId, setStatsTokenId] = useState<string | null>(null);
+  const [frontDrawer, setFrontDrawer] = useState<
+    'left' | 'stats' | 'right' | null
+  >(null);
+  const compactLayout = useCompactLayout();
+  const viewportWidth = useViewportWidth();
+  const railWidth = compactLayout ? COMPACT_RAIL_WIDTH : DESKTOP_RAIL_WIDTH;
+  const sideDrawerMax = compactLayout
+    ? SIDE_DRAWER_MAX_WIDTH
+    : Math.max(
+        SIDE_DRAWER_MIN_WIDTH,
+        viewportWidth -
+          railWidth * 2 -
+          DRAWER_HANDLE_SIZE -
+          DRAWER_EDGE_GUTTER,
+      );
+  const leftDrawer = useDrawerWidth(
+    'left',
+    SIDE_DRAWER_DEFAULT_WIDTH,
+    SIDE_DRAWER_MIN_WIDTH,
+    sideDrawerMax,
+  );
+  const rightDrawer = useDrawerWidth(
+    'right',
+    SIDE_DRAWER_DEFAULT_WIDTH,
+    SIDE_DRAWER_MIN_WIDTH,
+    sideDrawerMax,
+  );
+  const statsDrawerMax = compactLayout
+    ? STATS_DRAWER_MAX_WIDTH
+    : Math.max(
+        STATS_DRAWER_MIN_WIDTH,
+        viewportWidth -
+          railWidth * 2 -
+          leftDrawer.width -
+          DRAWER_HANDLE_SIZE -
+          DRAWER_EDGE_GUTTER,
+      );
+  const statsDrawer = useDrawerWidth(
+    'stats',
+    STATS_DRAWER_DEFAULT_WIDTH,
+    STATS_DRAWER_MIN_WIDTH,
+    statsDrawerMax,
+  );
   const editCommitted = useRef(false);
   const navButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const leftIdRef = useRef<string | null>(null);
   const rightIdRef = useRef<string | null>(null);
   leftIdRef.current = leftId;
   rightIdRef.current = rightId;
+
+  // Drawer widths live on the root so the stats drawer can follow the left
+  // drawer's resized edge. Layout effects apply them before the next paint.
+  useLayoutEffect(() => {
+    if (compactLayout) return;
+    const root = document.documentElement;
+    root.style.setProperty(
+      '--session-drawer-left-width',
+      `${leftDrawer.width}px`,
+    );
+    root.style.setProperty(
+      '--session-drawer-right-width',
+      `${rightDrawer.width}px`,
+    );
+    root.style.setProperty(
+      '--session-stats-drawer-width',
+      `${statsDrawer.width}px`,
+    );
+    return () => {
+      root.style.removeProperty('--session-drawer-left-width');
+      root.style.removeProperty('--session-drawer-right-width');
+      root.style.removeProperty('--session-stats-drawer-width');
+    };
+  }, [
+    compactLayout,
+    leftDrawer.width,
+    rightDrawer.width,
+    statsDrawer.width,
+  ]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
@@ -142,6 +230,7 @@ export function SessionDrawers({
         setLeftId(null);
         setRightId(null);
         setStatsTokenId(null);
+        setFrontDrawer(null);
         if (left) navButtons.current[`left:${left}`]?.focus();
         else if (right) navButtons.current[`right:${right}`]?.focus();
       }
@@ -150,49 +239,98 @@ export function SessionDrawers({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const topbar = document.querySelector<HTMLElement>('.topbar');
     if (!topbar) return;
     const bar = topbar;
+    const header = document.querySelector<HTMLElement>('.session-header');
     const root = document.documentElement;
 
     function syncTopOffset(): void {
+      const topbarHeight = Math.ceil(bar.getBoundingClientRect().height);
+      root.style.setProperty('--session-top-offset', `${topbarHeight}px`);
+
+      if (compactLayout) {
+        root.style.removeProperty('--session-drawer-top');
+        return;
+      }
+
+      const headerBottom = header
+        ? Math.ceil(header.getBoundingClientRect().bottom)
+        : topbarHeight;
       root.style.setProperty(
-        '--session-top-offset',
-        `${Math.ceil(bar.getBoundingClientRect().height)}px`,
+        '--session-drawer-top',
+        `${Math.max(topbarHeight, headerBottom)}px`,
       );
     }
 
     syncTopOffset();
     const observer = new ResizeObserver(syncTopOffset);
-    observer.observe(bar);
+    observer.observe(topbar);
+    if (header) observer.observe(header);
 
     return () => {
       observer.disconnect();
       root.style.removeProperty('--session-top-offset');
+      root.style.removeProperty('--session-drawer-top');
     };
-  }, []);
+  }, [compactLayout]);
 
   function toggleLeft(tabId: string): void {
-    setStatsTokenId(null);
-    setLeftId((current) => (current === tabId ? null : tabId));
+    const isOpen = leftId === tabId;
+    if (isOpen && frontDrawer === 'left') {
+      setLeftId(null);
+      setStatsTokenId(null);
+      setFrontDrawer(rightId ? 'right' : null);
+      return;
+    }
+    setLeftId(tabId);
+    if (tabId !== 'token') setStatsTokenId(null);
+    setFrontDrawer('left');
   }
 
   function toggleRight(tabId: string): void {
-    setRightId((current) => (current === tabId ? null : tabId));
+    const isOpen = rightId === tabId;
+    if (isOpen && frontDrawer === 'right') {
+      setRightId(null);
+      setFrontDrawer(statsTokenId ? 'stats' : leftId ? 'left' : null);
+      return;
+    }
+    setRightId(tabId);
+    setFrontDrawer('right');
+    if (compactLayout) setStatsTokenId(null);
+  }
+
+  function openStats(tokenId: string): void {
+    if (compactLayout) setRightId(null);
+    setStatsTokenId(tokenId);
+    setFrontDrawer('stats');
   }
 
   function closeLeft(): void {
     const current = leftId;
     setLeftId(null);
     setStatsTokenId(null);
+    if (frontDrawer === 'left' || frontDrawer === 'stats') {
+      setFrontDrawer(rightId ? 'right' : null);
+    }
     if (current) navButtons.current[`left:${current}`]?.focus();
   }
 
   function closeRight(): void {
     const current = rightId;
     setRightId(null);
+    if (frontDrawer === 'right') {
+      setFrontDrawer(statsTokenId ? 'stats' : leftId ? 'left' : null);
+    }
     if (current) navButtons.current[`right:${current}`]?.focus();
+  }
+
+  function closeStats(): void {
+    setStatsTokenId(null);
+    if (frontDrawer === 'stats') {
+      setFrontDrawer(leftId ? 'left' : rightId ? 'right' : null);
+    }
   }
 
   function beginRename(token: TokenInfo): void {
@@ -230,6 +368,9 @@ export function SessionDrawers({
   const statsToken = statsTokenId
     ? room.tokens.find((token) => token.id === statsTokenId) ?? null
     : null;
+  const statsIsFront =
+    Boolean(statsToken) &&
+    (frontDrawer === 'stats' || frontDrawer === 'left');
   const self =
     room.participants.find((participant) => participant.id === selfId) ?? null;
   const selfCharacter = self?.character ?? null;
@@ -320,9 +461,29 @@ export function SessionDrawers({
       {leftId ? (
         <aside
           id="session-drawer-left"
-          className="session-drawer session-drawer-left"
+          className={[
+            'session-drawer',
+            'session-drawer-left',
+            frontDrawer === 'left' ? 'is-front' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           aria-label={leftLabel}
+          onPointerDown={() => setFrontDrawer('left')}
+          onFocusCapture={() => setFrontDrawer('left')}
         >
+          {!compactLayout && !statsToken ? (
+            <DrawerResizeHandle
+              label="Resize left drawer"
+              edge="right"
+              width={leftDrawer.width}
+              minWidth={SIDE_DRAWER_MIN_WIDTH}
+              maxWidth={sideDrawerMax}
+              onBeginResize={leftDrawer.beginResize}
+              onNudge={leftDrawer.nudge}
+              onReset={leftDrawer.reset}
+            />
+          ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">{leftLabel}</strong>
             <button
@@ -566,7 +727,7 @@ export function SessionDrawers({
                           <button
                             className="token-action"
                             type="button"
-                            onClick={() => setStatsTokenId(token.id)}
+                            onClick={() => openStats(token.id)}
                           >
                             Stats
                           </button>
@@ -618,7 +779,7 @@ export function SessionDrawers({
                             <button
                               className="token-action"
                               type="button"
-                              onClick={() => setStatsTokenId(token.id)}
+                              onClick={() => openStats(token.id)}
                             >
                               Stats
                             </button>
@@ -812,13 +973,49 @@ export function SessionDrawers({
       ) : null}
 
       {leftId === 'token' && role === 'gm' && statsToken ? (
-        <aside className="session-stats-drawer" aria-label="Token stats">
+        <aside
+          className={[
+            'session-stats-drawer',
+            statsIsFront ? 'is-front' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          aria-label="Token stats"
+          onPointerDown={() => setFrontDrawer('stats')}
+          onFocusCapture={() => setFrontDrawer('stats')}
+        >
+          {!compactLayout ? (
+            <>
+              <DrawerResizeHandle
+                label="Resize token drawer"
+                edge="left"
+                direction={1}
+                inside
+                width={leftDrawer.width}
+                minWidth={SIDE_DRAWER_MIN_WIDTH}
+                maxWidth={sideDrawerMax}
+                onBeginResize={leftDrawer.beginResize}
+                onNudge={leftDrawer.nudge}
+                onReset={leftDrawer.reset}
+              />
+              <DrawerResizeHandle
+                label="Resize token stats drawer"
+                edge="right"
+                width={statsDrawer.width}
+                minWidth={STATS_DRAWER_MIN_WIDTH}
+                maxWidth={statsDrawerMax}
+                onBeginResize={statsDrawer.beginResize}
+                onNudge={statsDrawer.nudge}
+                onReset={statsDrawer.reset}
+              />
+            </>
+          ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">Stats</strong>
             <button
               className="icon-button"
               type="button"
-              onClick={() => setStatsTokenId(null)}
+              onClick={closeStats}
               aria-label="Close stats"
             >
               ×
@@ -864,9 +1061,29 @@ export function SessionDrawers({
       {rightId ? (
         <aside
           id="session-drawer-right"
-          className="session-drawer session-drawer-right"
+          className={[
+            'session-drawer',
+            'session-drawer-right',
+            frontDrawer === 'right' ? 'is-front' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           aria-label={rightLabel}
+          onPointerDown={() => setFrontDrawer('right')}
+          onFocusCapture={() => setFrontDrawer('right')}
         >
+          {!compactLayout ? (
+            <DrawerResizeHandle
+              label="Resize notes drawer"
+              edge="left"
+              width={rightDrawer.width}
+              minWidth={SIDE_DRAWER_MIN_WIDTH}
+              maxWidth={sideDrawerMax}
+              onBeginResize={rightDrawer.beginResize}
+              onNudge={rightDrawer.nudge}
+              onReset={rightDrawer.reset}
+            />
+          ) : null}
           <div className="drawer-head">
             <strong className="drawer-title">{rightLabel}</strong>
             <button
