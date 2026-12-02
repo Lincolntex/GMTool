@@ -2147,6 +2147,8 @@ input[type="file"]::file-selector-button {
   flex-direction: column;
   min-height: 0;
   padding: 16px;
+  container-name: drawer-body;
+  container-type: inline-size;
 }
 
 .drawer-section {
@@ -3901,7 +3903,9 @@ input[type="file"]::file-selector-button {
 
 .trait {
   display: flex;
+  min-width: 0;
   align-items: baseline;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
   padding: 7px 9px;
@@ -3911,11 +3915,19 @@ input[type="file"]::file-selector-button {
 }
 
 .trait-label {
+  min-width: 0;
   color: var(--muted);
   font-size: 0.7rem;
 }
 
+@container drawer-body (max-width: 320px) {
+  .trait-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .trait-value {
+  flex: 0 0 auto;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
