@@ -9,6 +9,7 @@
     "dev:client": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
+    "pub": "bun scripts/publish.ts",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
