@@ -11,17 +11,17 @@ import { SessionPage } from './pages/SessionPage';
 
 function LandingPage() {
   return (
-    <main className="landing">
+    <main className="landing landing-home">
       <div className="landing-card landing-card-centered">
         <h1 className="landing-title">
-          GMTOOL <span>ALPHA</span>
+          WAYSTONE <span>VTT</span>
         </h1>
-        <p className="landing-subtitle">Welcome to your Session management tool</p>
+        <p className="landing-subtitle">Your next adventure begins here</p>
         <Link className="button primary landing-button" to="/gm">
           Set a Scene
         </Link>
-        <SrdAttribution />
       </div>
+      <SrdAttribution className="srd-attribution-landing" />
     </main>
   );
 }

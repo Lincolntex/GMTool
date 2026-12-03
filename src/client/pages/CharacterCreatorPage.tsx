@@ -38,7 +38,6 @@ import {
   CharacterStepPills,
 } from '../components/CharacterCreatorSteps';
 import { CharacterAvatar } from '../components/CharacterAvatar';
-import { SrdAttribution } from '../components/SrdAttribution';
 import { participantApi } from '../lib/participantApi';
 import { getParticipantToken } from '../lib/storage';
 
@@ -318,7 +317,7 @@ function CharacterCreator({
     <div className="app-shell creator-shell">
       <header className="topbar">
         <Link to="/" className="brand">
-          GMTool <span>alpha</span>
+          Waystone <span>VTT</span>
         </Link>
         <div className="topbar-actions">
           <Link
@@ -413,8 +412,6 @@ function CharacterCreator({
 
           <CreatorSummary draft={draft} />
         </div>
-
-        <SrdAttribution />
       </main>
     </div>
   );

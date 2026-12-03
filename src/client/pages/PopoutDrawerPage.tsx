@@ -113,7 +113,7 @@ export function PopoutDrawerPage() {
       drawer === 'left' && requestedTab
         ? LEFT_TAB_LABELS[requestedTab] ?? DRAWER_LABELS.left
         : DRAWER_LABELS[drawer];
-    document.title = `GMTool · ${label}`;
+    document.title = `Waystone VTT · ${label}`;
   }, [drawer, requestedTab]);
 
   function closeWindow(): void {
@@ -236,8 +236,8 @@ export function PopoutDrawerPage() {
           <span className="eyebrow">Drawer pop-out</span>
           <h1>Waiting for the session window</h1>
           <p className="muted">
-            Keep the main GMTool session window open. This drawer will appear
-            here once it connects.
+            Keep the main Waystone VTT session window open. This drawer will
+            appear here once it connects.
           </p>
           <button className="button ghost" type="button" onClick={closeWindow}>
             Close window
