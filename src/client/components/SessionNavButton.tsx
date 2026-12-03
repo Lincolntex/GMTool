@@ -6,6 +6,7 @@ interface SessionNavButtonProps {
   active: boolean;
   side: 'left' | 'right';
   controlsId: string;
+  shortcut?: string;
   buttonRef?: (node: HTMLButtonElement | null) => void;
   onClick: () => void;
 }
@@ -16,9 +17,12 @@ export function SessionNavButton({
   active,
   side,
   controlsId,
+  shortcut,
   buttonRef,
   onClick,
 }: SessionNavButtonProps) {
+  const hint = shortcut ? `${label} (${shortcut})` : label;
+
   return (
     <button
       ref={buttonRef}
@@ -27,9 +31,10 @@ export function SessionNavButton({
       aria-label={label}
       aria-expanded={active}
       aria-controls={controlsId}
+      aria-keyshortcuts={shortcut}
       data-side={side}
-      data-tooltip={label}
-      title={label}
+      data-tooltip={hint}
+      title={hint}
       onClick={onClick}
     >
       <Icon weight="bold" size={22} aria-hidden="true" />
