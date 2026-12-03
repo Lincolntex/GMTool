@@ -54,6 +54,7 @@ interface SessionNavItem {
   id: string;
   label: string;
   icon: PhosphorIcon;
+  shortcut: string;
 }
 
 export interface SessionDrawersPopout {
@@ -84,19 +85,19 @@ interface SessionDrawersProps {
 }
 
 const GM_LEFT_TABS: SessionNavItem[] = [
-  { id: 'scene', label: 'Scenes', icon: ImageIcon },
-  { id: 'token', label: 'Token', icon: Triangle },
-  { id: 'requests', label: 'Requests', icon: WarningCircle },
+  { id: 'scene', label: 'Scenes', icon: ImageIcon, shortcut: 'S' },
+  { id: 'token', label: 'Token', icon: Triangle, shortcut: 'T' },
+  { id: 'requests', label: 'Requests', icon: WarningCircle, shortcut: 'R' },
 ];
 
 const PLAYER_LEFT_TABS: SessionNavItem[] = [
-  { id: 'scene', label: 'Scene', icon: ImageIcon },
-  { id: 'character', label: 'Character', icon: User },
-  { id: 'domainCards', label: 'Domain cards', icon: Cards },
+  { id: 'scene', label: 'Scene', icon: ImageIcon, shortcut: 'S' },
+  { id: 'character', label: 'Character', icon: User, shortcut: 'C' },
+  { id: 'domainCards', label: 'Domain cards', icon: Cards, shortcut: 'D' },
 ];
 
 const RIGHT_TABS: SessionNavItem[] = [
-  { id: 'notes', label: 'Notes', icon: Notebook },
+  { id: 'notes', label: 'Notes', icon: Notebook, shortcut: 'N' },
 ];
 
 function DrawerCoin({
@@ -451,6 +452,57 @@ export function SessionDrawers({
     if (compactLayout) setStatsTokenId(null);
   }
 
+  // Hotkeys mirror the toolbar: a role-specific letter toggles its drawer and
+  // brings it to the front. The ref keeps the listener stable while still
+  // calling the current toggle closures.
+  const shortcutActionsRef = useRef<Record<string, () => void>>({});
+  shortcutActionsRef.current = {};
+  for (const tab of leftTabs) {
+    shortcutActionsRef.current[tab.shortcut.toLowerCase()] = () =>
+      toggleLeft(tab.id);
+  }
+  for (const tab of RIGHT_TABS) {
+    shortcutActionsRef.current[tab.shortcut.toLowerCase()] = () =>
+      toggleRight(tab.id);
+  }
+
+  useEffect(() => {
+    if (popout) return;
+
+    function isEditableTarget(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false;
+      return (
+        target.isContentEditable ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT'
+      );
+    }
+
+    function handleShortcut(event: KeyboardEvent): void {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      if (isEditableTarget(event.target)) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
+
+      const action = shortcutActionsRef.current[event.key.toLowerCase()];
+      if (!action) return;
+      event.preventDefault();
+      action();
+    }
+
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [popout]);
+
   function openStats(tokenId: string): void {
     if (popout) {
       popout.onOpenStats?.(tokenId);
@@ -601,6 +653,7 @@ export function SessionDrawers({
                 active={leftId === tab.id}
                 side="left"
                 controlsId="session-drawer-left"
+                shortcut={tab.shortcut}
                 buttonRef={(node) => {
                   navButtons.current[`left:${tab.id}`] = node;
                 }}
@@ -618,6 +671,7 @@ export function SessionDrawers({
                 active={rightId === tab.id}
                 side="right"
                 controlsId="session-drawer-right"
+                shortcut={tab.shortcut}
                 buttonRef={(node) => {
                   navButtons.current[`right:${tab.id}`] = node;
                 }}
