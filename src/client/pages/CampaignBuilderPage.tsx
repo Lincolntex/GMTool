@@ -494,7 +494,7 @@ export function CampaignBuilderPage() {
                   <option value="snow">Snow</option>
                   <option value="grass">Grass</option>
                   <option value="sand">Sand</option>
-                  <option value="dirt">Dirt</option>
+                  <option value="rocky">Rocky</option>
                   <option value="ocean">Ocean</option>
                 </select>
                 <small className="muted">
