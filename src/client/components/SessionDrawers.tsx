@@ -306,38 +306,22 @@ export function SessionDrawers({
     const topbar = document.querySelector<HTMLElement>('.topbar');
     if (!topbar) return;
     const bar = topbar;
-    const header = document.querySelector<HTMLElement>('.session-header');
     const root = document.documentElement;
 
     function syncTopOffset(): void {
       const topbarHeight = Math.ceil(bar.getBoundingClientRect().height);
       root.style.setProperty('--session-top-offset', `${topbarHeight}px`);
-
-      if (compactLayout) {
-        root.style.removeProperty('--session-drawer-top');
-        return;
-      }
-
-      const headerBottom = header
-        ? Math.ceil(header.getBoundingClientRect().bottom)
-        : topbarHeight;
-      root.style.setProperty(
-        '--session-drawer-top',
-        `${Math.max(topbarHeight, headerBottom)}px`,
-      );
     }
 
     syncTopOffset();
     const observer = new ResizeObserver(syncTopOffset);
-    observer.observe(topbar);
-    if (header) observer.observe(header);
+    observer.observe(bar);
 
     return () => {
       observer.disconnect();
       root.style.removeProperty('--session-top-offset');
-      root.style.removeProperty('--session-drawer-top');
     };
-  }, [compactLayout]);
+  }, []);
 
   function dockDrawer(
     drawer: PopoutDrawer,

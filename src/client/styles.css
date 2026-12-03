@@ -1946,7 +1946,7 @@ input[type="file"]::file-selector-button {
 
 .session-drawer {
   position: fixed;
-  top: var(--session-drawer-top, var(--session-top-offset));
+  top: var(--session-top-offset);
   bottom: 0;
   z-index: 70;
   display: flex;
@@ -1986,7 +1986,7 @@ input[type="file"]::file-selector-button {
 
 .session-stats-drawer {
   position: fixed;
-  top: var(--session-drawer-top, var(--session-top-offset));
+  top: var(--session-top-offset);
   bottom: 0;
   left: calc(
     var(--session-rail-width, 56px) +
