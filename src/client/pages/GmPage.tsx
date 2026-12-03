@@ -151,7 +151,7 @@ export function GmPage() {
     <div className="app-shell">
       <header className="topbar">
         <Link to="/" className="brand">
-          GMTool <span>alpha</span>
+          Waystone <span>VTT</span>
         </Link>
         <div className="topbar-actions">
           <span className="muted small">GM dashboard</span>

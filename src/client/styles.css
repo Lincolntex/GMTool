@@ -161,6 +161,20 @@ p {
   padding: 32px 20px;
 }
 
+.landing-home {
+  grid-template-rows: 1fr auto;
+}
+
+.srd-attribution-landing {
+  grid-row: 2;
+  width: min(720px, 100%);
+  margin: 0;
+  padding: 12px 0 2px;
+  font-size: 0.62rem;
+  line-height: 1.4;
+  opacity: 0.6;
+}
+
 .landing-card,
 .card {
   border: 1px solid var(--border);

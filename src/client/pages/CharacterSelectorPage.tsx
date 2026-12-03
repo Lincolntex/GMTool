@@ -240,7 +240,7 @@ function CharacterSelector({ roomId, token }: { roomId: string; token: string })
     <div className="app-shell selector-shell">
       <header className="topbar">
         <Link to="/" className="brand">
-          GMTool <span>alpha</span>
+          Waystone <span>VTT</span>
         </Link>
         <div className="topbar-actions">
           <Link className="button ghost small" to={`/session/${roomId}`}>

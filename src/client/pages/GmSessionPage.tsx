@@ -93,7 +93,7 @@ export function GmSessionPage() {
     <div className="app-shell session-shell">
       <header className="topbar">
         <Link to="/" className="brand">
-          GMTool <span>alpha</span>
+          Waystone <span>VTT</span>
         </Link>
         <div className="topbar-actions">
           <span className="muted small">Live GM session</span>
@@ -144,7 +144,7 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
   async function copyInvite(): Promise<void> {
     setLocalError(null);
     try {
-      await navigator.clipboard.writeText(`Join GMTool: ${joinUrl}\nPIN: ${gmRoom.pin}`);
+      await navigator.clipboard.writeText(`Join Waystone VTT: ${joinUrl}\nPIN: ${gmRoom.pin}`);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
