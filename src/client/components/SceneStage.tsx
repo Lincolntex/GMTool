@@ -862,7 +862,10 @@ export function SceneStage({
               {tokens.map((token) => {
                 if (!token.cell) return null;
                 const center = cellCenter(geometry, token.cell);
-                const size = tokenDiameterPercent(geometry);
+                const size = tokenDiameterPercent(
+                  geometry,
+                  tokenShapeForToken(token),
+                );
                 const selected = placingTokenId === token.id;
                 const lockedForPlayer =
                   movementLocked && token.ownerId === selfId;
@@ -937,7 +940,10 @@ export function SceneStage({
                   style={{
                     left: `${cellCenter(geometry, hoverCell).x * 100}%`,
                     top: `${cellCenter(geometry, hoverCell).y * 100}%`,
-                    width: `${tokenDiameterPercent(geometry)}%`,
+                    width: `${tokenDiameterPercent(
+                      geometry,
+                      tokenShapeForToken(selectedToken),
+                    )}%`,
                   }}
                   aria-hidden="true"
                 >
