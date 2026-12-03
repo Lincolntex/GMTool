@@ -48,6 +48,7 @@ import { CharacterSheet } from './CharacterSheet';
 import { CharacterTokenFace } from './CharacterTokenFace';
 import { DrawerResizeHandle } from './DrawerResizeHandle';
 import { SessionNavButton } from './SessionNavButton';
+import { SessionNotes } from './SessionNotes';
 import { TokenGlyph } from './ShapeIcon';
 
 interface SessionNavItem {
@@ -1435,15 +1436,11 @@ export function SessionDrawers({
               </button>
             </div>
           </div>
-          <div className="drawer-body">
-            <div className="drawer-empty">
-              <span className="eyebrow">Notes</span>
-              <p className="muted">
-                Session notes will live here in a later pass. Voice and chat stay in
-                Discord.
-              </p>
-            </div>
-          </div>
+          <SessionNotes
+            role={role}
+            roomId={room.id}
+            participantId={selfId}
+          />
         </aside>
       ) : null}
 
