@@ -10,7 +10,7 @@ export type Role = 'gm' | 'player';
 
 export type SpotlightMode = 'players' | 'gm';
 
-export type PresetId = 'snow' | 'grass' | 'dungeon';
+export type PresetId = 'snow' | 'grass' | 'sand' | 'dirt' | 'ocean';
 
 export type SceneBackground =
   | { type: 'upload'; url: string }

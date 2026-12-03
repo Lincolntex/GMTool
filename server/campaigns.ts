@@ -19,7 +19,7 @@ import {
   campaigns,
 } from './db/schema';
 
-const PRESETS: PresetId[] = ['snow', 'grass', 'dungeon'];
+const PRESETS: PresetId[] = ['snow', 'grass', 'sand', 'dirt', 'ocean'];
 const MAX_SCENES = 50;
 
 function cleanText(value: unknown, fallback: string, maxLength = 80): string {
