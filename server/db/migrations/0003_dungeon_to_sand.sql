@@ -1,0 +1,6 @@
+UPDATE "campaign_scenes"
+SET "background" = jsonb_set("background", '{preset}', '"sand"')
+WHERE "background"->>'type' = 'preset' AND "background"->>'preset' = 'dungeon';--> statement-breakpoint
+UPDATE "room_scenes"
+SET "background" = jsonb_set("background", '{preset}', '"sand"')
+WHERE "background"->>'type' = 'preset' AND "background"->>'preset' = 'dungeon';

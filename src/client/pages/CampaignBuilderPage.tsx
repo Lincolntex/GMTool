@@ -493,7 +493,9 @@ export function CampaignBuilderPage() {
                   </option>
                   <option value="snow">Snow</option>
                   <option value="grass">Grass</option>
-                  <option value="dungeon">Dungeon</option>
+                  <option value="sand">Sand</option>
+                  <option value="rocky">Rocky</option>
+                  <option value="ocean">Ocean</option>
                 </select>
                 <small className="muted">
                   Choosing a preset replaces the uploaded image for this scene.
