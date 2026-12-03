@@ -1645,15 +1645,15 @@ input[type="file"]::file-selector-button {
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
 }
 
-.token-glyph-text {
-  position: relative;
-  z-index: 1;
-  color: #fff;
-  font-size: clamp(0.52rem, 1vw, 0.82rem);
+.token-initial-text {
+  fill: #fff;
   font-weight: 800;
-  line-height: 1;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
-  transform: translateY(-1px);
+  letter-spacing: 0.01em;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 2px;
+  pointer-events: none;
+  user-select: none;
 }
 
 .board-token-wrap.selected .token-glyph-shape {
@@ -2529,14 +2529,6 @@ input[type="file"]::file-selector-button {
 .drawer-token-shape-large {
   width: 42px;
   height: 42px;
-}
-
-.drawer-token-shape .token-glyph-text {
-  font-size: 0.56rem;
-}
-
-.drawer-token-shape-large .token-glyph-text {
-  font-size: 0.76rem;
 }
 
 .drawer-character-name {
@@ -3807,17 +3799,6 @@ input[type="file"]::file-selector-button {
     drop-shadow(0 0 2px #ffffff)
     drop-shadow(0 0 5px color-mix(in srgb, var(--token-color, #6fcf97) 70%, transparent))
     drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
-}
-
-.character-token-face-text {
-  fill: #fff;
-  font-size: 34px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  paint-order: stroke;
-  stroke: rgba(0, 0, 0, 0.45);
-  stroke-width: 2px;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 /* Read-only character sheet shared by the player tab and the GM Stats drawer. */

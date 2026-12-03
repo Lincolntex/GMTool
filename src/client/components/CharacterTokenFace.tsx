@@ -2,6 +2,7 @@ import { useId, type CSSProperties } from 'react';
 import type { TokenShape } from '../../shared/types';
 import { tokenInitials } from '../lib/tokens';
 import { ShapeSilhouette } from './ShapeIcon';
+import { TokenInitial } from './TokenInitial';
 
 interface CharacterTokenFaceProps {
   shape: TokenShape;
@@ -77,15 +78,7 @@ export function CharacterTokenFace({
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
             />
-            <text
-              className="character-token-face-text"
-              x="50"
-              y="51"
-              textAnchor="middle"
-              dominantBaseline="central"
-            >
-              {tokenInitials(name || '?')}
-            </text>
+            <TokenInitial shape={shape} text={tokenInitials(name || '?')} />
           </>
         )}
       </svg>

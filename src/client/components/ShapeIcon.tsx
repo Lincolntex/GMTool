@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { TokenShape } from '../../shared/types';
+import { TokenInitial } from './TokenInitial';
 
 interface ShapeIconProps {
   shape: TokenShape;
@@ -122,8 +123,23 @@ export function TokenGlyph({
       className={className ? `token-glyph ${className}` : 'token-glyph'}
       style={{ '--token-color': color } as CSSProperties}
     >
-      <ShapeIcon shape={shape} color={color} className="token-glyph-shape" />
-      {label ? <span className="token-glyph-text">{label}</span> : null}
+      <svg
+        className="token-glyph-shape"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="xMidYMid meet"
+        aria-hidden="true"
+      >
+        <ShapeSilhouette
+          shape={shape}
+          fill={color}
+          stroke="rgba(255, 255, 255, 0.95)"
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        {label ? <TokenInitial shape={shape} text={label} /> : null}
+      </svg>
     </span>
   );
 }

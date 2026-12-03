@@ -1,4 +1,4 @@
-import type { GridSettings, TokenCell } from './types';
+import type { GridSettings, TokenCell, TokenShape } from './types';
 
 const EPSILON = 1e-9;
 
@@ -99,6 +99,21 @@ export function gridLinePositions(geometry: GridGeometry): {
   return { vertical, horizontal };
 }
 
-export function tokenDiameterPercent(geometry: GridGeometry): number {
-  return geometry.cellWidth * 100 * 0.78;
+/**
+ * Tokens render inside one grid cell. Triangles get a little more room because
+ * their points leave empty space around the initials; both ratios stay below a
+ * full cell so no token can cross the grid square.
+ */
+export const TOKEN_DIAMETER_RATIO = 0.78;
+export const TRIANGLE_TOKEN_DIAMETER_RATIO = 0.9;
+
+export function tokenDiameterPercent(
+  geometry: GridGeometry,
+  shape?: TokenShape,
+): number {
+  const ratio =
+    shape === 'triangle-up' || shape === 'triangle-down'
+      ? TRIANGLE_TOKEN_DIAMETER_RATIO
+      : TOKEN_DIAMETER_RATIO;
+  return geometry.cellWidth * 100 * ratio;
 }
