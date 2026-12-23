@@ -1564,12 +1564,12 @@ input[type="file"]::file-selector-button {
     linear-gradient(165deg, #e0a35f 0%, #d08a45 48%, #b06d32 100%);
 }
 
-.preset-rocky {
+.preset-mountain {
   background:
-    url('/backgrounds/rocky-rocks.svg') 0 0 / 300px 300px repeat,
-    radial-gradient(ellipse at 24% 72%, rgba(90, 58, 38, 0.45), transparent 60%),
-    radial-gradient(ellipse at 80% 24%, rgba(168, 154, 136, 0.16), transparent 55%),
-    linear-gradient(160deg, #7a543a 0%, #6f4b32 50%, #543622 100%);
+    url('/backgrounds/mountain-rocks.svg') 0 0 / 300px 300px repeat,
+    radial-gradient(ellipse at 24% 72%, rgba(38, 44, 52, 0.45), transparent 60%),
+    radial-gradient(ellipse at 80% 24%, rgba(196, 205, 214, 0.18), transparent 55%),
+    linear-gradient(160deg, #737d87 0%, #59636e 50%, #3e4751 100%);
 }
 
 .preset-ocean {
