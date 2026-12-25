@@ -12,8 +12,10 @@ import {
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
 import type { PublicRoom, Role, TokenInfo } from '../../shared/types';
+import type { CharacterVitalKey } from '../../shared/daggerheart/types';
 import { gmTokenShape } from '../../shared/shapes';
 import { useMainPopoutBridge } from '../hooks/useDrawerPopoutBridge';
+import { api } from '../lib/api';
 import { characterSummaryLine } from '../lib/characters';
 import {
   buildPopoutUrl,
@@ -625,6 +627,27 @@ export function SessionDrawers({
     );
   }
 
+  async function saveCharacterVitals(
+    characterId: string,
+    stat: CharacterVitalKey,
+    current: number,
+  ): Promise<void> {
+    const path = `/api/rooms/${room.id}/characters/${characterId}/vitals`;
+    const init: RequestInit = {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stat, current }),
+    };
+    if (role === 'player') {
+      if (!participantToken) {
+        throw new Error('Join the session before updating character vitals.');
+      }
+      await participantApi(participantToken, path, init);
+      return;
+    }
+    await api(path, init);
+  }
+
   return (
     <>
       {!popout ? (
@@ -1183,6 +1206,16 @@ export function SessionDrawers({
                       <CharacterSheet
                         character={selfSheet.character}
                         onOpenDomainCards={() => setLeftId('domainCards')}
+                        onUpdateVital={
+                          role === 'player'
+                            ? (stat, current) =>
+                                saveCharacterVitals(
+                                  selfSheet.character!.id,
+                                  stat,
+                                  current,
+                                )
+                            : undefined
+                        }
                       />
                     ) : null}
                   </>
@@ -1323,7 +1356,19 @@ export function SessionDrawers({
                     <p className="notice error">{statsSheet.error}</p>
                   ) : null}
                   {statsSheet.character ? (
-                    <CharacterSheet character={statsSheet.character} />
+                    <CharacterSheet
+                      character={statsSheet.character}
+                      onUpdateVital={
+                        role === 'gm'
+                          ? (stat, current) =>
+                              saveCharacterVitals(
+                                statsSheet.character!.id,
+                                stat,
+                                current,
+                              )
+                          : undefined
+                      }
+                    />
                   ) : statsSheet.loading ? null : (
                     <p className="muted small">No character selected.</p>
                   )}

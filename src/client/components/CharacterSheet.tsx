@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAGGERHEART_CATALOG, deriveCharacterSheet } from '../../shared/daggerheart';
 import type {
   CampaignCharacter,
+  CharacterVitalKey,
   DaggerheartDomainCard,
 } from '../../shared/daggerheart/types';
 import {
@@ -17,7 +18,27 @@ import { rulesetLabel, TRAIT_LABELS } from './CharacterCreatorSteps';
 interface CharacterSheetProps {
   character: CampaignCharacter;
   onOpenDomainCards?: () => void;
+  onUpdateVital?: (
+    stat: CharacterVitalKey,
+    current: number,
+  ) => Promise<void>;
 }
+
+type VitalTrackKind = 'box' | 'star' | 'shield';
+
+interface VitalTrackDefinition {
+  stat: CharacterVitalKey;
+  label: string;
+  kind: VitalTrackKind;
+  slots: number;
+}
+
+const VITAL_TRACKS: VitalTrackDefinition[] = [
+  { stat: 'hp', label: 'HP', kind: 'box', slots: 12 },
+  { stat: 'stress', label: 'Stress', kind: 'box', slots: 12 },
+  { stat: 'hope', label: 'Hope', kind: 'star', slots: 6 },
+  { stat: 'armor', label: 'Armor', kind: 'shield', slots: 12 },
+];
 
 const CHARACTER_TRAIT_ORDER = [
   'agility',
@@ -46,14 +67,147 @@ function Vital({
   );
 }
 
+function VitalSlotIcon({
+  kind,
+  filled,
+}: {
+  kind: VitalTrackKind;
+  filled: boolean;
+}) {
+  const paint = filled
+    ? { fill: 'currentColor', stroke: 'currentColor' }
+    : { fill: 'none', stroke: 'currentColor' };
+
+  if (kind === 'star') {
+    return (
+      <svg
+        className="vital-slot-icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d="M12 1.8 L14.5 9.5 L22.2 12 L14.5 14.5 L12 22.2 L9.5 14.5 L1.8 12 L9.5 9.5 Z"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+          {...paint}
+        />
+      </svg>
+    );
+  }
+
+  if (kind === 'shield') {
+    return (
+      <svg
+        className="vital-slot-icon"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d="M12 2 L20 5 V11 C20 16 16.5 19.5 12 21 C7.5 19.5 4 16 4 11 V5 Z"
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+          {...paint}
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      className="vital-slot-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect
+        x="4"
+        y="4"
+        width="16"
+        height="16"
+        rx="3"
+        strokeWidth="1.7"
+        {...paint}
+      />
+    </svg>
+  );
+}
+
+function VitalTrack({
+  track,
+  current,
+  max,
+  detail,
+  onUpdate,
+}: {
+  track: VitalTrackDefinition;
+  current: number;
+  max: number;
+  detail?: string;
+  onUpdate?: (stat: CharacterVitalKey, current: number) => void;
+}) {
+  const unlocked = Math.min(Math.max(max, 0), track.slots);
+  const filled = Math.min(Math.max(current, 0), unlocked);
+
+  return (
+    <section
+      className={`vital-track vital-track-${track.stat}`}
+      aria-label={`${track.label}: ${filled} of ${unlocked} slots filled`}
+    >
+      <div className="vital-track-head">
+        <span className="vital-track-label">{track.label}</span>
+        {detail ? <span className="vital-track-detail">{detail}</span> : null}
+      </div>
+      <div className="vital-slots">
+        {Array.from({ length: track.slots }, (_, index) => {
+          if (index >= unlocked) {
+            return (
+              <span
+                className="vital-slot vital-slot-locked"
+                key={index}
+                aria-hidden="true"
+              >
+                <span className="vital-dash" />
+              </span>
+            );
+          }
+
+          const isFilled = index < filled;
+          return (
+            <button
+              className={
+                isFilled
+                  ? 'vital-slot vital-slot-button is-filled'
+                  : 'vital-slot vital-slot-button is-empty'
+              }
+              key={index}
+              type="button"
+              aria-label={`${track.label} slot ${index + 1}: ${
+                isFilled ? 'filled' : 'empty'
+              }`}
+              aria-pressed={isFilled}
+              disabled={!onUpdate}
+              onClick={() => onUpdate?.(track.stat, isFilled ? index : index + 1)}
+            >
+              <VitalSlotIcon kind={track.kind} filled={isFilled} />
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /**
- * The read-only character sheet shared by the player Character tab and the GM
- * token Stats drawer. Numbers come from the saved character row; feature text
- * comes from the shared derivation so it cannot drift from the catalog.
+ * The character sheet shared by the player Character tab and the GM token
+ * Stats drawer. Numeric stat ticks are stored on the character row and can be
+ * updated by the owning player or the GM.
  */
 export function CharacterSheet({
   character,
   onOpenDomainCards,
+  onUpdateVital,
 }: CharacterSheetProps) {
   const derived = useMemo(() => {
     try {
@@ -63,6 +217,57 @@ export function CharacterSheet({
     }
   }, [character]);
 
+  const [pendingVitals, setPendingVitals] = useState<
+    Partial<Record<CharacterVitalKey, number>>
+  >({});
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    setPendingVitals({});
+    setUpdateError(null);
+  }, [character.id]);
+
+  useEffect(() => {
+    setPendingVitals((previous) => {
+      const keys = Object.keys(previous) as CharacterVitalKey[];
+      if (keys.length === 0) return previous;
+      let changed = false;
+      const next = { ...previous };
+      for (const key of keys) {
+        if (character[key].current === previous[key]) {
+          delete next[key];
+          changed = true;
+        }
+      }
+      return changed ? next : previous;
+    });
+  }, [character]);
+
+  function displayedCurrent(stat: CharacterVitalKey): number {
+    return pendingVitals[stat] ?? character[stat].current;
+  }
+
+  function handleUpdateVital(stat: CharacterVitalKey, current: number): void {
+    if (!onUpdateVital) return;
+    setUpdateError(null);
+    setPendingVitals((previous) => ({ ...previous, [stat]: current }));
+    saveQueue.current = saveQueue.current
+      .then(() => onUpdateVital(stat, current))
+      .catch((error: unknown) => {
+        setPendingVitals((previous) => {
+          const next = { ...previous };
+          delete next[stat];
+          return next;
+        });
+        setUpdateError(
+          error instanceof Error
+            ? error.message
+            : 'Could not update character vitals.',
+        );
+      });
+  }
+
   const domainCards = character.domainCardIds
     .map((id) => DAGGERHEART_CATALOG.cards.find((card) => card.id === id))
     .filter((card): card is DaggerheartDomainCard => Boolean(card));
@@ -71,11 +276,9 @@ export function CharacterSheet({
   const subclass = characterSubclass(character);
   const ancestry = characterAncestry(character);
   const community = characterCommunity(character);
-  const identity = [
-    subclass?.name,
-    ancestry?.name,
-    community?.name,
-  ].filter(Boolean);
+  const identity = [subclass?.name, ancestry?.name, community?.name].filter(
+    Boolean,
+  );
 
   return (
     <div className="character-sheet">
@@ -97,26 +300,30 @@ export function CharacterSheet({
         </div>
       </header>
 
-      <div className="vitals-grid">
+      <div className="vitals-overview">
         <Vital label="Evasion" value={String(character.evasion)} />
-        <Vital
-          label="HP"
-          value={`${character.hp.current}/${character.hp.max}`}
-        />
-        <Vital
-          label="Stress"
-          value={`${character.stress.current}/${character.stress.max}`}
-        />
-        <Vital
-          label="Hope"
-          value={`${character.hope.current}/${character.hope.max}`}
-        />
-        <Vital
-          label="Armor"
-          value={`${character.armor.current}/${character.armor.max}`}
-          detail={character.armor.name}
-        />
       </div>
+
+      <div className="vital-tracks">
+        {VITAL_TRACKS.map((track) => (
+          <VitalTrack
+            key={track.stat}
+            track={track}
+            current={displayedCurrent(track.stat)}
+            max={character[track.stat].max}
+            detail={
+              track.stat === 'armor' ? character.armor.name : undefined
+            }
+            onUpdate={onUpdateVital ? handleUpdateVital : undefined}
+          />
+        ))}
+      </div>
+
+      {updateError ? (
+        <p className="notice error small" role="alert">
+          {updateError}
+        </p>
+      ) : null}
 
       <section className="sheet-section">
         <h4 className="sheet-heading">Traits</h4>

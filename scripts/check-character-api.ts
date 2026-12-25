@@ -15,6 +15,7 @@ import {
   getCampaignCharacter,
   listCampaignCharacters,
   updateCampaignCharacter,
+  updateCharacterVitals,
 } from '../server/characters';
 import { createCampaign, deleteCampaign } from '../server/campaigns';
 import { db, pool } from '../server/db/client';
@@ -185,6 +186,63 @@ async function checkCrudAndValidation(): Promise<void> {
     assert.deepEqual(updated.hp, { current: 7, max: 7 });
     assert.equal(updated.armor.name, 'Chainmail Armor');
 
+    const hpEdited = await updateCharacterVitals(campaign.id, created.id, 'hp', 4);
+    assert.ok(hpEdited);
+    assert.deepEqual(hpEdited.hp, { current: 4, max: 7 });
+    const stressEdited = await updateCharacterVitals(
+      campaign.id,
+      created.id,
+      'stress',
+      5,
+    );
+    assert.ok(stressEdited);
+    assert.deepEqual(stressEdited.stress, { current: 5, max: 6 });
+    const hopeEdited = await updateCharacterVitals(campaign.id, created.id, 'hope', 1);
+    assert.ok(hopeEdited);
+    assert.deepEqual(hopeEdited.hope, { current: 1, max: 6 });
+    const armorEdited = await updateCharacterVitals(
+      campaign.id,
+      created.id,
+      'armor',
+      2,
+    );
+    assert.ok(armorEdited);
+    assert.equal(armorEdited.armor.current, 2);
+    assert.equal(armorEdited.armor.max, 4);
+
+    const preserved = await updateCampaignCharacter(
+      campaign.id,
+      created.id,
+      buildInput('class:guardian', {
+        name: 'Guardian Preserved',
+        imageUrl: null,
+      }),
+      { selectable: true },
+    );
+    assert.ok(preserved);
+    assert.deepEqual(preserved.hp, { current: 4, max: 7 });
+    assert.deepEqual(preserved.stress, { current: 5, max: 6 });
+    assert.deepEqual(preserved.hope, { current: 1, max: 6 });
+    assert.equal(preserved.armor.current, 2);
+    assert.equal(preserved.armor.max, 4);
+
+    for (const [stat, current] of [
+      ['mana', 1],
+      ['hp', 8],
+      ['stress', -1],
+      ['hope', 1.5],
+      ['armor', '2'],
+    ] as const) {
+      await assert.rejects(
+        () => updateCharacterVitals(campaign.id, created.id, stat, current),
+        (error: unknown) => expectCharacterServiceError(error, 422),
+      );
+    }
+    assert.equal(
+      await updateCharacterVitals(campaign.id, crypto.randomUUID(), 'hp', 1),
+      null,
+    );
+
     await assert.rejects(
       () =>
         updateCampaignCharacter(
@@ -215,6 +273,10 @@ async function checkCrudAndValidation(): Promise<void> {
 
     await assert.rejects(
       () => getCampaignCharacter(otherCampaignId!, created.id),
+      (error: unknown) => expectCharacterServiceError(error, 403),
+    );
+    await assert.rejects(
+      () => updateCharacterVitals(otherCampaignId!, created.id, 'hp', 1),
       (error: unknown) => expectCharacterServiceError(error, 403),
     );
     await assert.rejects(
