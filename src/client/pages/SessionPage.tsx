@@ -208,20 +208,26 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
       </header>
 
       <div className="session-page session-page-focus">
-        <header className="session-header">
+        <header className="session-header session-header-player">
           <div className="session-heading">
             <span className="eyebrow">Player view</span>
-            <div className="session-title-row">
+            <div className="session-title-primary">
               <h1>{room.title}</h1>
-              <SpotlightBadge spotlight={room.spotlight} />
               {!room.gmConnected ? <span className="status-chip offline">GM offline</span> : null}
             </div>
-            <p className="scene-subtitle">Active scene · {room.scene.title}</p>
           </div>
+
+          <span className="scene-active-display">
+            Active scene · {room.scene.title}
+          </span>
 
           <div className="header-table">
             <span className="header-label">Table</span>
             <ParticipantStrip room={room} role="player" selfId={selfId} />
+          </div>
+
+          <div className="session-header-actions">
+            <SpotlightBadge spotlight={room.spotlight} />
           </div>
         </header>
 

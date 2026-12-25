@@ -31,6 +31,7 @@ export function GmSessionPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [gmRoom, setGmRoom] = useState<GmRoom | null>(null);
+  const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,19 +97,33 @@ export function GmSessionPage() {
           Waystone <span>VTT</span>
         </Link>
         <div className="topbar-actions">
-          <span className="muted small">Live GM session</span>
+          <span className={connected ? 'status-chip online' : 'status-chip offline'}>
+            {connected ? 'Connected' : 'Reconnecting...'}
+          </span>
           <Link className="button ghost small" to="/gm">
             Dashboard
           </Link>
         </div>
       </header>
 
-      <SessionPanel gmRoom={gmRoom} onEnded={() => navigate('/gm')} />
+      <SessionPanel
+        gmRoom={gmRoom}
+        onEnded={() => navigate('/gm')}
+        onConnectedChange={setConnected}
+      />
     </div>
   );
 }
 
-function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void }) {
+function SessionPanel({
+  gmRoom,
+  onEnded,
+  onConnectedChange,
+}: {
+  gmRoom: GmRoom;
+  onEnded: () => void;
+  onConnectedChange: (connected: boolean) => void;
+}) {
   const {
     room: liveRoom,
     pointers,
@@ -125,6 +140,10 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
     role: 'gm',
     initialRoom: gmRoom,
   });
+
+  useEffect(() => {
+    onConnectedChange(connected);
+  }, [connected, onConnectedChange]);
   const room = liveRoom ?? gmRoom;
   const [copied, setCopied] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -298,17 +317,18 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
 
   return (
     <div className="session-page session-page-focus">
-      <header className="session-header">
+      <header className="session-header session-header-gm">
         <div className="session-heading">
           <span className="eyebrow">GM session</span>
-          <div className="session-title-row">
+          <div className="session-title-primary">
             <h1>{room.title}</h1>
-            <span className={connected ? 'status-chip online' : 'status-chip offline'}>
-              {connected ? 'Connected' : 'Reconnecting...'}
-            </span>
           </div>
-          <p className="scene-subtitle">Active scene · {room.scene.title}</p>
+        </div>
 
+        <div className="scene-picker">
+          <span className="scene-picker-title">
+            Active scene · {room.scene.title}
+          </span>
           <div className="scene-switcher">
             <span className="header-label">Scenes</span>
             <button
@@ -333,6 +353,15 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
               →
             </button>
           </div>
+        </div>
+
+        <div className="header-table">
+          <span className="header-label">Table</span>
+          <ParticipantStrip
+            room={room}
+            role="gm"
+            onRemoveParticipant={(participant) => void removeParticipant(participant)}
+          />
         </div>
 
         <div className="session-header-actions">
@@ -367,15 +396,6 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
           >
             {ending ? 'Ending...' : 'End session'}
           </button>
-        </div>
-
-        <div className="header-table">
-          <span className="header-label">Table</span>
-          <ParticipantStrip
-            room={room}
-            role="gm"
-            onRemoveParticipant={(participant) => void removeParticipant(participant)}
-          />
         </div>
       </header>
 
