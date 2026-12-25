@@ -1163,8 +1163,12 @@ input[type="file"]::file-selector-button {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "heading actions"
-      "scene scene"
-      "table table";
+      "scene table";
+  }
+
+  .session-header-gm .scene-picker,
+  .session-header-gm .header-table {
+    align-self: start;
   }
 
   .session-header-gm .header-table {
@@ -1174,16 +1178,30 @@ input[type="file"]::file-selector-button {
 
 @container session-page (max-width: 690px) {
   .session-header-gm {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "heading heading"
+      "actions actions"
+      "scene table";
+  }
+
+  .session-header-gm .session-header-actions {
+    justify-self: start;
+  }
+
+  .session-header-gm .header-table {
+    justify-self: end;
+  }
+}
+
+@container session-page (max-width: 520px) {
+  .session-header-gm {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "heading"
       "actions"
       "scene"
       "table";
-  }
-
-  .session-header-gm .session-header-actions {
-    justify-self: start;
   }
 
   .session-header-gm .header-table {
