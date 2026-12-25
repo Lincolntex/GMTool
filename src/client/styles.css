@@ -1013,8 +1013,6 @@ input[type="file"]::file-selector-button {
 
 .session-header {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "heading extras actions";
   align-items: end;
   gap: 8px 18px;
   margin-bottom: 12px;
@@ -1022,8 +1020,14 @@ input[type="file"]::file-selector-button {
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-.session-header-player .session-title-extras {
-  justify-content: flex-end;
+.session-header-gm {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "heading scene table actions";
+}
+
+.session-header-player {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "heading extras actions";
 }
 
 .session-heading {
@@ -1041,9 +1045,12 @@ input[type="file"]::file-selector-button {
 
 .session-title-extras {
   display: flex;
+  grid-area: extras;
   min-width: 0;
   flex-wrap: wrap;
   align-items: flex-end;
+  align-self: end;
+  justify-content: flex-end;
   gap: 8px 14px;
 }
 
@@ -1059,6 +1066,7 @@ input[type="file"]::file-selector-button {
 
 .scene-picker {
   display: grid;
+  grid-area: scene;
   min-width: 0;
   gap: 4px;
 }
@@ -1137,22 +1145,63 @@ input[type="file"]::file-selector-button {
   gap: 8px;
 }
 
-@container session-page (max-width: 1180px) {
-  .session-header {
+@container session-page (max-width: 1240px) {
+  .session-header-gm {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "heading table actions"
+      "scene scene scene";
+  }
+
+  .session-header-gm .scene-picker {
+    justify-self: start;
+  }
+}
+
+@container session-page (max-width: 960px) {
+  .session-header-gm {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "heading actions"
+      "scene scene"
+      "table table";
+  }
+
+  .session-header-gm .header-table {
+    justify-self: end;
+  }
+}
+
+@container session-page (max-width: 690px) {
+  .session-header-gm {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "heading"
+      "actions"
+      "scene"
+      "table";
+  }
+
+  .session-header-gm .session-header-actions {
+    justify-self: start;
+  }
+
+  .session-header-gm .header-table {
+    justify-self: end;
+  }
+}
+
+@container session-page (max-width: 900px) {
+  .session-header-player {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "heading actions"
       "extras extras";
   }
-
-  .session-title-extras,
-  .session-header-actions {
-    align-self: start;
-  }
 }
 
-@container session-page (max-width: 860px) {
-  .session-header {
+@container session-page (max-width: 480px) {
+  .session-header-player {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "heading"
@@ -1160,7 +1209,7 @@ input[type="file"]::file-selector-button {
       "extras";
   }
 
-  .session-header-actions {
+  .session-header-player .session-header-actions {
     justify-self: start;
   }
 }
@@ -1298,22 +1347,27 @@ input[type="file"]::file-selector-button {
 
 .header-table {
   display: flex;
+  grid-area: table;
   min-width: 0;
   flex: 0 0 auto;
   flex-direction: column;
-  align-items: flex-end;
-  margin-left: auto;
+  align-items: center;
   gap: 4px;
+}
+
+.session-header-player .header-table {
+  grid-area: auto;
 }
 
 .header-table .header-label {
   flex: 0 0 auto;
+  text-align: center;
 }
 
 .participant-strip {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 5px;
   max-width: min(48vw, 620px);
 }

@@ -317,7 +317,7 @@ function SessionPanel({
 
   return (
     <div className="session-page session-page-focus">
-      <header className="session-header">
+      <header className="session-header session-header-gm">
         <div className="session-heading">
           <span className="eyebrow">GM session</span>
           <div className="session-title-primary">
@@ -325,45 +325,43 @@ function SessionPanel({
           </div>
         </div>
 
-        <div className="session-title-extras">
-          <div className="scene-picker">
-            <span className="scene-picker-title">
-              Active scene · {room.scene.title}
+        <div className="scene-picker">
+          <span className="scene-picker-title">
+            Active scene · {room.scene.title}
+          </span>
+          <div className="scene-switcher">
+            <span className="header-label">Scenes</span>
+            <button
+              className="scene-arrow"
+              type="button"
+              aria-label="Previous scene"
+              onClick={() => void changeScene({ direction: 'prev' })}
+              disabled={sceneBusy || room.activeSceneIndex <= 0}
+            >
+              ←
+            </button>
+            <span className="scene-counter">
+              {room.activeSceneIndex + 1} / {room.sceneCount}
             </span>
-            <div className="scene-switcher">
-              <span className="header-label">Scenes</span>
-              <button
-                className="scene-arrow"
-                type="button"
-                aria-label="Previous scene"
-                onClick={() => void changeScene({ direction: 'prev' })}
-                disabled={sceneBusy || room.activeSceneIndex <= 0}
-              >
-                ←
-              </button>
-              <span className="scene-counter">
-                {room.activeSceneIndex + 1} / {room.sceneCount}
-              </span>
-              <button
-                className="scene-arrow"
-                type="button"
-                aria-label="Next scene"
-                onClick={() => void changeScene({ direction: 'next' })}
-                disabled={sceneBusy || room.activeSceneIndex >= room.sceneCount - 1}
-              >
-                →
-              </button>
-            </div>
+            <button
+              className="scene-arrow"
+              type="button"
+              aria-label="Next scene"
+              onClick={() => void changeScene({ direction: 'next' })}
+              disabled={sceneBusy || room.activeSceneIndex >= room.sceneCount - 1}
+            >
+              →
+            </button>
           </div>
+        </div>
 
-          <div className="header-table">
-            <span className="header-label">Table</span>
-            <ParticipantStrip
-              room={room}
-              role="gm"
-              onRemoveParticipant={(participant) => void removeParticipant(participant)}
-            />
-          </div>
+        <div className="header-table">
+          <span className="header-label">Table</span>
+          <ParticipantStrip
+            room={room}
+            role="gm"
+            onRemoveParticipant={(participant) => void removeParticipant(participant)}
+          />
         </div>
 
         <div className="session-header-actions">
