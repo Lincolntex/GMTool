@@ -10,6 +10,7 @@ import type {
   CharacterInput,
   CharacterRuleset,
   CharacterSource,
+  CharacterVitalKey,
   PublicCharacterSummary,
 } from '../src/shared/daggerheart/types';
 import { db } from './db/client';
@@ -250,6 +251,16 @@ export async function createCampaignCharacter(
   return mapCharacter(created);
 }
 
+function preservedVitalCurrent(
+  existingCurrent: number,
+  existingMax: number,
+  nextMax: number,
+  derivedCurrent: number,
+): number {
+  if (existingMax !== nextMax) return derivedCurrent;
+  return Math.min(Math.max(existingCurrent, 0), nextMax);
+}
+
 export async function updateCampaignCharacter(
   campaignId: string,
   characterId: string,
@@ -261,6 +272,32 @@ export async function updateCampaignCharacter(
 
   const normalized = validateCharacterInput(input);
   const values = characterValues(campaignId, normalized);
+  // Unrelated character edits must not erase in-play vital tracker changes.
+  // When a change alters the maximum (class or armor), start that vital fresh.
+  values.hpCurrent = preservedVitalCurrent(
+    existing.hpCurrent,
+    existing.hpMax,
+    values.hpMax,
+    values.hpCurrent,
+  );
+  values.stressCurrent = preservedVitalCurrent(
+    existing.stressCurrent,
+    existing.stressMax,
+    values.stressMax,
+    values.stressCurrent,
+  );
+  values.hopeCurrent = preservedVitalCurrent(
+    existing.hopeCurrent,
+    existing.hopeMax,
+    values.hopeMax,
+    values.hopeCurrent,
+  );
+  values.armorCurrent = preservedVitalCurrent(
+    existing.armorCurrent,
+    existing.armorMax,
+    values.armorMax,
+    values.armorCurrent,
+  );
   const now = new Date();
 
   const updated = await db.transaction(async (tx) => {
@@ -269,6 +306,75 @@ export async function updateCampaignCharacter(
       .set({
         ...values,
         selectable: options.selectable ?? existing.selectable,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(campaignCharacters.id, characterId),
+          eq(campaignCharacters.campaignId, campaignId),
+        ),
+      )
+      .returning();
+
+    if (!row) return null;
+
+    await tx
+      .update(campaigns)
+      .set({ updatedAt: now })
+      .where(eq(campaigns.id, campaignId));
+
+    return row;
+  });
+
+  return updated ? mapCharacter(updated) : null;
+}
+
+const VITAL_KEYS: CharacterVitalKey[] = ['hp', 'stress', 'hope', 'armor'];
+
+export async function updateCharacterVitals(
+  campaignId: string,
+  characterId: string,
+  stat: unknown,
+  current: unknown,
+): Promise<CampaignCharacter | null> {
+  const existing = await findCharacterRow(campaignId, characterId);
+  if (!existing) return null;
+
+  if (typeof stat !== 'string' || !VITAL_KEYS.includes(stat as CharacterVitalKey)) {
+    throw new CharacterServiceError(422, 'Invalid character stat.');
+  }
+  const vital = stat as CharacterVitalKey;
+  const max =
+    vital === 'hp'
+      ? existing.hpMax
+      : vital === 'stress'
+        ? existing.stressMax
+        : vital === 'hope'
+          ? existing.hopeMax
+          : existing.armorMax;
+  const value = typeof current === 'number' ? current : Number.NaN;
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    throw new CharacterServiceError(
+      422,
+      `Character ${vital} must be a whole number between 0 and ${max}.`,
+    );
+  }
+
+  const now = new Date();
+  const updated = await db.transaction(async (tx) => {
+    const vitalValues =
+      vital === 'hp'
+        ? { hpCurrent: value }
+        : vital === 'stress'
+          ? { stressCurrent: value }
+          : vital === 'hope'
+            ? { hopeCurrent: value }
+            : { armorCurrent: value };
+
+    const [row] = await tx
+      .update(campaignCharacters)
+      .set({
+        ...vitalValues,
         updatedAt: now,
       })
       .where(

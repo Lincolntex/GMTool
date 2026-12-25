@@ -3851,10 +3851,12 @@ input[type="file"]::file-selector-button {
   justify-self: start;
 }
 
-.vitals-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+.vitals-overview {
+  display: flex;
+}
+
+.vitals-overview .vital {
+  min-width: 128px;
 }
 
 .vital {
@@ -3883,6 +3885,135 @@ input[type="file"]::file-selector-button {
 .vital-detail {
   color: var(--muted);
   font-size: 0.68rem;
+}
+
+.vital-tracks {
+  display: grid;
+  gap: 8px;
+}
+
+.vital-track {
+  --vital-color: var(--silver);
+  display: grid;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.vital-track-hp {
+  --vital-color: #e37b7b;
+}
+
+.vital-track-stress {
+  --vital-color: #8fb3d9;
+}
+
+.vital-track-hope {
+  --vital-color: var(--accent-strong);
+}
+
+.vital-track-armor {
+  --vital-color: var(--silver);
+}
+
+.vital-track-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vital-track-label {
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vital-track-detail {
+  color: var(--muted);
+  font-size: 0.68rem;
+  text-align: right;
+}
+
+.vital-slots {
+  display: grid;
+  grid-template-columns: repeat(12, 20px);
+  gap: 4px;
+}
+
+.vital-track-hope .vital-slots {
+  grid-template-columns: repeat(6, 20px);
+}
+
+.vital-slot {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+}
+
+.vital-slot-button {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.vital-slot-button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.vital-slot-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.vital-slot-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: var(--vital-color);
+  transition:
+    color 140ms ease,
+    filter 140ms ease;
+}
+
+.vital-slot-button.is-filled .vital-slot-icon {
+  filter: drop-shadow(
+    0 0 3px color-mix(in srgb, var(--vital-color) 55%, transparent)
+  );
+}
+
+.vital-slot-button.is-empty .vital-slot-icon {
+  color: color-mix(in srgb, var(--vital-color) 38%, var(--border-strong));
+}
+
+.vital-slot-button:hover:not(:disabled) .vital-slot-icon {
+  filter: drop-shadow(
+    0 0 5px color-mix(in srgb, var(--vital-color) 75%, transparent)
+  );
+}
+
+.vital-slot-button:hover:not(:disabled).is-empty .vital-slot-icon {
+  color: var(--vital-color);
+}
+
+.vital-slot-locked {
+  opacity: 0.7;
+}
+
+.vital-dash {
+  display: block;
+  width: 11px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(146, 160, 178, 0.6);
 }
 
 .sheet-section {

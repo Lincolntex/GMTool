@@ -37,6 +37,8 @@ export interface CharacterVital {
   max: number;
 }
 
+export type CharacterVitalKey = 'hp' | 'stress' | 'hope' | 'armor';
+
 export interface CharacterFeature {
   name: string;
   source: string;
