@@ -301,14 +301,15 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
       <header className="session-header">
         <div className="session-heading">
           <span className="eyebrow">GM session</span>
-          <div className="session-title-row">
+          <div className="session-title-primary">
             <h1>{room.title}</h1>
             <span className={connected ? 'status-chip online' : 'status-chip offline'}>
               {connected ? 'Connected' : 'Reconnecting...'}
             </span>
           </div>
-          <p className="scene-subtitle">Active scene · {room.scene.title}</p>
+        </div>
 
+        <div className="session-title-extras">
           <div className="scene-switcher">
             <span className="header-label">Scenes</span>
             <button
@@ -332,6 +333,15 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
             >
               →
             </button>
+          </div>
+
+          <div className="header-table">
+            <span className="header-label">Table</span>
+            <ParticipantStrip
+              room={room}
+              role="gm"
+              onRemoveParticipant={(participant) => void removeParticipant(participant)}
+            />
           </div>
         </div>
 
@@ -369,14 +379,7 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
           </button>
         </div>
 
-        <div className="header-table">
-          <span className="header-label">Table</span>
-          <ParticipantStrip
-            room={room}
-            role="gm"
-            onRemoveParticipant={(participant) => void removeParticipant(participant)}
-          />
-        </div>
+        <p className="scene-subtitle">Active scene · {room.scene.title}</p>
       </header>
 
       <JoinDialog
