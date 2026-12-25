@@ -11,11 +11,16 @@ interface ShapeIconProps {
   strokeColor?: string;
 }
 
+// The higher inner radius keeps the overall star size while shortening its
+// points, leaving more of the central area visible for character portraits.
+const STAR_OUTER_RADIUS = 46;
+const STAR_INNER_RADIUS = 33;
+
 function starPoints(): string {
   const points: string[] = [];
   for (let index = 0; index < 16; index += 1) {
     const angle = (-90 + index * 22.5) * (Math.PI / 180);
-    const radius = index % 2 === 0 ? 46 : 29;
+    const radius = index % 2 === 0 ? STAR_OUTER_RADIUS : STAR_INNER_RADIUS;
     const x = 50 + Math.cos(angle) * radius;
     const y = 50 + Math.sin(angle) * radius;
     points.push(`${x.toFixed(2)},${y.toFixed(2)}`);
