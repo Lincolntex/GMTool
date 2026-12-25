@@ -100,11 +100,11 @@ export function gridLinePositions(geometry: GridGeometry): {
 }
 
 /**
- * Tokens render inside one grid cell. Triangles get a little more room because
- * their points leave empty space around the initials; both ratios stay below a
- * full cell so no token can cross the grid square.
+ * Tokens render inside one grid cell. Player characters and GM triangles both
+ * use 90% of the cell; the ratio stays below a full cell so no token can cross
+ * the grid square.
  */
-export const TOKEN_DIAMETER_RATIO = 0.78;
+export const TOKEN_DIAMETER_RATIO = 0.9;
 export const TRIANGLE_TOKEN_DIAMETER_RATIO = 0.9;
 
 export function tokenDiameterPercent(
