@@ -31,6 +31,7 @@ export function GmSessionPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [gmRoom, setGmRoom] = useState<GmRoom | null>(null);
+  const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,19 +97,33 @@ export function GmSessionPage() {
           Waystone <span>VTT</span>
         </Link>
         <div className="topbar-actions">
-          <span className="muted small">Live GM session</span>
+          <span className={connected ? 'status-chip online' : 'status-chip offline'}>
+            {connected ? 'Connected' : 'Reconnecting...'}
+          </span>
           <Link className="button ghost small" to="/gm">
             Dashboard
           </Link>
         </div>
       </header>
 
-      <SessionPanel gmRoom={gmRoom} onEnded={() => navigate('/gm')} />
+      <SessionPanel
+        gmRoom={gmRoom}
+        onEnded={() => navigate('/gm')}
+        onConnectedChange={setConnected}
+      />
     </div>
   );
 }
 
-function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void }) {
+function SessionPanel({
+  gmRoom,
+  onEnded,
+  onConnectedChange,
+}: {
+  gmRoom: GmRoom;
+  onEnded: () => void;
+  onConnectedChange: (connected: boolean) => void;
+}) {
   const {
     room: liveRoom,
     pointers,
@@ -125,6 +140,10 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
     role: 'gm',
     initialRoom: gmRoom,
   });
+
+  useEffect(() => {
+    onConnectedChange(connected);
+  }, [connected, onConnectedChange]);
   const room = liveRoom ?? gmRoom;
   const [copied, setCopied] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -303,36 +322,38 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
           <span className="eyebrow">GM session</span>
           <div className="session-title-primary">
             <h1>{room.title}</h1>
-            <span className={connected ? 'status-chip online' : 'status-chip offline'}>
-              {connected ? 'Connected' : 'Reconnecting...'}
-            </span>
           </div>
         </div>
 
         <div className="session-title-extras">
-          <div className="scene-switcher">
-            <span className="header-label">Scenes</span>
-            <button
-              className="scene-arrow"
-              type="button"
-              aria-label="Previous scene"
-              onClick={() => void changeScene({ direction: 'prev' })}
-              disabled={sceneBusy || room.activeSceneIndex <= 0}
-            >
-              ←
-            </button>
-            <span className="scene-counter">
-              {room.activeSceneIndex + 1} / {room.sceneCount}
+          <div className="scene-picker">
+            <span className="scene-picker-title">
+              Active scene · {room.scene.title}
             </span>
-            <button
-              className="scene-arrow"
-              type="button"
-              aria-label="Next scene"
-              onClick={() => void changeScene({ direction: 'next' })}
-              disabled={sceneBusy || room.activeSceneIndex >= room.sceneCount - 1}
-            >
-              →
-            </button>
+            <div className="scene-switcher">
+              <span className="header-label">Scenes</span>
+              <button
+                className="scene-arrow"
+                type="button"
+                aria-label="Previous scene"
+                onClick={() => void changeScene({ direction: 'prev' })}
+                disabled={sceneBusy || room.activeSceneIndex <= 0}
+              >
+                ←
+              </button>
+              <span className="scene-counter">
+                {room.activeSceneIndex + 1} / {room.sceneCount}
+              </span>
+              <button
+                className="scene-arrow"
+                type="button"
+                aria-label="Next scene"
+                onClick={() => void changeScene({ direction: 'next' })}
+                disabled={sceneBusy || room.activeSceneIndex >= room.sceneCount - 1}
+              >
+                →
+              </button>
+            </div>
           </div>
 
           <div className="header-table">
@@ -378,8 +399,6 @@ function SessionPanel({ gmRoom, onEnded }: { gmRoom: GmRoom; onEnded: () => void
             {ending ? 'Ending...' : 'End session'}
           </button>
         </div>
-
-        <p className="scene-subtitle">Active scene · {room.scene.title}</p>
       </header>
 
       <JoinDialog

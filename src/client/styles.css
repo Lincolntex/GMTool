@@ -1014,21 +1014,16 @@ input[type="file"]::file-selector-button {
 .session-header {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    "heading extras actions"
-    "subtitle subtitle subtitle";
-  align-items: start;
+  grid-template-areas: "heading extras actions";
+  align-items: end;
   gap: 8px 18px;
   margin-bottom: 12px;
   padding: 4px 2px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
-.session-header-player {
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    "heading extras"
-    "subtitle subtitle";
+.session-header-player .session-title-extras {
+  justify-content: flex-end;
 }
 
 .session-heading {
@@ -1048,9 +1043,12 @@ input[type="file"]::file-selector-button {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  align-self: center;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px 14px;
+}
+
+.session-header-player .header-table {
+  margin-left: 0;
 }
 
 .session-heading h1 {
@@ -1059,9 +1057,30 @@ input[type="file"]::file-selector-button {
   line-height: 1.08;
 }
 
+.scene-picker {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.scene-picker-title,
+.scene-active-display {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-active-display {
+  padding-bottom: 6px;
+}
+
 .scene-subtitle {
-  grid-area: subtitle;
-  margin: 0;
+  margin: 6px 0 0;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -1071,17 +1090,6 @@ input[type="file"]::file-selector-button {
   align-items: center;
   gap: 7px;
   min-width: 0;
-}
-
-.scene-display-title {
-  min-width: 0;
-  max-width: 220px;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 0.84rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .scene-switcher .header-label {
@@ -1123,8 +1131,8 @@ input[type="file"]::file-selector-button {
   display: flex;
   grid-area: actions;
   flex-wrap: wrap;
-  align-self: center;
-  align-items: center;
+  align-self: end;
+  align-items: flex-end;
   justify-self: end;
   gap: 8px;
 }
@@ -1134,16 +1142,7 @@ input[type="file"]::file-selector-button {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "heading actions"
-      "extras extras"
-      "subtitle subtitle";
-  }
-
-  .session-header-player {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "heading"
-      "extras"
-      "subtitle";
+      "extras extras";
   }
 
   .session-title-extras,
@@ -1158,15 +1157,7 @@ input[type="file"]::file-selector-button {
     grid-template-areas:
       "heading"
       "actions"
-      "extras"
-      "subtitle";
-  }
-
-  .session-header-player {
-    grid-template-areas:
-      "heading"
-      "extras"
-      "subtitle";
+      "extras";
   }
 
   .session-header-actions {
@@ -1176,8 +1167,9 @@ input[type="file"]::file-selector-button {
 
 .spotlight-control {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .spotlight-label {
@@ -1307,9 +1299,11 @@ input[type="file"]::file-selector-button {
 .header-table {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-left: auto;
+  gap: 4px;
 }
 
 .header-table .header-label {
@@ -1319,6 +1313,7 @@ input[type="file"]::file-selector-button {
 .participant-strip {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 5px;
   max-width: min(48vw, 620px);
 }

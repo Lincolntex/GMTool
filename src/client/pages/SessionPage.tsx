@@ -213,24 +213,14 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
             <span className="eyebrow">Player view</span>
             <div className="session-title-primary">
               <h1>{room.title}</h1>
-              <SpotlightBadge spotlight={room.spotlight} />
               {!room.gmConnected ? <span className="status-chip offline">GM offline</span> : null}
             </div>
           </div>
 
           <div className="session-title-extras">
-            <div
-              className="scene-switcher scene-switcher-static"
-              aria-label={`Active scene: ${room.scene.title}`}
-            >
-              <span className="header-label">Scene</span>
-              <span className="scene-display-title" title={room.scene.title}>
-                {room.scene.title}
-              </span>
-              <span className="scene-counter">
-                {room.activeSceneIndex + 1} / {room.sceneCount}
-              </span>
-            </div>
+            <span className="scene-active-display">
+              Active scene · {room.scene.title}
+            </span>
 
             <div className="header-table">
               <span className="header-label">Table</span>
@@ -238,7 +228,9 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
             </div>
           </div>
 
-          <p className="scene-subtitle">Active scene · {room.scene.title}</p>
+          <div className="session-header-actions">
+            <SpotlightBadge spotlight={room.spotlight} />
+          </div>
         </header>
 
         {error || localError ? (
