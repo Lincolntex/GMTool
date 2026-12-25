@@ -217,15 +217,13 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
             </div>
           </div>
 
-          <div className="session-title-extras">
-            <span className="scene-active-display">
-              Active scene · {room.scene.title}
-            </span>
+          <span className="scene-active-display">
+            Active scene · {room.scene.title}
+          </span>
 
-            <div className="header-table">
-              <span className="header-label">Table</span>
-              <ParticipantStrip room={room} role="player" selfId={selfId} />
-            </div>
+          <div className="header-table">
+            <span className="header-label">Table</span>
+            <ParticipantStrip room={room} role="player" selfId={selfId} />
           </div>
 
           <div className="session-header-actions">

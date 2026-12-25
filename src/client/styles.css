@@ -1026,8 +1026,8 @@ input[type="file"]::file-selector-button {
 }
 
 .session-header-player {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "heading extras actions";
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "heading scene table actions";
 }
 
 .session-heading {
@@ -1041,21 +1041,6 @@ input[type="file"]::file-selector-button {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-
-.session-title-extras {
-  display: flex;
-  grid-area: extras;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  align-self: end;
-  justify-content: flex-end;
-  gap: 8px 14px;
-}
-
-.session-header-player .header-table {
-  margin-left: 0;
 }
 
 .session-heading h1 {
@@ -1084,6 +1069,9 @@ input[type="file"]::file-selector-button {
 }
 
 .scene-active-display {
+  grid-area: scene;
+  align-self: end;
+  justify-self: end;
   padding-bottom: 6px;
 }
 
@@ -1209,26 +1197,53 @@ input[type="file"]::file-selector-button {
   }
 }
 
-@container session-page (max-width: 900px) {
+@container session-page (max-width: 960px) {
+  .session-header-player {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "heading table actions"
+      "scene scene scene";
+  }
+
+  .session-header-player .scene-active-display {
+    justify-self: start;
+  }
+}
+
+@container session-page (max-width: 720px) {
   .session-header-player {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "heading actions"
-      "extras extras";
+      "scene table";
+  }
+
+  .session-header-player .scene-active-display,
+  .session-header-player .header-table {
+    align-self: start;
+  }
+
+  .session-header-player .header-table {
+    justify-self: end;
   }
 }
 
-@container session-page (max-width: 480px) {
+@container session-page (max-width: 520px) {
   .session-header-player {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "heading"
       "actions"
-      "extras";
+      "scene"
+      "table";
   }
 
   .session-header-player .session-header-actions {
     justify-self: start;
+  }
+
+  .session-header-player .header-table {
+    justify-self: end;
   }
 }
 
@@ -1371,10 +1386,6 @@ input[type="file"]::file-selector-button {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-}
-
-.session-header-player .header-table {
-  grid-area: auto;
 }
 
 .header-table .header-label {
