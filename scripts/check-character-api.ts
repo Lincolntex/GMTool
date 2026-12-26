@@ -98,6 +98,8 @@ function characterRow(
     level: input.level,
     traits: sheet.traits,
     evasion: sheet.evasion,
+    majorThreshold: sheet.damageThresholds.major,
+    severeThreshold: sheet.damageThresholds.severe,
     hpCurrent: sheet.hp.current,
     hpMax: sheet.hp.max,
     stressCurrent: sheet.stress.current,
@@ -152,7 +154,9 @@ async function checkCrudAndValidation(): Promise<void> {
     assert.equal(created.source, 'gm');
     assert.equal(created.selectable, false);
     assert.equal(created.imageUrl, IMAGE_URL);
-    assert.equal(created.evasion, 10);
+    assert.equal(created.evasion, 11);
+    assert.deepEqual(created.damageThresholds, { major: 6, severe: 12 });
+    assert.equal(created.proficiency, 1);
     assert.deepEqual(created.hp, { current: 5, max: 5 });
     assert.equal(created.armor.name, 'Gambeson Armor');
 
@@ -182,7 +186,8 @@ async function checkCrudAndValidation(): Promise<void> {
     assert.equal(updated.source, 'gm');
     assert.equal(updated.selectable, true);
     assert.equal(updated.imageUrl, null);
-    assert.equal(updated.evasion, 9);
+    assert.equal(updated.evasion, 8);
+    assert.deepEqual(updated.damageThresholds, { major: 8, severe: 16 });
     assert.deepEqual(updated.hp, { current: 7, max: 7 });
     assert.equal(updated.armor.name, 'Chainmail Armor');
 

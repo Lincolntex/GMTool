@@ -169,6 +169,8 @@ async function checkCampaignCopy(): Promise<void> {
       level: input.level,
       traits: sheet.traits,
       evasion: sheet.evasion,
+      majorThreshold: sheet.damageThresholds.major,
+      severeThreshold: sheet.damageThresholds.severe,
       hpCurrent: sheet.hp.current,
       hpMax: sheet.hp.max,
       stressCurrent: sheet.stress.current,

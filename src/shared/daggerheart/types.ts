@@ -45,6 +45,11 @@ export interface CharacterFeature {
   summary: string;
 }
 
+export interface CharacterDamageThresholds {
+  major: number;
+  severe: number;
+}
+
 /** Fields the creator and server accept when creating or editing a character. */
 export interface CharacterInput {
   name: string;
@@ -65,6 +70,8 @@ export interface CharacterSheetSnapshot {
   ruleset: CharacterRuleset;
   level: number;
   evasion: number;
+  damageThresholds: CharacterDamageThresholds;
+  proficiency: number;
   hp: CharacterVital;
   stress: CharacterVital;
   hope: CharacterVital;
@@ -114,6 +121,11 @@ export interface CharacterListItem extends PublicCharacterSummary {
 
 export interface GmCharacterListItem extends CharacterListItem {
   selectable: boolean;
+  level: number;
+  evasion: number;
+  damageThresholds: CharacterDamageThresholds;
+  proficiency: number;
+  equipment: CharacterEquipment;
 }
 
 export interface DaggerheartFeature {
@@ -179,12 +191,33 @@ export interface DaggerheartDomainCard {
   rulesText: string;
 }
 
+export type WeaponCategory = 'primary' | 'secondary';
+
+export type WeaponDamageType = 'physical' | 'magic' | 'physical-or-magic';
+
+export type WeaponBurden = 'one-handed' | 'two-handed';
+
+export interface DaggerheartWeapon {
+  id: string;
+  name: string;
+  ruleset: CharacterRuleset;
+  category: WeaponCategory;
+  trait: CharacterTrait;
+  range: string;
+  damage: string;
+  damageType: WeaponDamageType;
+  burden: WeaponBurden;
+  feature: string | null;
+}
+
 export interface DaggerheartArmor {
   id: string;
   name: string;
+  ruleset: CharacterRuleset;
   baseScore: number;
   majorThreshold: number;
   severeThreshold: number;
+  evasionModifier: number;
   feature: string | null;
 }
 
@@ -195,6 +228,7 @@ export interface DaggerheartCatalog {
   communities: DaggerheartCommunity[];
   domains: DaggerheartDomain[];
   cards: DaggerheartDomainCard[];
+  weapons: DaggerheartWeapon[];
   armor: DaggerheartArmor[];
 }
 

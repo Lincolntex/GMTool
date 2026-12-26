@@ -6,6 +6,7 @@ import {
   findClass,
   findCommunity,
   findSubclass,
+  proficiencyForLevel,
 } from './catalog';
 import type {
   CharacterExperience,
@@ -404,7 +405,12 @@ export function deriveCharacterSheet(
   return {
     ruleset: classRecord.ruleset,
     level: input.level,
-    evasion: classRecord.startingEvasion,
+    evasion: classRecord.startingEvasion + armor.evasionModifier,
+    damageThresholds: {
+      major: armor.majorThreshold + input.level,
+      severe: armor.severeThreshold + input.level,
+    },
+    proficiency: proficiencyForLevel(input.level),
     hp: { current: classRecord.startingHp, max: classRecord.startingHp },
     stress: { current: 0, max: PHASE_ONE_STRESS_MAX },
     hope: {

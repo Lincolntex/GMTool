@@ -14,6 +14,11 @@ import {
 } from '../lib/characters';
 import { CharacterAvatar } from './CharacterAvatar';
 import { rulesetLabel, TRAIT_LABELS } from './CharacterCreatorSteps';
+import {
+  DamageThresholds,
+  EquipmentStats,
+  ProficiencyTracker,
+} from './EquipmentStats';
 
 interface CharacterSheetProps {
   character: CampaignCharacter;
@@ -34,10 +39,10 @@ interface VitalTrackDefinition {
 }
 
 const VITAL_TRACKS: VitalTrackDefinition[] = [
+  { stat: 'armor', label: 'Armor', kind: 'shield', slots: 12 },
   { stat: 'hp', label: 'HP', kind: 'box', slots: 12 },
   { stat: 'stress', label: 'Stress', kind: 'box', slots: 12 },
   { stat: 'hope', label: 'Hope', kind: 'star', slots: 6 },
-  { stat: 'armor', label: 'Armor', kind: 'shield', slots: 12 },
 ];
 
 const CHARACTER_TRAIT_ORDER = [
@@ -302,6 +307,11 @@ export function CharacterSheet({
 
       <div className="vitals-overview">
         <Vital label="Evasion" value={String(character.evasion)} />
+        <DamageThresholds
+          major={character.damageThresholds.major}
+          severe={character.damageThresholds.severe}
+          level={character.level}
+        />
       </div>
 
       <div className="vital-tracks">
@@ -360,27 +370,12 @@ export function CharacterSheet({
       </section>
 
       <section className="sheet-section">
+        <ProficiencyTracker proficiency={character.proficiency} />
         <h4 className="sheet-heading">Equipment</h4>
-        <ul className="sheet-list">
-          <li>
-            <span>Primary weapon</span>
-            <span className="sheet-list-meta">
-              {character.equipment.primaryWeapon}
-            </span>
-          </li>
-          <li>
-            <span>Secondary weapon</span>
-            <span className="sheet-list-meta">
-              {character.equipment.secondaryWeapon ?? 'None'}
-            </span>
-          </li>
-          <li>
-            <span>Armor</span>
-            <span className="sheet-list-meta">
-              {character.equipment.armor}
-            </span>
-          </li>
-        </ul>
+        <EquipmentStats
+          equipment={character.equipment}
+          proficiency={character.proficiency}
+        />
       </section>
 
       {derived && derived.features.length > 0 ? (
