@@ -38,6 +38,7 @@ import {
   CharacterStepPills,
 } from '../components/CharacterCreatorSteps';
 import { CharacterAvatar } from '../components/CharacterAvatar';
+import { DamageThresholds, EquipmentStats } from '../components/EquipmentStats';
 import { participantApi } from '../lib/participantApi';
 import { getParticipantToken } from '../lib/storage';
 
@@ -462,22 +463,34 @@ function CreatorSummary({ draft }: { draft: CharacterDraft }) {
       </dl>
 
       {validation.sheet ? (
-        <div className="character-review-stats">
-          <span>Evasion {validation.sheet.evasion}</span>
-          <span>
-            HP {validation.sheet.hp.current}/{validation.sheet.hp.max}
-          </span>
-          <span>
-            Stress {validation.sheet.stress.current}/
-            {validation.sheet.stress.max}
-          </span>
-          <span>
-            Hope {validation.sheet.hope.current}/{validation.sheet.hope.max}
-          </span>
-          <span>
-            Armor {validation.sheet.armor.current}/{validation.sheet.armor.max}
-          </span>
-        </div>
+        <>
+          <div className="character-review-stats">
+            <span>Evasion {validation.sheet.evasion}</span>
+            <DamageThresholds
+              major={validation.sheet.damageThresholds.major}
+              severe={validation.sheet.damageThresholds.severe}
+              compact
+            />
+            <span>
+              HP {validation.sheet.hp.current}/{validation.sheet.hp.max}
+            </span>
+            <span>
+              Stress {validation.sheet.stress.current}/
+              {validation.sheet.stress.max}
+            </span>
+            <span>
+              Hope {validation.sheet.hope.current}/{validation.sheet.hope.max}
+            </span>
+            <span>
+              Armor {validation.sheet.armor.current}/{validation.sheet.armor.max}
+            </span>
+          </div>
+          <EquipmentStats
+            equipment={validation.sheet.equipment}
+            proficiency={validation.sheet.proficiency}
+            compact
+          />
+        </>
       ) : (
         <p className="muted small">
           Finish the name and two experiences to preview the sheet.

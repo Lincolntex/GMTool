@@ -18,6 +18,8 @@ interface ExpectedSheet {
   hp: number;
   armor: number;
   armorName: string;
+  majorThreshold: number;
+  severeThreshold: number;
   ruleset: CharacterRuleset;
   primaryWeapon: string;
   secondaryWeapon: string | null;
@@ -25,19 +27,23 @@ interface ExpectedSheet {
 
 const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
   'class:assassin': {
-    evasion: 12,
+    evasion: 13,
     hp: 5,
     armor: 3,
     armorName: 'Gambeson Armor',
+    majorThreshold: 6,
+    severeThreshold: 12,
     ruleset: 'hope-and-fear',
     primaryWeapon: 'Rapier',
     secondaryWeapon: 'Small Dagger',
   },
   'class:bard': {
-    evasion: 10,
+    evasion: 11,
     hp: 5,
     armor: 3,
     armorName: 'Gambeson Armor',
+    majorThreshold: 6,
+    severeThreshold: 12,
     ruleset: 'core',
     primaryWeapon: 'Rapier',
     secondaryWeapon: 'Small Dagger',
@@ -47,6 +53,8 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     hp: 6,
     armor: 3,
     armorName: 'Leather Armor',
+    majorThreshold: 7,
+    severeThreshold: 14,
     ruleset: 'hope-and-fear',
     primaryWeapon: 'Quarterstaff',
     secondaryWeapon: null,
@@ -56,15 +64,19 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     hp: 6,
     armor: 3,
     armorName: 'Leather Armor',
+    majorThreshold: 7,
+    severeThreshold: 14,
     ruleset: 'core',
     primaryWeapon: 'Shortstaff',
     secondaryWeapon: 'Round Shield',
   },
   'class:guardian': {
-    evasion: 9,
+    evasion: 8,
     hp: 7,
     armor: 4,
     armorName: 'Chainmail Armor',
+    majorThreshold: 8,
+    severeThreshold: 16,
     ruleset: 'core',
     primaryWeapon: 'Battleaxe',
     secondaryWeapon: null,
@@ -74,33 +86,41 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     hp: 6,
     armor: 3,
     armorName: 'Leather Armor',
+    majorThreshold: 7,
+    severeThreshold: 14,
     ruleset: 'core',
     primaryWeapon: 'Shortbow',
     secondaryWeapon: null,
   },
   'class:rogue': {
-    evasion: 12,
+    evasion: 13,
     hp: 6,
     armor: 3,
     armorName: 'Gambeson Armor',
+    majorThreshold: 6,
+    severeThreshold: 12,
     ruleset: 'core',
     primaryWeapon: 'Dagger',
     secondaryWeapon: 'Small Dagger',
   },
   'class:seraph': {
-    evasion: 9,
+    evasion: 8,
     hp: 7,
     armor: 4,
     armorName: 'Chainmail Armor',
+    majorThreshold: 8,
+    severeThreshold: 16,
     ruleset: 'core',
     primaryWeapon: 'Hallowed Axe',
     secondaryWeapon: 'Round Shield',
   },
   'class:sorcerer': {
-    evasion: 10,
+    evasion: 11,
     hp: 6,
     armor: 3,
     armorName: 'Gambeson Armor',
+    majorThreshold: 6,
+    severeThreshold: 12,
     ruleset: 'core',
     primaryWeapon: 'Dualstaff',
     secondaryWeapon: null,
@@ -110,24 +130,30 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     hp: 5,
     armor: 3,
     armorName: 'Leather Armor',
+    majorThreshold: 7,
+    severeThreshold: 14,
     ruleset: 'hope-and-fear',
     primaryWeapon: 'Scepter',
     secondaryWeapon: null,
   },
   'class:warrior': {
-    evasion: 11,
+    evasion: 10,
     hp: 6,
     armor: 4,
     armorName: 'Chainmail Armor',
+    majorThreshold: 8,
+    severeThreshold: 16,
     ruleset: 'core',
     primaryWeapon: 'Longsword',
     secondaryWeapon: null,
   },
   'class:witch': {
-    evasion: 10,
+    evasion: 11,
     hp: 6,
     armor: 3,
     armorName: 'Gambeson Armor',
+    majorThreshold: 6,
+    severeThreshold: 12,
     ruleset: 'hope-and-fear',
     primaryWeapon: 'Dualstaff',
     secondaryWeapon: null,
@@ -137,6 +163,8 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     hp: 5,
     armor: 3,
     armorName: 'Leather Armor',
+    majorThreshold: 7,
+    severeThreshold: 14,
     ruleset: 'core',
     primaryWeapon: 'Greatstaff',
     secondaryWeapon: null,
@@ -242,6 +270,15 @@ function checkDerivation(): void {
       { current: 2, max: 6 },
       `${classId} Hope`,
     );
+    assert.deepEqual(
+      sheet.damageThresholds,
+      {
+        major: expected.majorThreshold,
+        severe: expected.severeThreshold,
+      },
+      `${classId} damage thresholds`,
+    );
+    assert.equal(sheet.proficiency, 1, `${classId} proficiency`);
     assert.deepEqual(
       sheet.armor,
       {

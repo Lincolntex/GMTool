@@ -5,6 +5,7 @@ import { api } from '../lib/api';
 import { characterSummaryLine } from '../lib/characters';
 import { CharacterAvatar } from './CharacterAvatar';
 import { CharacterEditorDialog } from './CharacterEditorDialog';
+import { DamageThresholds, EquipmentStats } from './EquipmentStats';
 
 interface CharacterSectionProps {
   campaignId: string | null;
@@ -210,6 +211,19 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
                   <p className="character-row-meta">
                     {characterSummaryLine(item)}
                   </p>
+                  <div className="character-row-stats">
+                    <span>Evasion {item.evasion}</span>
+                    <DamageThresholds
+                      major={item.damageThresholds.major}
+                      severe={item.damageThresholds.severe}
+                      compact
+                    />
+                  </div>
+                  <EquipmentStats
+                    equipment={item.equipment}
+                    proficiency={item.proficiency}
+                    compact
+                  />
                   {item.assignedTo ? (
                     <p className="character-row-assignment">
                       Selected by {item.assignedTo.participantName} in the live

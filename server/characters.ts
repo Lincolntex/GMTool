@@ -5,8 +5,11 @@ import {
   isValidCharacterImageUrl,
   validateCharacterInput,
 } from '../src/shared/daggerheart/derive';
+import { proficiencyForLevel } from '../src/shared/daggerheart/catalog';
 import type {
   CampaignCharacter,
+  CharacterDamageThresholds,
+  CharacterEquipment,
   CharacterInput,
   CharacterRuleset,
   CharacterSource,
@@ -20,6 +23,10 @@ export const MAX_CHARACTERS_PER_CAMPAIGN = 100;
 
 export type CampaignCharacterSummary = PublicCharacterSummary & {
   selectable: boolean;
+  evasion: number;
+  damageThresholds: CharacterDamageThresholds;
+  proficiency: number;
+  equipment: CharacterEquipment;
 };
 
 export class CharacterServiceError extends Error {
@@ -48,6 +55,11 @@ function mapCharacter(
     level: row.level,
     traits: row.traits,
     evasion: row.evasion,
+    damageThresholds: {
+      major: row.majorThreshold,
+      severe: row.severeThreshold,
+    },
+    proficiency: proficiencyForLevel(row.level),
     hp: { current: row.hpCurrent, max: row.hpMax },
     stress: { current: row.stressCurrent, max: row.stressMax },
     hope: { current: row.hopeCurrent, max: row.hopeMax },
@@ -80,6 +92,13 @@ function mapSummary(
     imageUrl: row.imageUrl,
     source: row.source,
     selectable: row.selectable,
+    evasion: row.evasion,
+    damageThresholds: {
+      major: row.majorThreshold,
+      severe: row.severeThreshold,
+    },
+    proficiency: proficiencyForLevel(row.level),
+    equipment: row.equipment,
   };
 }
 
@@ -151,6 +170,8 @@ function characterValues(
     level: input.level,
     traits: sheet.traits,
     evasion: sheet.evasion,
+    majorThreshold: sheet.damageThresholds.major,
+    severeThreshold: sheet.damageThresholds.severe,
     hpCurrent: sheet.hp.current,
     hpMax: sheet.hp.max,
     stressCurrent: sheet.stress.current,

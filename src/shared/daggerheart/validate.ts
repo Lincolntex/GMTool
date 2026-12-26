@@ -97,6 +97,7 @@ export function validateDaggerheartCatalog(
     ['communities', catalog.communities],
     ['domains', catalog.domains],
     ['cards', catalog.cards],
+    ['weapons', catalog.weapons],
     ['armor', catalog.armor],
   ];
 
@@ -182,12 +183,25 @@ export function validateDaggerheartCatalog(
 
     if (!isNonEmptyString(classRecord.suggestedEquipment.primaryWeapon)) {
       addIssue(path, 'Suggested primary weapon is required.');
+    } else if (
+      !catalog.weapons.some(
+        (entry) => entry.name === classRecord.suggestedEquipment.primaryWeapon,
+      )
+    ) {
+      addIssue(path, 'Suggested primary weapon is not in the catalog.');
     }
     if (
       classRecord.suggestedEquipment.secondaryWeapon !== null &&
       !isNonEmptyString(classRecord.suggestedEquipment.secondaryWeapon)
     ) {
       addIssue(path, 'Suggested secondary weapon must be a name or null.');
+    } else if (
+      classRecord.suggestedEquipment.secondaryWeapon !== null &&
+      !catalog.weapons.some(
+        (entry) => entry.name === classRecord.suggestedEquipment.secondaryWeapon,
+      )
+    ) {
+      addIssue(path, 'Suggested secondary weapon is not in the catalog.');
     }
     if (!isNonEmptyString(classRecord.hopeFeature.name)) {
       addIssue(path, 'Hope feature name is required.');
@@ -293,6 +307,35 @@ export function validateDaggerheartCatalog(
     }
   }
 
+  for (const weapon of catalog.weapons) {
+    const path = `weapons[${weapon.id}]`;
+    if (!isNonEmptyString(weapon.name)) {
+      addIssue(path, 'Weapon name is required.');
+    }
+    if (weapon.category !== 'primary' && weapon.category !== 'secondary') {
+      addIssue(path, 'Weapon category must be primary or secondary.');
+    }
+    if (!isNonEmptyString(weapon.range)) {
+      addIssue(path, 'Weapon range is required.');
+    }
+    if (!isNonEmptyString(weapon.damage)) {
+      addIssue(path, 'Weapon damage is required.');
+    }
+    if (
+      weapon.damageType !== 'physical' &&
+      weapon.damageType !== 'magic' &&
+      weapon.damageType !== 'physical-or-magic'
+    ) {
+      addIssue(path, 'Weapon damage type is invalid.');
+    }
+    if (weapon.burden !== 'one-handed' && weapon.burden !== 'two-handed') {
+      addIssue(path, 'Weapon burden must be one-handed or two-handed.');
+    }
+    if (!CHARACTER_TRAIT_KEYS.includes(weapon.trait)) {
+      addIssue(path, 'Weapon trait is invalid.');
+    }
+  }
+
   for (const armor of catalog.armor) {
     const path = `armor[${armor.id}]`;
     if (!isNonEmptyString(armor.name)) {
@@ -307,6 +350,12 @@ export function validateDaggerheartCatalog(
       armor.majorThreshold >= armor.severeThreshold
     ) {
       addIssue(path, 'Severe threshold must be greater than major threshold.');
+    }
+    if (!Number.isInteger(armor.evasionModifier)) {
+      addIssue(path, 'Armor Evasion modifier must be an integer.');
+    }
+    if (armor.ruleset !== 'core' && armor.ruleset !== 'hope-and-fear') {
+      addIssue(path, 'Armor ruleset is invalid.');
     }
   }
 

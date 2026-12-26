@@ -133,6 +133,8 @@ export const campaignCharacters = pgTable(
     level: integer('level').notNull().default(1),
     traits: jsonb('traits').$type<CharacterTraits>().notNull(),
     evasion: integer('evasion').notNull(),
+    majorThreshold: integer('major_threshold').notNull().default(0),
+    severeThreshold: integer('severe_threshold').notNull().default(0),
     hpCurrent: integer('hp_current').notNull(),
     hpMax: integer('hp_max').notNull(),
     stressCurrent: integer('stress_current').notNull(),

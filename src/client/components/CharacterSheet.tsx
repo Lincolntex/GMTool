@@ -14,6 +14,7 @@ import {
 } from '../lib/characters';
 import { CharacterAvatar } from './CharacterAvatar';
 import { rulesetLabel, TRAIT_LABELS } from './CharacterCreatorSteps';
+import { DamageThresholds, EquipmentStats } from './EquipmentStats';
 
 interface CharacterSheetProps {
   character: CampaignCharacter;
@@ -302,6 +303,10 @@ export function CharacterSheet({
 
       <div className="vitals-overview">
         <Vital label="Evasion" value={String(character.evasion)} />
+        <DamageThresholds
+          major={character.damageThresholds.major}
+          severe={character.damageThresholds.severe}
+        />
       </div>
 
       <div className="vital-tracks">
@@ -361,26 +366,10 @@ export function CharacterSheet({
 
       <section className="sheet-section">
         <h4 className="sheet-heading">Equipment</h4>
-        <ul className="sheet-list">
-          <li>
-            <span>Primary weapon</span>
-            <span className="sheet-list-meta">
-              {character.equipment.primaryWeapon}
-            </span>
-          </li>
-          <li>
-            <span>Secondary weapon</span>
-            <span className="sheet-list-meta">
-              {character.equipment.secondaryWeapon ?? 'None'}
-            </span>
-          </li>
-          <li>
-            <span>Armor</span>
-            <span className="sheet-list-meta">
-              {character.equipment.armor}
-            </span>
-          </li>
-        </ul>
+        <EquipmentStats
+          equipment={character.equipment}
+          proficiency={character.proficiency}
+        />
       </section>
 
       {derived && derived.features.length > 0 ? (
