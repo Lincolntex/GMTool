@@ -4204,27 +4204,28 @@ input[type="file"]::file-selector-button {
 }
 
 .proficiency-tracker-ticks {
-  display: flex;
+  display: grid;
   flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
   min-width: 60px;
-  padding: 0 2px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .proficiency-tick {
   display: block;
-  width: 4px;
-  height: 10px;
-  border-radius: 999px 999px 0 0;
-  background: rgba(146, 160, 178, 0.28);
+  height: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
 .proficiency-tick.is-filled {
-  background: var(--accent-strong);
-  box-shadow: 0 0 6px rgba(216, 173, 87, 0.55);
+  border-color: rgba(245, 215, 110, 0.55);
+  background: linear-gradient(180deg, #f5d76e, #d8ad57);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 6px rgba(216, 173, 87, 0.45);
 }
 
 .proficiency-tracker-value {
@@ -4244,8 +4245,8 @@ input[type="file"]::file-selector-button {
 }
 
 .proficiency-tracker.is-compact .proficiency-tick {
-  width: 3px;
-  height: 8px;
+  height: 10px;
+  border-radius: 2px;
 }
 
 .proficiency-tracker.is-compact .proficiency-tracker-value {
