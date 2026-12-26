@@ -23,6 +23,7 @@ export const MAX_CHARACTERS_PER_CAMPAIGN = 100;
 
 export type CampaignCharacterSummary = PublicCharacterSummary & {
   selectable: boolean;
+  level: number;
   evasion: number;
   damageThresholds: CharacterDamageThresholds;
   proficiency: number;
@@ -92,6 +93,7 @@ function mapSummary(
     imageUrl: row.imageUrl,
     source: row.source,
     selectable: row.selectable,
+    level: row.level,
     evasion: row.evasion,
     damageThresholds: {
       major: row.majorThreshold,

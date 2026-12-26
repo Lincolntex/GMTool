@@ -35,10 +35,10 @@ interface VitalTrackDefinition {
 }
 
 const VITAL_TRACKS: VitalTrackDefinition[] = [
+  { stat: 'armor', label: 'Armor', kind: 'shield', slots: 12 },
   { stat: 'hp', label: 'HP', kind: 'box', slots: 12 },
   { stat: 'stress', label: 'Stress', kind: 'box', slots: 12 },
   { stat: 'hope', label: 'Hope', kind: 'star', slots: 6 },
-  { stat: 'armor', label: 'Armor', kind: 'shield', slots: 12 },
 ];
 
 const CHARACTER_TRAIT_ORDER = [
@@ -306,6 +306,7 @@ export function CharacterSheet({
         <DamageThresholds
           major={character.damageThresholds.major}
           severe={character.damageThresholds.severe}
+          level={character.level}
         />
       </div>
 

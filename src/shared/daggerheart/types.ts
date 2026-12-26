@@ -121,6 +121,7 @@ export interface CharacterListItem extends PublicCharacterSummary {
 
 export interface GmCharacterListItem extends CharacterListItem {
   selectable: boolean;
+  level: number;
   evasion: number;
   damageThresholds: CharacterDamageThresholds;
   proficiency: number;

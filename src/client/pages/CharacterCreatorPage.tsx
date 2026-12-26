@@ -469,8 +469,12 @@ function CreatorSummary({ draft }: { draft: CharacterDraft }) {
             <DamageThresholds
               major={validation.sheet.damageThresholds.major}
               severe={validation.sheet.damageThresholds.severe}
+              level={validation.sheet.level}
               compact
             />
+            <span>
+              Armor {validation.sheet.armor.current}/{validation.sheet.armor.max}
+            </span>
             <span>
               HP {validation.sheet.hp.current}/{validation.sheet.hp.max}
             </span>
@@ -480,9 +484,6 @@ function CreatorSummary({ draft }: { draft: CharacterDraft }) {
             </span>
             <span>
               Hope {validation.sheet.hope.current}/{validation.sheet.hope.max}
-            </span>
-            <span>
-              Armor {validation.sheet.armor.current}/{validation.sheet.armor.max}
             </span>
           </div>
           <EquipmentStats

@@ -443,8 +443,13 @@ export function CharacterDetailsStep({
               <DamageThresholds
                 major={validation.sheet.damageThresholds.major}
                 severe={validation.sheet.damageThresholds.severe}
+                level={validation.sheet.level}
                 compact
               />
+              <span>
+                Armor {validation.sheet.armor.current}/
+                {validation.sheet.armor.max} · {validation.sheet.armor.name}
+              </span>
               <span>
                 HP {validation.sheet.hp.current}/{validation.sheet.hp.max}
               </span>
@@ -455,10 +460,6 @@ export function CharacterDetailsStep({
               <span>
                 Hope {validation.sheet.hope.current}/
                 {validation.sheet.hope.max}
-              </span>
-              <span>
-                Armor {validation.sheet.armor.current}/
-                {validation.sheet.armor.max} · {validation.sheet.armor.name}
               </span>
             </div>
             <EquipmentStats

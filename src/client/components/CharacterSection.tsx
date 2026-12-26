@@ -216,6 +216,7 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
                     <DamageThresholds
                       major={item.damageThresholds.major}
                       severe={item.damageThresholds.severe}
+                      level={item.level}
                       compact
                     />
                   </div>

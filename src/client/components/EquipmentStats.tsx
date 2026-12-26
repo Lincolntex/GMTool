@@ -39,40 +39,73 @@ function evadeModifierLabel(modifier: number): string {
 export function DamageThresholds({
   major,
   severe,
+  level,
   compact = false,
 }: {
   major: number;
   severe: number;
+  level?: number;
   compact?: boolean;
 }) {
+  const minorRange = `0–${Math.max(major - 1, 0)}`;
+  const majorRange = `${major}–${Math.max(severe - 1, major)}`;
+  const severeRange = `${severe}+`;
+  const ariaLabel = `Damage thresholds: Minor ${minorRange}, Major ${majorRange}, Severe ${severeRange}`;
+
   if (compact) {
     return (
-      <span
-        className="damage-thresholds-compact"
-        aria-label={`Damage thresholds: Major ${major}, Severe ${severe}`}
-      >
+      <span className="damage-thresholds-compact" aria-label={ariaLabel}>
         <span className="header-label">Damage thresholds</span>
-        <strong>Major {major}</strong>
-        <strong>Severe {severe}</strong>
+        <span className="damage-threshold-mini is-minor">
+          <small>Minor</small>
+          <strong>{minorRange}</strong>
+        </span>
+        <span className="damage-threshold-mini is-major">
+          <small>Major</small>
+          <strong>{majorRange}</strong>
+        </span>
+        <span className="damage-threshold-mini is-severe">
+          <small>Severe</small>
+          <strong>{severeRange}</strong>
+        </span>
       </span>
     );
   }
 
   return (
-    <div
-      className="damage-thresholds"
-      aria-label={`Damage thresholds: Major ${major}, Severe ${severe}`}
-    >
-      <span className="vital-label">Damage thresholds</span>
-      <div className="damage-threshold-values">
-        <span className="damage-threshold">
-          <small>Major</small>
-          <strong>{major}</strong>
-        </span>
-        <span className="damage-threshold">
-          <small>Severe</small>
-          <strong>{severe}</strong>
-        </span>
+    <div className="damage-thresholds" aria-label={ariaLabel}>
+      <div className="damage-thresholds-head">
+        <span className="vital-label">Damage thresholds</span>
+        {typeof level === 'number' ? (
+          <span className="damage-thresholds-note">
+            Includes level +{level}
+          </span>
+        ) : null}
+      </div>
+      <div className="damage-threshold-track">
+        <div className="damage-threshold-segment is-minor">
+          <span className="damage-threshold-banner">
+            <strong>Minor damage</strong>
+            <small>{minorRange}</small>
+          </span>
+          <span className="damage-threshold-caption">Mark 1 HP</span>
+        </div>
+        <span className="damage-threshold-arrow" aria-hidden="true" />
+        <div className="damage-threshold-segment is-major">
+          <span className="damage-threshold-banner">
+            <strong>Major damage</strong>
+            <small>{majorRange}</small>
+          </span>
+          <span className="damage-threshold-caption">Mark 2 HP</span>
+        </div>
+        <span className="damage-threshold-arrow" aria-hidden="true" />
+        <div className="damage-threshold-segment is-severe">
+          <span className="damage-threshold-banner">
+            <strong>Severe damage</strong>
+            <small>{severeRange}</small>
+          </span>
+          <span className="damage-threshold-caption">Mark 3 HP</span>
+        </div>
       </div>
     </div>
   );
@@ -132,7 +165,6 @@ function WeaponEquipmentItem({
               label="Burden"
               value={BURDEN_LABELS[weapon.burden]}
             />
-            <EquipmentChip label="Proficiency" value={`×${proficiency}`} />
           </div>
           {weapon.feature ? (
             <p className="equipment-feature">{weapon.feature}</p>
@@ -180,6 +212,26 @@ function ArmorEquipmentItem({
   );
 }
 
+function ProficiencyTracker({ proficiency }: { proficiency: number }) {
+  const clamped = Math.min(Math.max(proficiency, 1), 6);
+
+  return (
+    <div
+      className="proficiency-tracker"
+      aria-label={`Proficiency ×${proficiency}`}
+    >
+      <span className="proficiency-tracker-label">Proficiency</span>
+      <span className="proficiency-tracker-rail" aria-hidden="true">
+        <span
+          className="proficiency-tracker-fill"
+          style={{ width: `${(clamped / 6) * 100}%` }}
+        />
+      </span>
+      <strong className="proficiency-tracker-value">×{proficiency}</strong>
+    </div>
+  );
+}
+
 export function EquipmentStats({
   equipment,
   proficiency,
@@ -196,29 +248,32 @@ export function EquipmentStats({
   const armor = findArmorByName(equipment.armor);
 
   return (
-    <ul className={compact ? 'equipment-stats is-compact' : 'equipment-stats'}>
-      <WeaponEquipmentItem
-        kind="Primary weapon"
-        name={equipment.primaryWeapon}
-        weapon={primaryWeapon}
-        proficiency={proficiency}
-      />
-      {equipment.secondaryWeapon ? (
+    <div className={compact ? 'equipment-block is-compact' : 'equipment-block'}>
+      <ProficiencyTracker proficiency={proficiency} />
+      <ul className={compact ? 'equipment-stats is-compact' : 'equipment-stats'}>
         <WeaponEquipmentItem
-          kind="Secondary weapon"
-          name={equipment.secondaryWeapon}
-          weapon={secondaryWeapon}
+          kind="Primary weapon"
+          name={equipment.primaryWeapon}
+          weapon={primaryWeapon}
           proficiency={proficiency}
         />
-      ) : (
-        <li className="equipment-item">
-          <div className="equipment-item-head">
-            <span className="equipment-item-kind">Secondary weapon</span>
-            <strong className="equipment-item-name">None</strong>
-          </div>
-        </li>
-      )}
-      <ArmorEquipmentItem name={equipment.armor} armor={armor} />
-    </ul>
+        {equipment.secondaryWeapon ? (
+          <WeaponEquipmentItem
+            kind="Secondary weapon"
+            name={equipment.secondaryWeapon}
+            weapon={secondaryWeapon}
+            proficiency={proficiency}
+          />
+        ) : (
+          <li className="equipment-item">
+            <div className="equipment-item-head">
+              <span className="equipment-item-kind">Secondary weapon</span>
+              <strong className="equipment-item-name">None</strong>
+            </div>
+          </li>
+        )}
+        <ArmorEquipmentItem name={equipment.armor} armor={armor} />
+      </ul>
+    </div>
   );
 }
