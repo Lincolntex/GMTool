@@ -5,7 +5,11 @@ import { api } from '../lib/api';
 import { characterSummaryLine } from '../lib/characters';
 import { CharacterAvatar } from './CharacterAvatar';
 import { CharacterEditorDialog } from './CharacterEditorDialog';
-import { DamageThresholds, EquipmentStats } from './EquipmentStats';
+import {
+  DamageThresholds,
+  EquipmentStats,
+  ProficiencyTracker,
+} from './EquipmentStats';
 
 interface CharacterSectionProps {
   campaignId: string | null;
@@ -220,6 +224,10 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
                       compact
                     />
                   </div>
+                  <ProficiencyTracker
+                    proficiency={item.proficiency}
+                    compact
+                  />
                   <EquipmentStats
                     equipment={item.equipment}
                     proficiency={item.proficiency}

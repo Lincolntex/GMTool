@@ -14,7 +14,11 @@ import {
 } from '../lib/characters';
 import { CharacterAvatar } from './CharacterAvatar';
 import { rulesetLabel, TRAIT_LABELS } from './CharacterCreatorSteps';
-import { DamageThresholds, EquipmentStats } from './EquipmentStats';
+import {
+  DamageThresholds,
+  EquipmentStats,
+  ProficiencyTracker,
+} from './EquipmentStats';
 
 interface CharacterSheetProps {
   character: CampaignCharacter;
@@ -366,6 +370,7 @@ export function CharacterSheet({
       </section>
 
       <section className="sheet-section">
+        <ProficiencyTracker proficiency={character.proficiency} />
         <h4 className="sheet-heading">Equipment</h4>
         <EquipmentStats
           equipment={character.equipment}

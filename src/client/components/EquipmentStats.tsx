@@ -212,20 +212,39 @@ function ArmorEquipmentItem({
   );
 }
 
-function ProficiencyTracker({ proficiency }: { proficiency: number }) {
-  const clamped = Math.min(Math.max(proficiency, 1), 6);
+const MAX_PROFICIENCY_TICKS = 6;
+
+export function ProficiencyTracker({
+  proficiency,
+  compact = false,
+}: {
+  proficiency: number;
+  compact?: boolean;
+}) {
+  const filled = Math.min(
+    Math.max(Math.floor(proficiency), 0),
+    MAX_PROFICIENCY_TICKS,
+  );
 
   return (
     <div
-      className="proficiency-tracker"
-      aria-label={`Proficiency ×${proficiency}`}
+      className={
+        compact ? 'proficiency-tracker is-compact' : 'proficiency-tracker'
+      }
+      aria-label={`Proficiency ×${proficiency}: ${proficiency} damage dice`}
     >
       <span className="proficiency-tracker-label">Proficiency</span>
-      <span className="proficiency-tracker-rail" aria-hidden="true">
-        <span
-          className="proficiency-tracker-fill"
-          style={{ width: `${(clamped / 6) * 100}%` }}
-        />
+      <span className="proficiency-tracker-ticks" aria-hidden="true">
+        {Array.from({ length: MAX_PROFICIENCY_TICKS }, (_, index) => (
+          <span
+            className={
+              index < filled
+                ? 'proficiency-tick is-filled'
+                : 'proficiency-tick'
+            }
+            key={index}
+          />
+        ))}
       </span>
       <strong className="proficiency-tracker-value">×{proficiency}</strong>
     </div>
@@ -249,7 +268,6 @@ export function EquipmentStats({
 
   return (
     <div className={compact ? 'equipment-block is-compact' : 'equipment-block'}>
-      <ProficiencyTracker proficiency={proficiency} />
       <ul className={compact ? 'equipment-stats is-compact' : 'equipment-stats'}>
         <WeaponEquipmentItem
           kind="Primary weapon"

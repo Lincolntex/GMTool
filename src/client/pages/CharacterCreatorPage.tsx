@@ -38,7 +38,11 @@ import {
   CharacterStepPills,
 } from '../components/CharacterCreatorSteps';
 import { CharacterAvatar } from '../components/CharacterAvatar';
-import { DamageThresholds, EquipmentStats } from '../components/EquipmentStats';
+import {
+  DamageThresholds,
+  EquipmentStats,
+  ProficiencyTracker,
+} from '../components/EquipmentStats';
 import { participantApi } from '../lib/participantApi';
 import { getParticipantToken } from '../lib/storage';
 
@@ -486,6 +490,10 @@ function CreatorSummary({ draft }: { draft: CharacterDraft }) {
               Hope {validation.sheet.hope.current}/{validation.sheet.hope.max}
             </span>
           </div>
+          <ProficiencyTracker
+            proficiency={validation.sheet.proficiency}
+            compact
+          />
           <EquipmentStats
             equipment={validation.sheet.equipment}
             proficiency={validation.sheet.proficiency}

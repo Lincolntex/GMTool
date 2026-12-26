@@ -10,7 +10,11 @@ import {
   validateDraft,
   type CharacterDraft,
 } from '../lib/characters';
-import { DamageThresholds, EquipmentStats } from './EquipmentStats';
+import {
+  DamageThresholds,
+  EquipmentStats,
+  ProficiencyTracker,
+} from './EquipmentStats';
 
 export const TRAIT_LABELS: Record<CharacterTrait, string> = {
   agility: 'Agility',
@@ -462,6 +466,10 @@ export function CharacterDetailsStep({
                 {validation.sheet.hope.max}
               </span>
             </div>
+            <ProficiencyTracker
+              proficiency={validation.sheet.proficiency}
+              compact
+            />
             <EquipmentStats
               equipment={validation.sheet.equipment}
               proficiency={validation.sheet.proficiency}

@@ -4203,22 +4203,28 @@ input[type="file"]::file-selector-button {
   text-transform: uppercase;
 }
 
-.proficiency-tracker-rail {
+.proficiency-tracker-ticks {
+  display: flex;
   flex: 1;
-  min-width: 40px;
-  height: 8px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 60px;
+  padding: 0 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.proficiency-tracker-fill {
+.proficiency-tick {
   display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #d8ad57, #f5d76e);
-  box-shadow: 0 0 8px rgba(216, 173, 87, 0.35);
+  width: 4px;
+  height: 10px;
+  border-radius: 999px 999px 0 0;
+  background: rgba(146, 160, 178, 0.28);
+}
+
+.proficiency-tick.is-filled {
+  background: var(--accent-strong);
+  box-shadow: 0 0 6px rgba(216, 173, 87, 0.55);
 }
 
 .proficiency-tracker-value {
@@ -4228,20 +4234,21 @@ input[type="file"]::file-selector-button {
   font-variant-numeric: tabular-nums;
 }
 
-.equipment-block.is-compact .proficiency-tracker {
+.proficiency-tracker.is-compact {
   gap: 6px;
   padding: 3px 7px;
 }
 
-.equipment-block.is-compact .proficiency-tracker-label {
+.proficiency-tracker.is-compact .proficiency-tracker-label {
   font-size: 0.56rem;
 }
 
-.equipment-block.is-compact .proficiency-tracker-rail {
-  height: 6px;
+.proficiency-tracker.is-compact .proficiency-tick {
+  width: 3px;
+  height: 8px;
 }
 
-.equipment-block.is-compact .proficiency-tracker-value {
+.proficiency-tracker.is-compact .proficiency-tracker-value {
   font-size: 0.72rem;
 }
 
@@ -4349,8 +4356,9 @@ input[type="file"]::file-selector-button {
   font-size: 0.78rem;
 }
 
-.character-review .equipment-stats,
-.creator-summary .equipment-stats {
+.character-review .proficiency-tracker,
+.creator-summary .proficiency-tracker,
+.character-row .proficiency-tracker {
   margin-top: 6px;
 }
 
