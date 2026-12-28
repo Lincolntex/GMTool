@@ -38,6 +38,15 @@ import {
   type Room,
 } from './rooms';
 import {
+  InventoryServiceError,
+  createInventoryItem,
+  deleteInventoryItem,
+  listRoomInventory,
+  transferInventoryItem,
+  updateInventoryItem,
+  type InventoryActor,
+} from './inventory';
+import {
   copyCampaign,
   createCampaign,
   deleteCampaign,
@@ -145,6 +154,28 @@ function broadcastParticipantsAndTokens(room: Room): void {
     gmConnected: Boolean(room.gmSocketId),
   });
   io.to(room.id).emit('tokens:changed', publicTokens(room));
+}
+
+function activeRoomForGmRequest(req: Request, res: Response): Room | null {
+  const room = getActiveRoom();
+  if (!room || room.id !== req.params.id || room.ended) {
+    res.status(404).json({ error: 'Session not found or already ended.' });
+    return null;
+  }
+  return room;
+}
+
+function broadcastInventoryChanged(room: Room, reason: string): void {
+  io.to(room.id).emit('inventory:changed', { reason });
+}
+
+function inventoryActorFromContext(
+  participant: { character: { id: string } | null } | null,
+  gmReader: boolean,
+): InventoryActor {
+  return gmReader
+    ? { gm: true, characterId: null }
+    : { gm: false, characterId: participant?.character?.id ?? null };
 }
 
 app.get(
@@ -708,6 +739,82 @@ app.put(
   }),
 );
 
+app.get(
+  '/api/rooms/:id/inventory',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const inventory = await listRoomInventory(
+      room,
+      inventoryActorFromContext(participant, gmReader),
+    );
+    res.json({ inventory });
+  }),
+);
+
+app.post(
+  '/api/rooms/:id/inventory/items',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const room = activeRoomForGmRequest(req, res);
+    if (!room) return;
+    const item = await createInventoryItem(room, req.body, {
+      gm: true,
+      characterId: null,
+    });
+    broadcastInventoryChanged(room, 'created');
+    res.status(201).json({ item });
+  }),
+);
+
+app.put(
+  '/api/rooms/:id/inventory/items/:itemId',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const room = activeRoomForGmRequest(req, res);
+    if (!room) return;
+    const item = await updateInventoryItem(
+      room,
+      req.params.itemId,
+      req.body,
+      { gm: true, characterId: null },
+    );
+    broadcastInventoryChanged(room, 'updated');
+    res.json({ item });
+  }),
+);
+
+app.delete(
+  '/api/rooms/:id/inventory/items/:itemId',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const item = await deleteInventoryItem(
+      room,
+      req.params.itemId,
+      inventoryActorFromContext(participant, gmReader),
+    );
+    broadcastInventoryChanged(room, 'deleted');
+    res.json({ ok: true, item });
+  }),
+);
+
+app.post(
+  '/api/rooms/:id/inventory/items/:itemId/transfer',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const item = await transferInventoryItem(
+      room,
+      req.params.itemId,
+      req.body,
+      inventoryActorFromContext(participant, gmReader),
+    );
+    broadcastInventoryChanged(room, 'transferred');
+    res.json({ item });
+  }),
+);
+
 app.put(
   '/api/rooms/:id/character',
   requireParticipant,
@@ -931,6 +1038,10 @@ app.use(
       return;
     }
     if (error instanceof CharacterServiceError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    if (error instanceof InventoryServiceError) {
       res.status(error.status).json({ error: error.message });
       return;
     }

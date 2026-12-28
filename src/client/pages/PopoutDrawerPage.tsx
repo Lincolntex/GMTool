@@ -22,6 +22,7 @@ type AuthState = 'checking' | 'ready' | 'error';
 const DRAWER_LABELS: Record<PopoutDrawer, string> = {
   left: 'Session drawer',
   notes: 'Notes',
+  inventory: 'Inventory',
   stats: 'Stats',
 };
 
@@ -256,6 +257,7 @@ export function PopoutDrawerPage() {
         placingTokenId={null}
         sceneBusy={false}
         charactersVersion={bridge.charactersVersion}
+        inventoryVersion={bridge.inventoryVersion}
         connected={bridge.mainSocketConnected}
         onStartPlacement={relayStartPlacement}
         onCreateToken={relayCreateToken}

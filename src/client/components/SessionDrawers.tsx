@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowSquareIn,
   ArrowSquareOut,
+  Backpack,
   Cards,
   Image as ImageIcon,
   Notebook,
@@ -49,6 +50,7 @@ import { CharacterImageField } from './CharacterImageField';
 import { CharacterSheet } from './CharacterSheet';
 import { CharacterTokenFace } from './CharacterTokenFace';
 import { DrawerResizeHandle } from './DrawerResizeHandle';
+import { InventoryDrawer } from './InventoryDrawer';
 import { SessionNavButton } from './SessionNavButton';
 import { SessionNotes } from './SessionNotes';
 import { TokenGlyph } from './ShapeIcon';
@@ -76,6 +78,7 @@ interface SessionDrawersProps {
   placingTokenId: string | null;
   sceneBusy: boolean;
   charactersVersion: number;
+  inventoryVersion: number;
   connected?: boolean;
   onStartPlacement: (tokenId: string) => void;
   onCreateToken: (kind: 'enemy' | 'npc', name: string) => void;
@@ -101,6 +104,7 @@ const PLAYER_LEFT_TABS: SessionNavItem[] = [
 
 const RIGHT_TABS: SessionNavItem[] = [
   { id: 'notes', label: 'Notes', icon: Notebook, shortcut: 'N' },
+  { id: 'inventory', label: 'Inventory', icon: Backpack, shortcut: 'I' },
 ];
 
 function DrawerCoin({
@@ -149,6 +153,7 @@ export function SessionDrawers({
   placingTokenId,
   sceneBusy,
   charactersVersion,
+  inventoryVersion,
   connected = true,
   onStartPlacement,
   onCreateToken,
@@ -170,7 +175,9 @@ export function SessionDrawers({
         : null;
   const [leftId, setLeftId] = useState<string | null>(popoutLeftTab);
   const [rightId, setRightId] = useState<string | null>(
-    popout?.drawer === 'notes' ? 'notes' : null,
+    popout?.drawer === 'notes' || popout?.drawer === 'inventory'
+      ? popout.drawer
+      : null,
   );
   const [tokenName, setTokenName] = useState('');
   const [editingTokenId, setEditingTokenId] = useState<string | null>(null);
@@ -235,6 +242,7 @@ export function SessionDrawers({
     room,
     selfId,
     charactersVersion,
+    inventoryVersion,
     connected,
     handlers: {
       onCreateToken,
@@ -339,8 +347,8 @@ export function SessionDrawers({
       setFrontDrawer('left');
       return;
     }
-    if (drawer === 'notes') {
-      setRightId('notes');
+    if (drawer === 'notes' || drawer === 'inventory') {
+      setRightId(drawer);
       setFrontDrawer('right');
       return;
     }
@@ -358,7 +366,7 @@ export function SessionDrawers({
       setStatsTokenId(null);
       return;
     }
-    if (drawer === 'notes') {
+    if (drawer === 'notes' || drawer === 'inventory') {
       setRightId(null);
       return;
     }
@@ -395,7 +403,7 @@ export function SessionDrawers({
     if (drawer === 'left') {
       setLeftId(null);
       setStatsTokenId(null);
-    } else if (drawer === 'notes') {
+    } else if (drawer === 'notes' || drawer === 'inventory') {
       setRightId(null);
     } else {
       setStatsTokenId(null);
@@ -670,7 +678,7 @@ export function SessionDrawers({
             ))}
           </nav>
 
-          <nav className="session-nav session-nav-right" aria-label="Session notes">
+          <nav className="session-nav session-nav-right" aria-label="Session notes and inventory">
             {RIGHT_TABS.map((tab) => (
               <SessionNavButton
                 key={tab.id}
@@ -1419,7 +1427,7 @@ export function SessionDrawers({
         </aside>
       ) : null}
 
-      {rightId && (!popout || popout.drawer === 'notes') ? (
+      {rightId && (!popout || popout.drawer === rightId) ? (
         <aside
           id="session-drawer-right"
           className={[
@@ -1436,7 +1444,7 @@ export function SessionDrawers({
         >
           {!compactLayout && !popout ? (
             <DrawerResizeHandle
-              label="Resize notes drawer"
+              label={`Resize ${rightLabel.toLowerCase()} drawer`}
               edge="left"
               width={rightDrawer.width}
               minWidth={SIDE_DRAWER_MIN_WIDTH}
@@ -1449,13 +1457,18 @@ export function SessionDrawers({
           <div className="drawer-head">
             <strong className="drawer-title">{rightLabel}</strong>
             <div className="drawer-head-actions">
-              {!popout && !compactLayout ? (
+              {!popout && !compactLayout && rightId ? (
                 <button
                   className="icon-button"
                   type="button"
-                  onClick={() => openDrawerPopout('notes', {})}
-                  aria-label="Pop out notes"
-                  title="Pop out notes"
+                  onClick={() =>
+                    openDrawerPopout(
+                      rightId === 'inventory' ? 'inventory' : 'notes',
+                      {},
+                    )
+                  }
+                  aria-label={`Pop out ${rightLabel.toLowerCase()}`}
+                  title={`Pop out ${rightLabel.toLowerCase()}`}
                 >
                   <ArrowSquareOut size={17} />
                 </button>
@@ -1481,11 +1494,22 @@ export function SessionDrawers({
               </button>
             </div>
           </div>
-          <SessionNotes
-            role={role}
-            roomId={room.id}
-            participantId={selfId}
-          />
+          {rightId === 'notes' ? (
+            <SessionNotes
+              role={role}
+              roomId={room.id}
+              participantId={selfId}
+            />
+          ) : rightId === 'inventory' ? (
+            <InventoryDrawer
+              role={role}
+              room={room}
+              selfId={selfId}
+              selfCharacterId={selfCharacter?.id ?? null}
+              charactersVersion={charactersVersion}
+              inventoryVersion={inventoryVersion}
+            />
+          ) : null}
         </aside>
       ) : null}
 

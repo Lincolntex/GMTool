@@ -30,6 +30,7 @@ interface MainPopoutBridgeOptions {
   room: PublicRoom;
   selfId: string | null;
   charactersVersion: number;
+  inventoryVersion: number;
   connected: boolean;
   handlers: MainPopoutHandlers;
 }
@@ -44,6 +45,7 @@ export function useMainPopoutBridge({
   room,
   selfId,
   charactersVersion,
+  inventoryVersion,
   connected,
   handlers,
 }: MainPopoutBridgeOptions): string {
@@ -53,10 +55,17 @@ export function useMainPopoutBridge({
     room,
     selfId,
     charactersVersion,
+    inventoryVersion,
     connected,
   });
   const handlersRef = useRef(handlers);
-  stateRef.current = { room, selfId, charactersVersion, connected };
+  stateRef.current = {
+    room,
+    selfId,
+    charactersVersion,
+    inventoryVersion,
+    connected,
+  };
   handlersRef.current = handlers;
 
   useEffect(() => {
@@ -147,9 +156,16 @@ export function useMainPopoutBridge({
     if (!enabled) return;
     channelRef.current?.postMessage({
       type: 'state',
-      state: { room, selfId, charactersVersion, connected },
+      state: { room, selfId, charactersVersion, inventoryVersion, connected },
     } satisfies MainToPopoutMessage);
-  }, [charactersVersion, connected, enabled, room, selfId]);
+  }, [
+    charactersVersion,
+    connected,
+    enabled,
+    inventoryVersion,
+    room,
+    selfId,
+  ]);
 
   return mainId;
 }
@@ -266,6 +282,7 @@ export function usePopoutBridge({
     room: state?.room ?? null,
     selfId: state?.selfId ?? null,
     charactersVersion: state?.charactersVersion ?? 0,
+    inventoryVersion: state?.inventoryVersion ?? 0,
     mainSocketConnected: state?.connected ?? false,
     connected,
     sendAction,

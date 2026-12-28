@@ -48,6 +48,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
     socket,
     selfId,
     charactersVersion,
+    inventoryVersion,
     request,
   } = useRoomSocket({
     roomId,
@@ -264,6 +265,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
             placingTokenId={placingTokenId}
             sceneBusy={false}
             charactersVersion={charactersVersion}
+            inventoryVersion={inventoryVersion}
             connected={connected}
             onStartPlacement={setPlacingTokenId}
             onCreateToken={() => undefined}

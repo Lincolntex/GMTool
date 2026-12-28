@@ -1,6 +1,6 @@
 import type { PublicRoom, Role } from '../../shared/types';
 
-export type PopoutDrawer = 'left' | 'notes' | 'stats';
+export type PopoutDrawer = 'left' | 'notes' | 'inventory' | 'stats';
 
 export interface DrawerDockContext {
   tab?: string;
@@ -11,6 +11,7 @@ export interface PopoutState {
   room: PublicRoom;
   selfId: string | null;
   charactersVersion: number;
+  inventoryVersion: number;
   connected: boolean;
 }
 
@@ -108,5 +109,10 @@ export function openPopoutWindow(url: string, name: string): Window | null {
 export function isPopoutDrawer(
   value: string | null | undefined,
 ): value is PopoutDrawer {
-  return value === 'left' || value === 'notes' || value === 'stats';
+  return (
+    value === 'left' ||
+    value === 'notes' ||
+    value === 'inventory' ||
+    value === 'stats'
+  );
 }
