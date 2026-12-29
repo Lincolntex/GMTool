@@ -424,6 +424,7 @@ export async function copyCampaign(id: string): Promise<Campaign | null> {
             name: item.name,
             description: item.description,
             catalogItemId: item.catalogItemId,
+            customEquipment: item.customEquipment,
             equippedSlot: item.equippedSlot,
             createdAt: now,
             updatedAt: now,

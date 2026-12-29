@@ -34,10 +34,53 @@ export interface CharacterEquipment {
 
 export type EquipmentSlot = 'primary' | 'secondary' | 'armor';
 
+export type EquipmentKind = 'weapon' | 'armor';
+
+export type WeaponDamageDie = 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20';
+
+export type WeaponRange =
+  | 'Melee'
+  | 'Very Close'
+  | 'Close'
+  | 'Far'
+  | 'Very Far';
+
+export interface CustomWeaponDefinition {
+  kind: 'weapon';
+  category: WeaponCategory;
+  trait: CharacterTrait;
+  range: WeaponRange;
+  damageDie: WeaponDamageDie;
+  damageModifier: number;
+  damageType: WeaponDamageType;
+  burden: WeaponBurden;
+  /** Canonical feature name and description, or null for no feature. */
+  feature: string | null;
+  /** Optional free-text additional effects; never parsed for stat modifiers. */
+  description: string;
+}
+
+export interface CustomArmorDefinition {
+  kind: 'armor';
+  armorScore: number;
+  majorThreshold: number;
+  severeThreshold: number;
+  evasionModifier: number;
+  /** Canonical feature name and description, or null for no feature. */
+  feature: string | null;
+  /** Optional free-text additional effects; never parsed for stat modifiers. */
+  description: string;
+}
+
+export type CustomEquipmentDefinition =
+  | CustomWeaponDefinition
+  | CustomArmorDefinition;
+
 export interface EquippedItemInfo {
   itemId: string;
   name: string;
-  catalogItemId: string;
+  catalogItemId: string | null;
+  customEquipment?: CustomEquipmentDefinition | null;
   slot: EquipmentSlot;
 }
 

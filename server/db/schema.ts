@@ -20,6 +20,7 @@ import type {
   CharacterEquipment,
   CharacterExperience,
   CharacterTraits,
+  CustomEquipmentDefinition,
 } from '../../src/shared/daggerheart/types';
 
 const PLAYER_SHAPES = [
@@ -199,6 +200,7 @@ export const inventoryItems = pgTable(
     name: text('name').notNull(),
     description: text('description').notNull(),
     catalogItemId: text('catalog_item_id'),
+    customEquipment: jsonb('custom_equipment').$type<CustomEquipmentDefinition>(),
     equippedSlot: text('equipped_slot'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -236,7 +238,7 @@ export const inventoryItems = pgTable(
     ),
     check(
       'inventory_items_equipped_character_check',
-      sql`${table.equippedSlot} is null or (${table.characterId} is not null and ${table.catalogItemId} is not null)`,
+      sql`${table.equippedSlot} is null or (${table.characterId} is not null and (${table.catalogItemId} is not null or ${table.customEquipment} is not null))`,
     ),
   ],
 );

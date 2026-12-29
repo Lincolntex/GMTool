@@ -8,7 +8,17 @@ import {
   type InventoryItem,
   type InventorySnapshot,
 } from '../src/shared/inventory';
-import type { EquipmentSlot } from '../src/shared/daggerheart/types';
+import {
+  describeCustomEquipment,
+  equipmentKindForCatalogItem,
+  equipmentKindForInventoryItem,
+  equipmentSlotForInventoryItem,
+  parseCustomEquipmentInput,
+} from '../src/shared/daggerheart';
+import type {
+  CustomEquipmentDefinition,
+  EquipmentSlot,
+} from '../src/shared/daggerheart/types';
 import { db } from './db/client';
 import { campaignCharacters, inventoryItems } from './db/schema';
 import { EQUIPPED_DELETE_ERROR, EQUIPPED_TRANSFER_ERROR } from './equipment';
@@ -38,6 +48,7 @@ function mapItem(row: typeof inventoryItems.$inferSelect): InventoryItem {
     name: row.name,
     description: row.description,
     catalogItemId: row.catalogItemId,
+    customEquipment: row.customEquipment ?? null,
     equippedSlot: (row.equippedSlot as EquipmentSlot | null) ?? null,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
@@ -88,6 +99,17 @@ function cleanCatalogItemId(value: unknown): string | null {
     throw new InventoryServiceError(422, 'Unknown catalog item.');
   }
   return value;
+}
+
+function cleanCustomEquipment(value: unknown): CustomEquipmentDefinition {
+  const parsed = parseCustomEquipmentInput(value);
+  if (!parsed.definition) {
+    throw new InventoryServiceError(
+      422,
+      parsed.errors[0] ?? 'Invalid weapon or equipment data.',
+    );
+  }
+  return parsed.definition;
 }
 
 function requireCampaignId(room: Room): string {
@@ -279,8 +301,26 @@ export async function createInventoryItem(
   }
 
   const name = cleanName(input.name);
-  const description = cleanDescription(input.description);
   const catalogItemId = cleanCatalogItemId(input.catalogItemId);
+  const hasCustomEquipment =
+    input.customEquipment !== undefined && input.customEquipment !== null;
+  let customEquipment: CustomEquipmentDefinition | null = null;
+  let description: string;
+  if (hasCustomEquipment) {
+    customEquipment = cleanCustomEquipment(input.customEquipment);
+    if (catalogItemId) {
+      const catalogKind = equipmentKindForCatalogItem(catalogItemId);
+      if (catalogKind !== customEquipment.kind) {
+        throw new InventoryServiceError(
+          422,
+          'Equipment type does not match the selected catalog item.',
+        );
+      }
+    }
+    description = describeCustomEquipment(customEquipment);
+  } else {
+    description = cleanDescription(input.description);
+  }
   const now = new Date();
 
   const [row] = await db
@@ -291,6 +331,7 @@ export async function createInventoryItem(
       name,
       description,
       catalogItemId,
+      customEquipment,
       createdAt: now,
       updatedAt: now,
     })
@@ -317,9 +358,102 @@ export async function updateInventoryItem(
     throw new InventoryServiceError(422, 'Invalid inventory item.');
   }
 
+  const [existingRow] = await db
+    .select()
+    .from(inventoryItems)
+    .where(
+      and(
+        eq(inventoryItems.id, itemId),
+        eq(inventoryItems.campaignId, campaignId),
+      ),
+    )
+    .limit(1);
+  if (!existingRow) {
+    throw new InventoryServiceError(
+      404,
+      'Item not found. The inventory may have changed.',
+    );
+  }
+  const existing = mapItem(existingRow);
   const name = cleanName(input.name);
-  const description = cleanDescription(input.description);
+  const hasStructuredInput =
+    input.customEquipment !== undefined && input.customEquipment !== null;
+  const usesStructuredForm =
+    existing.customEquipment !== null || hasStructuredInput;
 
+  if (usesStructuredForm) {
+    if (!hasStructuredInput) {
+      throw new InventoryServiceError(
+        422,
+        'Structured weapon or equipment data is required to edit this item.',
+      );
+    }
+    const customEquipment = cleanCustomEquipment(input.customEquipment);
+    const existingKind = equipmentKindForInventoryItem(existing);
+    if (!existingKind) {
+      throw new InventoryServiceError(
+        422,
+        'Item type cannot be changed when editing.',
+      );
+    }
+    if (customEquipment.kind !== existingKind) {
+      throw new InventoryServiceError(
+        422,
+        'Equipment type cannot be changed when editing.',
+      );
+    }
+    const nextSlot = equipmentSlotForInventoryItem({
+      catalogItemId: existing.catalogItemId,
+      customEquipment,
+    });
+    if (existing.equippedSlot && nextSlot !== existing.equippedSlot) {
+      throw new InventoryServiceError(
+        409,
+        'Unequip this item before changing its equipment type.',
+      );
+    }
+    const description = describeCustomEquipment(customEquipment);
+    const now = new Date();
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(inventoryItems)
+        .set({ name, description, customEquipment, updatedAt: now })
+        .where(
+          and(
+            eq(inventoryItems.id, itemId),
+            eq(inventoryItems.campaignId, campaignId),
+          ),
+        )
+        .returning();
+      if (!row) {
+        throw new InventoryServiceError(
+          404,
+          'Item not found. The inventory may have changed.',
+        );
+      }
+      // Editing an equipped primary weapon into a two-handed weapon follows
+      // the same auto-unequip rule as equipping one.
+      if (
+        row.equippedSlot === 'primary' &&
+        customEquipment.kind === 'weapon' &&
+        customEquipment.burden === 'two-handed' &&
+        row.characterId
+      ) {
+        await tx
+          .update(inventoryItems)
+          .set({ equippedSlot: null, updatedAt: now })
+          .where(
+            and(
+              eq(inventoryItems.characterId, row.characterId),
+              eq(inventoryItems.equippedSlot, 'secondary'),
+            ),
+          );
+      }
+      return mapItem(row);
+    });
+  }
+
+  const description = cleanDescription(input.description);
   const [row] = await db
     .update(inventoryItems)
     .set({ name, description, updatedAt: new Date() })

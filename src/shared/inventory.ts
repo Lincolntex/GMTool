@@ -10,6 +10,7 @@ import {
 import type {
   CharacterEquipment,
   CharacterRuleset,
+  CustomEquipmentDefinition,
   DaggerheartArmor,
   DaggerheartWeapon,
   EquipmentSlot,
@@ -28,9 +29,17 @@ export interface InventoryItem {
   name: string;
   description: string;
   catalogItemId: string | null;
+  customEquipment: CustomEquipmentDefinition | null;
   equippedSlot: EquipmentSlot | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export function isEquippableInventoryItem(item: {
+  catalogItemId: string | null;
+  customEquipment?: CustomEquipmentDefinition | null;
+}): boolean {
+  return item.catalogItemId !== null || Boolean(item.customEquipment);
 }
 
 export interface SuggestedInventoryItem {
@@ -199,6 +208,7 @@ export function inventoryCatalogDefaults(
   }
   return null;
 }
+
 
 /** Starter inventory items seeded from a class's suggested equipment. */
 export function suggestedInventoryItems(

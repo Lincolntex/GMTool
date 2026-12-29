@@ -6,18 +6,28 @@ import {
   DAGGERHEART_CATALOG,
   PHASE_ONE_CATALOG,
   deriveCharacterSheet,
+  EQUIPMENT_STAT_MAX,
+  EQUIPMENT_STAT_MIN,
+  armorBaseEvasionModifier,
+  customEquipmentFromCatalogItem,
   deriveEquippedCharacterStats,
   deriveEquipmentEffects,
+  describeCustomEquipment,
   emptyEquippedItems,
   equipmentFeatureInfo,
   equipmentSlotForCatalogItem,
+  equipmentSlotForInventoryItem,
   findClass,
   hasTwoHandedPrimaryBurden,
+  listEquipmentFeaturesForKind,
+  parseCustomEquipmentInput,
   suggestedEquippedItems,
 } from '../src/shared/daggerheart';
 import type {
   CharacterInput,
   CharacterTraits,
+  CustomArmorDefinition,
+  CustomWeaponDefinition,
   EquippedItems,
 } from '../src/shared/daggerheart';
 import {
@@ -124,6 +134,220 @@ function checkSharedDerivations(): void {
   assert.equal(equipmentFeatureInfo('Reliable: +1 to attack rolls')?.icon, 'thumbs-up');
   assert.equal(equipmentFeatureInfo('Quick: mark Stress')?.automated, false);
   assert.equal(equipmentFeatureInfo(null), null);
+
+  // Custom equipment feature lists: only Heavy and Cumbersome are shared.
+  const weaponFeatures = listEquipmentFeaturesForKind('weapon');
+  const armorFeatures = listEquipmentFeaturesForKind('armor');
+  const weaponFeatureNames = new Set(weaponFeatures.map((feature) => feature.name));
+  const armorFeatureNames = new Set(armorFeatures.map((feature) => feature.name));
+  assert.ok(weaponFeatureNames.has('Quick'));
+  assert.ok(weaponFeatureNames.has('Paired'));
+  assert.ok(weaponFeatureNames.has('Padded'));
+  assert.ok(weaponFeatureNames.has('Heavy'));
+  assert.ok(weaponFeatureNames.has('Cumbersome'));
+  assert.ok(!weaponFeatureNames.has('Flexible'));
+  assert.ok(!weaponFeatureNames.has('Enchanted'));
+  assert.ok(armorFeatureNames.has('Flexible'));
+  assert.ok(armorFeatureNames.has('Enchanted'));
+  assert.ok(armorFeatureNames.has('Very Heavy'));
+  assert.ok(armorFeatureNames.has('Heavy'));
+  assert.ok(armorFeatureNames.has('Cumbersome'));
+  assert.ok(!armorFeatureNames.has('Quick'));
+  assert.ok(!armorFeatureNames.has('Paired'));
+  assert.ok(!armorFeatureNames.has('Padded'));
+  assert.deepEqual(
+    [...weaponFeatureNames]
+      .filter((name) => armorFeatureNames.has(name))
+      .sort(),
+    ['Cumbersome', 'Heavy'],
+  );
+
+  // Custom equipment validation accepts d20 and integer bounds -999..999.
+  const parsedWeapon = parseCustomEquipmentInput({
+    kind: 'weapon',
+    category: 'primary',
+    trait: 'agility',
+    range: 'Far',
+    damageDie: 'd20',
+    damageModifier: EQUIPMENT_STAT_MIN,
+    damageType: 'magic',
+    burden: 'two-handed',
+    feature: 'Padded',
+    description: '  Cursed edge.  ',
+  });
+  assert.ok(parsedWeapon.definition);
+  assert.equal(parsedWeapon.definition.kind, 'weapon');
+  if (parsedWeapon.definition.kind === 'weapon') {
+    assert.equal(parsedWeapon.definition.damageDie, 'd20');
+    assert.equal(parsedWeapon.definition.damageModifier, EQUIPMENT_STAT_MIN);
+    assert.match(parsedWeapon.definition.feature ?? '', /^Padded:/);
+    assert.equal(parsedWeapon.definition.description, 'Cursed edge.');
+  }
+  assert.match(
+    describeCustomEquipment(parsedWeapon.definition),
+    /Damage: d20-999/,
+  );
+  assert.match(
+    describeCustomEquipment(parsedWeapon.definition),
+    /Cursed edge\./,
+  );
+
+  const validArmorInput = {
+    kind: 'armor',
+    armorScore: EQUIPMENT_STAT_MAX,
+    majorThreshold: -5,
+    severeThreshold: 7,
+    evasionModifier: -2,
+    feature: 'Flexible',
+    description: '',
+  };
+  const parsedArmor = parseCustomEquipmentInput(validArmorInput);
+  assert.ok(parsedArmor.definition);
+  assert.equal(parsedArmor.definition.kind, 'armor');
+  assert.equal(
+    parseCustomEquipmentInput({ ...validArmorInput, armorScore: 1000 }).definition,
+    null,
+  );
+  assert.equal(
+    parseCustomEquipmentInput({ ...validArmorInput, majorThreshold: -1000 })
+      .definition,
+    null,
+  );
+  assert.equal(
+    parseCustomEquipmentInput({ ...validArmorInput, severeThreshold: 1.5 })
+      .definition,
+    null,
+  );
+  assert.equal(
+    parseCustomEquipmentInput({ ...validArmorInput, feature: 'Quick' })
+      .definition,
+    null,
+  );
+  assert.equal(
+    parseCustomEquipmentInput({
+      kind: 'weapon',
+      category: 'primary',
+      trait: 'agility',
+      range: 'Melee',
+      damageDie: 'd100',
+      damageModifier: 0,
+      damageType: 'physical',
+      burden: 'one-handed',
+      feature: 'Flexible',
+    }).definition,
+    null,
+  );
+
+  for (const armor of DAGGERHEART_CATALOG.armor) {
+    const definition = customEquipmentFromCatalogItem(armor.id);
+    assert.ok(definition && definition.kind === 'armor');
+    assert.equal(
+      definition.evasionModifier,
+      armorBaseEvasionModifier(armor),
+      `${armor.name} base evasion is split from its feature`,
+    );
+  }
+  const longswordDefinition = customEquipmentFromCatalogItem('weapon:longsword');
+  assert.ok(longswordDefinition && longswordDefinition.kind === 'weapon');
+  assert.equal(longswordDefinition.damageDie, 'd10');
+  assert.equal(longswordDefinition.damageModifier, 3);
+  assert.equal(customEquipmentFromCatalogItem('weapon:missing'), null);
+
+  // Custom weapon + armor derivation applies features and clamps sheet stats.
+  const customArmorDefinition: CustomArmorDefinition = {
+    kind: 'armor',
+    armorScore: 2,
+    majorThreshold: -5,
+    severeThreshold: 3,
+    evasionModifier: -2,
+    feature: 'Heavy: -1 to Evasion',
+    description: '',
+  };
+  const customArmorEquipped: EquippedItems = {
+    ...emptyEquippedItems(),
+    armor: {
+      itemId: 'test:custom-armor',
+      name: 'Cursed Vest',
+      catalogItemId: null,
+      customEquipment: customArmorDefinition,
+      slot: 'armor',
+    },
+  };
+  const customArmorStats = deriveEquippedCharacterStats({
+    startingEvasion: 10,
+    level: 1,
+    baseTraits: BASE_TRAITS,
+    equipped: customArmorEquipped,
+  });
+  assert.equal(customArmorStats.evasion, 7, 'Base -2 plus Heavy -1');
+  assert.equal(customArmorStats.armorScore, 2);
+  assert.deepEqual(customArmorStats.damageThresholds, { major: 0, severe: 4 });
+  assert.equal(equipmentSlotForInventoryItem(customArmorEquipped.armor!), 'armor');
+
+  const clampedArmorStats = deriveEquippedCharacterStats({
+    startingEvasion: 1,
+    level: 1,
+    baseTraits: BASE_TRAITS,
+    equipped: {
+      ...emptyEquippedItems(),
+      armor: {
+        itemId: 'test:cursed-armor',
+        name: 'Deeply Cursed Armor',
+        catalogItemId: null,
+        customEquipment: {
+          ...customArmorDefinition,
+          armorScore: -999,
+          majorThreshold: -999,
+          severeThreshold: -999,
+          evasionModifier: -999,
+          feature: 'Heavy: -1 to Evasion',
+        },
+        slot: 'armor',
+      },
+    },
+  });
+  assert.equal(clampedArmorStats.evasion, 0);
+  assert.equal(clampedArmorStats.armorScore, 0);
+  assert.deepEqual(clampedArmorStats.damageThresholds, { major: 0, severe: 0 });
+
+  const customWeaponDefinition: CustomWeaponDefinition = {
+    kind: 'weapon',
+    category: 'primary',
+    trait: 'strength',
+    range: 'Melee',
+    damageDie: 'd20',
+    damageModifier: 2,
+    damageType: 'physical',
+    burden: 'two-handed',
+    feature: 'Padded: +2 to damage thresholds',
+    description: '',
+  };
+  const customWeaponStats = deriveEquippedCharacterStats({
+    startingEvasion: 10,
+    level: 1,
+    baseTraits: BASE_TRAITS,
+    equipped: {
+      ...emptyEquippedItems(),
+      primaryWeapon: {
+        itemId: 'test:custom-weapon',
+        name: 'Cursed Glaive',
+        catalogItemId: null,
+        customEquipment: customWeaponDefinition,
+        slot: 'primary',
+      },
+    },
+  });
+  assert.deepEqual(customWeaponStats.damageThresholds, { major: 3, severe: 4 });
+  assert.equal(hasTwoHandedPrimaryBurden({
+    ...emptyEquippedItems(),
+    primaryWeapon: {
+      itemId: 'test:custom-weapon',
+      name: 'Cursed Glaive',
+      catalogItemId: null,
+      customEquipment: customWeaponDefinition,
+      slot: 'primary',
+    },
+  }), true);
 
   for (const armor of DAGGERHEART_CATALOG.armor) {
     const stats = deriveEquippedCharacterStats({
@@ -523,7 +747,7 @@ async function main(): Promise<void> {
       await expectEquipmentError(
         () => equipInventoryItem(room, customItem.id, aliceActor),
         422,
-        'Only catalog weapons and armor can be equipped.',
+        'Only weapons and equipment can be equipped.',
       );
       await expectEquipmentError(
         () => equipInventoryItem(room, longsword.id, bobActor),
@@ -852,6 +1076,338 @@ async function main(): Promise<void> {
       assert.equal(druidAfterBowRemoved?.equippedItems.secondaryWeapon, null);
       assert.equal(druidAfterBowRemoved?.armor.max, 3);
 
+      // Structured custom weapon/equipment creation, editing, trait filtering,
+      // numeric validation, and dynamic equipping.
+      const customWeaponInput: CustomWeaponDefinition = {
+        kind: 'weapon',
+        category: 'primary',
+        trait: 'strength',
+        range: 'Melee',
+        damageDie: 'd20',
+        damageModifier: -3,
+        damageType: 'physical',
+        burden: 'one-handed',
+        feature: 'Padded',
+        description: 'Cursed edge hums.',
+      };
+      const customArmorInput: CustomArmorDefinition = {
+        kind: 'armor',
+        armorScore: 2,
+        majorThreshold: -5,
+        severeThreshold: 3,
+        evasionModifier: -2,
+        feature: 'Heavy',
+        description: 'Drains the wearer.',
+      };
+
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Overflow Weapon',
+              customEquipment: { ...customWeaponInput, damageModifier: 1000 },
+            },
+            gm,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Underflow Weapon',
+              customEquipment: { ...customWeaponInput, damageModifier: -1000 },
+            },
+            gm,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Fractional Weapon',
+              customEquipment: { ...customWeaponInput, damageModifier: 1.5 },
+            },
+            gm,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Bad Die Weapon',
+              customEquipment: { ...customWeaponInput, damageDie: 'd100' },
+            },
+            gm,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Missing Trait Weapon',
+              customEquipment: { ...customWeaponInput, trait: undefined },
+            },
+            gm,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Wrong Feature Weapon',
+              customEquipment: { ...customWeaponInput, feature: 'Flexible' },
+            },
+            gm,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Wrong Feature Armor',
+              customEquipment: { ...customArmorInput, feature: 'Quick' },
+            },
+            gm,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          createInventoryItem(
+            room,
+            {
+              characterId: null,
+              name: 'Mismatched Catalog Armor',
+              catalogItemId: 'weapon:longsword',
+              customEquipment: customArmorInput,
+            },
+            gm,
+          ),
+        422,
+        'Equipment type does not match the selected catalog item.',
+      );
+
+      const customWeapon = await createInventoryItem(
+        room,
+        {
+          characterId: bard.id,
+          name: 'Cursed Glaive',
+          customEquipment: customWeaponInput,
+        },
+        gm,
+      );
+      assert.equal(customWeapon.catalogItemId, null);
+      assert.equal(customWeapon.customEquipment?.kind, 'weapon');
+      assert.equal(equipmentSlotForInventoryItem(customWeapon), 'primary');
+      assert.match(customWeapon.description, /Damage: d20-3/);
+      assert.match(customWeapon.description, /Padded: \+2 to damage thresholds/);
+      assert.match(customWeapon.description, /Cursed edge hums\./);
+
+      await equipInventoryItem(room, customWeapon.id, aliceActor);
+      const withCustomWeapon = await getCampaignCharacter(campaign.id, bard.id);
+      assert.equal(
+        withCustomWeapon?.equippedItems.primaryWeapon?.customEquipment?.kind,
+        'weapon',
+      );
+      assert.equal(withCustomWeapon?.damageThresholds.major, 8);
+      assert.equal(withCustomWeapon?.damageThresholds.severe, 14);
+      assert.equal(withCustomWeapon?.evasion, 11);
+
+      const editedCustomWeapon = await updateInventoryItem(
+        room,
+        customWeapon.id,
+        {
+          name: 'Cursed Greatglaive',
+          customEquipment: {
+            ...customWeaponInput,
+            burden: 'two-handed',
+            damageModifier: 999,
+            feature: 'Heavy',
+            description: 'Updated curse.',
+          },
+        },
+        gm,
+      );
+      assert.equal(editedCustomWeapon.equippedSlot, 'primary');
+      assert.match(editedCustomWeapon.description, /Damage: d20\+999/);
+      assert.match(editedCustomWeapon.description, /Heavy: -1 to Evasion/);
+      assert.match(editedCustomWeapon.description, /Updated curse\./);
+      await syncEquippedCharacterState(bard.id);
+      const afterCustomWeaponEdit = await getCampaignCharacter(campaign.id, bard.id);
+      assert.equal(
+        afterCustomWeaponEdit?.equippedItems.primaryWeapon?.name,
+        'Cursed Greatglaive',
+      );
+      assert.equal(
+        afterCustomWeaponEdit?.equippedItems.secondaryWeapon,
+        null,
+        'Editing an equipped primary to two-handed auto-unequips the secondary',
+      );
+      assert.equal(hasTwoHandedPrimaryBurden(afterCustomWeaponEdit!.equippedItems), true);
+      assert.equal(
+        (await inventoryForCharacter(bard.id)).find(
+          (row) => row.id === smallDagger.id,
+        )?.equippedSlot,
+        null,
+      );
+      assert.equal(afterCustomWeaponEdit?.evasion, 10);
+      assert.deepEqual(afterCustomWeaponEdit?.damageThresholds, {
+        major: 6,
+        severe: 12,
+      });
+
+      await expectInventoryError(
+        () =>
+          updateInventoryItem(
+            room,
+            customWeapon.id,
+            { name: 'Bad Type', customEquipment: customArmorInput },
+            gm,
+          ),
+        422,
+        'Equipment type cannot be changed when editing.',
+      );
+      await expectInventoryError(
+        () =>
+          updateInventoryItem(
+            room,
+            customWeapon.id,
+            { name: 'Missing Structured', description: 'Free text.' },
+            gm,
+          ),
+        422,
+        'Structured weapon or equipment data is required to edit this item.',
+      );
+      await expectInventoryError(
+        () =>
+          updateInventoryItem(
+            room,
+            customWeapon.id,
+            {
+              name: 'Overflow Edit',
+              customEquipment: { ...customWeaponInput, damageModifier: 1000 },
+            },
+            gm,
+          ),
+        422,
+      );
+
+      // Catalog items can be customized with structured stats but not retyped.
+      const editedCatalogLongsword = await updateInventoryItem(
+        room,
+        longsword.id,
+        {
+          name: 'Re-forged Longsword',
+          customEquipment: {
+            kind: 'weapon',
+            category: 'primary',
+            trait: 'agility',
+            range: 'Melee',
+            damageDie: 'd10',
+            damageModifier: 3,
+            damageType: 'physical',
+            burden: 'two-handed',
+            feature: 'Quick',
+            description: 'Catalog override.',
+          },
+        },
+        gm,
+      );
+      assert.equal(editedCatalogLongsword.catalogItemId, 'weapon:longsword');
+      assert.equal(editedCatalogLongsword.customEquipment?.kind, 'weapon');
+      assert.match(editedCatalogLongsword.description, /Quick:/);
+      await expectInventoryError(
+        () =>
+          updateInventoryItem(
+            room,
+            longsword.id,
+            { name: 'Retyped', customEquipment: customArmorInput },
+            gm,
+          ),
+        422,
+        'Equipment type cannot be changed when editing.',
+      );
+      const customCatalogRapier = await createInventoryItem(
+        room,
+        {
+          characterId: null,
+          name: 'Custom Rapier',
+          catalogItemId: 'weapon:rapier',
+          customEquipment: {
+            ...customWeaponInput,
+            burden: 'one-handed',
+            feature: 'Quick',
+            description: '',
+          },
+        },
+        gm,
+      );
+      assert.equal(customCatalogRapier.catalogItemId, 'weapon:rapier');
+      assert.equal(customCatalogRapier.customEquipment?.kind, 'weapon');
+
+      // Custom armor with negative values clamps derived sheet stats.
+      const customArmor = await createInventoryItem(
+        room,
+        {
+          characterId: druid.id,
+          name: 'Cursed Vest',
+          customEquipment: customArmorInput,
+        },
+        gm,
+      );
+      assert.equal(customArmor.customEquipment?.kind, 'armor');
+      await equipInventoryItem(room, customArmor.id, gm);
+      const druidWithCustomArmor = await getCampaignCharacter(
+        campaign.id,
+        druid.id,
+      );
+      assert.equal(
+        druidWithCustomArmor?.equippedItems.armor?.customEquipment?.kind,
+        'armor',
+      );
+      assert.equal(druidWithCustomArmor?.evasion, 7);
+      assert.equal(druidWithCustomArmor?.armor.max, 2);
+      assert.equal(druidWithCustomArmor?.armor.current, 2);
+      assert.deepEqual(druidWithCustomArmor?.damageThresholds, {
+        major: 0,
+        severe: 4,
+      });
+
+      // Restore bard's catalog equipment for the preservation checks below.
+      await equipInventoryItem(room, rapier.id, aliceActor);
+      await equipInventoryItem(room, smallDagger.id, aliceActor);
+      const restoredCatalogBard = await getCampaignCharacter(campaign.id, bard.id);
+      assert.equal(restoredCatalogBard?.equippedItems.primaryWeapon?.itemId, rapier.id);
+      assert.equal(
+        restoredCatalogBard?.equippedItems.secondaryWeapon?.itemId,
+        smallDagger.id,
+      );
+      assert.equal(restoredCatalogBard?.evasion, 11);
+      assert.deepEqual(restoredCatalogBard?.damageThresholds, {
+        major: 6,
+        severe: 12,
+      });
+
       // Editing a character preserves inventory equipment instead of resetting
       // to the new class's suggested equipment.
       const updatedBard = await updateCampaignCharacter(
@@ -1011,6 +1567,17 @@ async function main(): Promise<void> {
         .from(inventoryItems)
         .where(eq(inventoryItems.campaignId, campaign.id));
       assert.equal(copiedItems.length, sourceItems.length);
+      const sourceCustomArmor = sourceItems.find(
+        (row) => row.name === 'Cursed Vest',
+      );
+      const copiedCustomArmor = copiedItems.find(
+        (row) => row.name === 'Cursed Vest',
+      );
+      assert.ok(sourceCustomArmor?.customEquipment);
+      assert.deepEqual(
+        copiedCustomArmor?.customEquipment,
+        sourceCustomArmor.customEquipment,
+      );
       const sourceEquippedSlots = sourceItems
         .filter((row) => row.equippedSlot !== null)
         .map((row) => `${row.catalogItemId}:${row.equippedSlot}`)
@@ -1071,7 +1638,7 @@ async function main(): Promise<void> {
 
       console.log('Equipment API check passed.');
       console.log(
-        'Combat room state, starter seeding, catalog permissions, two-handed burden handling, dynamic stat/armor/evasion/threshold changes, trait modifiers, combat Stress and Panic restrictions, equipped transfer/delete locks, legacy backfill, and campaign copy equipment links verified.',
+        'Combat room state, starter seeding, catalog permissions, structured custom weapon/equipment validation and editing, type-filtered features, two-handed burden handling, dynamic stat/armor/evasion/threshold changes, trait modifiers, combat Stress and Panic restrictions, equipped transfer/delete locks, legacy backfill, and campaign copy equipment links verified.',
       );
     } finally {
       if (copyId) await deleteCampaign(copyId);
