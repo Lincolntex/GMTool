@@ -5217,8 +5217,26 @@ details[open] > summary .ruleset-caret {
   gap: 6px;
 }
 
-.inventory-form-note {
+.inventory-form-tabs {
   margin: 0;
+}
+
+.inventory-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.inventory-form-note,
+.inventory-feature-help {
+  margin: 0;
+}
+
+.inventory-feature-help {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.16);
 }
 
 .inventory-field {
@@ -5235,7 +5253,8 @@ details[open] > summary .ruleset-caret {
 }
 
 .inventory-field input,
-.inventory-field textarea {
+.inventory-field textarea,
+.inventory-field select {
   width: 100%;
   min-height: 38px;
   padding: 8px 10px;
@@ -5254,7 +5273,8 @@ details[open] > summary .ruleset-caret {
 }
 
 .inventory-field input:focus-visible,
-.inventory-field textarea:focus-visible {
+.inventory-field textarea:focus-visible,
+.inventory-field select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

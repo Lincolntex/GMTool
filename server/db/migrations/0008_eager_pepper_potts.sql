@@ -1,0 +1,3 @@
+ALTER TABLE "inventory_items" DROP CONSTRAINT "inventory_items_equipped_character_check";--> statement-breakpoint
+ALTER TABLE "inventory_items" ADD COLUMN "custom_equipment" jsonb;--> statement-breakpoint
+ALTER TABLE "inventory_items" ADD CONSTRAINT "inventory_items_equipped_character_check" CHECK ("inventory_items"."equipped_slot" is null or ("inventory_items"."character_id" is not null and ("inventory_items"."catalog_item_id" is not null or "inventory_items"."custom_equipment" is not null)));

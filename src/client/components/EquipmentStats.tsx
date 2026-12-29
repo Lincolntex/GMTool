@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import {
-  findArmor,
+  armorDefinitionForEquipped,
   findArmorByName,
-  findWeapon,
   findWeaponByName,
   weaponDamageWithProficiency,
+  weaponDefinitionForSlot,
 } from '../../shared/daggerheart';
 import type {
   CharacterEquipment,
@@ -290,21 +290,15 @@ export function EquipmentStats({
     : (equipment?.armor ?? 'No armor equipped');
 
   const primaryWeapon = equippedItems
-    ? equippedItems.primaryWeapon
-      ? findWeapon(equippedItems.primaryWeapon.catalogItemId)
-      : undefined
+    ? weaponDefinitionForSlot(equippedItems.primaryWeapon, 'primary')
     : findWeaponByName(equipment?.primaryWeapon ?? '');
   const secondaryWeapon = equippedItems
-    ? equippedItems.secondaryWeapon
-      ? findWeapon(equippedItems.secondaryWeapon.catalogItemId)
-      : undefined
+    ? weaponDefinitionForSlot(equippedItems.secondaryWeapon, 'secondary')
     : equipment?.secondaryWeapon
       ? findWeaponByName(equipment.secondaryWeapon)
       : undefined;
   const armor = equippedItems
-    ? equippedItems.armor
-      ? findArmor(equippedItems.armor.catalogItemId)
-      : undefined
+    ? armorDefinitionForEquipped(equippedItems.armor)
     : findArmorByName(equipment?.armor ?? '');
   const twoHandedPrimary = primaryWeapon?.burden === 'two-handed';
 

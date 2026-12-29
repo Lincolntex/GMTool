@@ -8,10 +8,28 @@ import {
 } from 'react';
 import { Backpack } from '@phosphor-icons/react';
 import {
+  CUSTOM_EQUIPMENT_DESCRIPTION_MAX,
+  EQUIPMENT_STAT_MAX,
+  EQUIPMENT_STAT_MIN,
+  WEAPON_DAMAGE_DICE,
+  WEAPON_RANGES,
+  customEquipmentFromCatalogItem,
+  listEquipmentFeaturesForKind,
+  parseEquipmentFeature,
+  type CustomEquipmentDefinition,
+  type WeaponBurden,
+  type WeaponCategory,
+  type WeaponDamageDie,
+  type WeaponDamageType,
+  type WeaponRange,
+} from '../../shared/daggerheart';
+import type { CharacterTrait } from '../../shared/daggerheart/types';
+import {
   INVENTORY_DESCRIPTION_MAX,
   INVENTORY_NAME_MAX,
   findInventoryCatalogEntry,
   inventoryCatalogDefaults,
+  isEquippableInventoryItem,
   listInventoryCatalogEntries,
   type InventoryCatalogEntry,
   type InventoryItem,
@@ -33,24 +51,272 @@ interface InventoryDrawerProps {
 
 type PlayerTab = 'character' | 'party';
 
+type StructuredTab = 'weapon' | 'armor';
+type FormTab = 'item' | StructuredTab;
+
+interface WeaponFormFields {
+  category: WeaponCategory;
+  trait: CharacterTrait;
+  range: WeaponRange;
+  damageDie: WeaponDamageDie;
+  damageModifier: string;
+  damageType: WeaponDamageType;
+  burden: WeaponBurden;
+  feature: string;
+  description: string;
+}
+
+interface ArmorFormFields {
+  armorScore: string;
+  majorThreshold: string;
+  severeThreshold: string;
+  evasionModifier: string;
+  feature: string;
+  description: string;
+}
+
 type ItemFormState =
   | {
       mode: 'create';
+      tab: 'item';
+      characterId: string | null;
+      catalogItemId: null;
+      catalogName: null;
+      name: string;
+      description: string;
+    }
+  | {
+      mode: 'create';
+      tab: 'weapon';
       characterId: string | null;
       catalogItemId: string | null;
       catalogName: string | null;
+      name: string;
+      weapon: WeaponFormFields;
+    }
+  | {
+      mode: 'create';
+      tab: 'armor';
+      characterId: string | null;
+      catalogItemId: string | null;
+      catalogName: string | null;
+      name: string;
+      armor: ArmorFormFields;
+    }
+  | {
+      mode: 'edit';
+      itemId: string;
+      tab: 'item';
+      catalogItemId: string | null;
       name: string;
       description: string;
     }
   | {
       mode: 'edit';
       itemId: string;
+      tab: 'weapon';
       catalogItemId: string | null;
       name: string;
-      description: string;
+      weapon: WeaponFormFields;
+    }
+  | {
+      mode: 'edit';
+      itemId: string;
+      tab: 'armor';
+      catalogItemId: string | null;
+      name: string;
+      armor: ArmorFormFields;
     };
 
 const CATALOG_ENTRIES = listInventoryCatalogEntries();
+const WEAPON_FEATURES = listEquipmentFeaturesForKind('weapon');
+const ARMOR_FEATURES = listEquipmentFeaturesForKind('armor');
+
+const CHARACTER_TRAIT_OPTIONS: Array<{ value: CharacterTrait; label: string }> = [
+  { value: 'agility', label: 'Agility' },
+  { value: 'strength', label: 'Strength' },
+  { value: 'finesse', label: 'Finesse' },
+  { value: 'instinct', label: 'Instinct' },
+  { value: 'presence', label: 'Presence' },
+  { value: 'knowledge', label: 'Knowledge' },
+];
+
+const DAMAGE_TYPE_OPTIONS: Array<{ value: WeaponDamageType; label: string }> = [
+  { value: 'physical', label: 'Physical' },
+  { value: 'magic', label: 'Magic' },
+  { value: 'physical-or-magic', label: 'Physical / Magic' },
+];
+
+function defaultWeaponFields(): WeaponFormFields {
+  return {
+    category: 'primary',
+    trait: 'agility',
+    range: 'Melee',
+    damageDie: 'd8',
+    damageModifier: '0',
+    damageType: 'physical',
+    burden: 'one-handed',
+    feature: '',
+    description: '',
+  };
+}
+
+function defaultArmorFields(): ArmorFormFields {
+  return {
+    armorScore: '0',
+    majorThreshold: '0',
+    severeThreshold: '0',
+    evasionModifier: '0',
+    feature: '',
+    description: '',
+  };
+}
+
+function featureName(feature: string | null): string {
+  return parseEquipmentFeature(feature)?.name ?? '';
+}
+
+function weaponFormFromDefinition(
+  definition: Extract<CustomEquipmentDefinition, { kind: 'weapon' }>,
+): WeaponFormFields {
+  return {
+    category: definition.category,
+    trait: definition.trait,
+    range: definition.range,
+    damageDie: definition.damageDie,
+    damageModifier: String(definition.damageModifier),
+    damageType: definition.damageType,
+    burden: definition.burden,
+    feature: featureName(definition.feature),
+    description: definition.description,
+  };
+}
+
+function armorFormFromDefinition(
+  definition: Extract<CustomEquipmentDefinition, { kind: 'armor' }>,
+): ArmorFormFields {
+  return {
+    armorScore: String(definition.armorScore),
+    majorThreshold: String(definition.majorThreshold),
+    severeThreshold: String(definition.severeThreshold),
+    evasionModifier: String(definition.evasionModifier),
+    feature: featureName(definition.feature),
+    description: definition.description,
+  };
+}
+
+function parseBoundedIntegerInput(
+  raw: string,
+  label: string,
+): { value: number } | { error: string } {
+  const trimmed = raw.trim();
+  if (!/^-?\d+$/.test(trimmed)) {
+    return {
+      error: `${label} must be a whole number between ${EQUIPMENT_STAT_MIN} and ${EQUIPMENT_STAT_MAX}.`,
+    };
+  }
+  const value = Number(trimmed);
+  if (
+    !Number.isInteger(value) ||
+    value < EQUIPMENT_STAT_MIN ||
+    value > EQUIPMENT_STAT_MAX
+  ) {
+    return {
+      error: `${label} must be a whole number between ${EQUIPMENT_STAT_MIN} and ${EQUIPMENT_STAT_MAX}.`,
+    };
+  }
+  return { value };
+}
+
+function buildWeaponDefinition(
+  fields: WeaponFormFields,
+): { definition: CustomEquipmentDefinition } | { error: string } {
+  const damageModifier = parseBoundedIntegerInput(
+    fields.damageModifier,
+    'Damage modifier',
+  );
+  if ('error' in damageModifier) return { error: damageModifier.error };
+  if (fields.feature && !WEAPON_FEATURES.some((f) => f.name === fields.feature)) {
+    return { error: 'Choose a valid weapon feature.' };
+  }
+  return {
+    definition: {
+      kind: 'weapon',
+      category: fields.category,
+      trait: fields.trait,
+      range: fields.range,
+      damageDie: fields.damageDie,
+      damageModifier: damageModifier.value,
+      damageType: fields.damageType,
+      burden: fields.burden,
+      feature: fields.feature || null,
+      description: fields.description.trim(),
+    },
+  };
+}
+
+function buildArmorDefinition(
+  fields: ArmorFormFields,
+): { definition: CustomEquipmentDefinition } | { error: string } {
+  const armorScore = parseBoundedIntegerInput(fields.armorScore, 'Armor Score');
+  if ('error' in armorScore) return { error: armorScore.error };
+  const majorThreshold = parseBoundedIntegerInput(
+    fields.majorThreshold,
+    'Major Threshold',
+  );
+  if ('error' in majorThreshold) return { error: majorThreshold.error };
+  const severeThreshold = parseBoundedIntegerInput(
+    fields.severeThreshold,
+    'Severe Threshold',
+  );
+  if ('error' in severeThreshold) return { error: severeThreshold.error };
+  const evasionModifier = parseBoundedIntegerInput(
+    fields.evasionModifier,
+    'Evasion modifier',
+  );
+  if ('error' in evasionModifier) return { error: evasionModifier.error };
+  if (fields.feature && !ARMOR_FEATURES.some((f) => f.name === fields.feature)) {
+    return { error: 'Choose a valid equipment feature.' };
+  }
+  return {
+    definition: {
+      kind: 'armor',
+      armorScore: armorScore.value,
+      majorThreshold: majorThreshold.value,
+      severeThreshold: severeThreshold.value,
+      evasionModifier: evasionModifier.value,
+      feature: fields.feature || null,
+      description: fields.description.trim(),
+    },
+  };
+}
+
+function structuredFieldsForItem(item: InventoryItem): ItemFormState | null {
+  const definition =
+    item.customEquipment ??
+    (item.catalogItemId
+      ? customEquipmentFromCatalogItem(item.catalogItemId)
+      : null);
+  if (!definition) return null;
+  if (definition.kind === 'weapon') {
+    return {
+      mode: 'edit',
+      itemId: item.id,
+      tab: 'weapon',
+      catalogItemId: item.catalogItemId,
+      name: item.name,
+      weapon: weaponFormFromDefinition(definition),
+    };
+  }
+  return {
+    mode: 'edit',
+    itemId: item.id,
+    tab: 'armor',
+    catalogItemId: item.catalogItemId,
+    name: item.name,
+    armor: armorFormFromDefinition(definition),
+  };
+}
 
 function messageFromError(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
@@ -261,6 +527,7 @@ export function InventoryDrawer({
     setPendingDeleteId(null);
     setForm({
       mode: 'create',
+      tab: 'item',
       characterId,
       catalogItemId: null,
       catalogName: null,
@@ -271,20 +538,34 @@ export function InventoryDrawer({
 
   function startCatalogCreate(entry: InventoryCatalogEntry): void {
     const defaults = inventoryCatalogDefaults(entry.id);
-    if (!defaults) return;
+    const definition = customEquipmentFromCatalogItem(entry.id);
+    if (!defaults || !definition) return;
     setCatalogOpen(false);
     setCatalogQuery('');
     setFormError(null);
     setActionError(null);
     setPendingDeleteId(null);
-    setForm({
-      mode: 'create',
-      characterId: targetCharacterId,
-      catalogItemId: entry.id,
-      catalogName: entry.name,
-      name: defaults.name,
-      description: defaults.description,
-    });
+    if (definition.kind === 'weapon') {
+      setForm({
+        mode: 'create',
+        tab: 'weapon',
+        characterId: targetCharacterId,
+        catalogItemId: entry.id,
+        catalogName: entry.name,
+        name: defaults.name,
+        weapon: weaponFormFromDefinition(definition),
+      });
+    } else {
+      setForm({
+        mode: 'create',
+        tab: 'armor',
+        characterId: targetCharacterId,
+        catalogItemId: entry.id,
+        catalogName: entry.name,
+        name: defaults.name,
+        armor: armorFormFromDefinition(definition),
+      });
+    }
   }
 
   function startEdit(item: InventoryItem): void {
@@ -293,33 +574,150 @@ export function InventoryDrawer({
     setFormError(null);
     setActionError(null);
     setPendingDeleteId(null);
-    setForm({
-      mode: 'edit',
-      itemId: item.id,
-      catalogItemId: item.catalogItemId,
-      name: item.name,
-      description: item.description,
+    const structured = structuredFieldsForItem(item);
+    setForm(
+      structured ?? {
+        mode: 'edit',
+        itemId: item.id,
+        tab: 'item',
+        catalogItemId: item.catalogItemId,
+        name: item.name,
+        description: item.description,
+      },
+    );
+  }
+
+  function switchCreateTab(tab: FormTab): void {
+    setForm((current) => {
+      if (!current || current.mode !== 'create' || current.tab === tab) {
+        return current;
+      }
+      if (tab === 'item') {
+        return {
+          mode: 'create',
+          tab: 'item',
+          characterId: current.characterId,
+          catalogItemId: null,
+          catalogName: null,
+          name: current.name,
+          description: '',
+        };
+      }
+      if (tab === 'weapon') {
+        return {
+          mode: 'create',
+          tab: 'weapon',
+          characterId: current.characterId,
+          catalogItemId: null,
+          catalogName: null,
+          name: current.name,
+          weapon: defaultWeaponFields(),
+        };
+      }
+      return {
+        mode: 'create',
+        tab: 'armor',
+        characterId: current.characterId,
+        catalogItemId: null,
+        catalogName: null,
+        name: current.name,
+        armor: defaultArmorFields(),
+      };
+    });
+    setFormError(null);
+    setActionError(null);
+    setPendingDeleteId(null);
+  }
+
+  function updateNameField(value: string): void {
+    setForm((current) => (current ? { ...current, name: value } : current));
+  }
+
+  function updateFormField(field: 'description', value: string): void {
+    setForm((current) => {
+      if (!current || current.tab !== 'item') return current;
+      return { ...current, [field]: value };
     });
   }
 
-  function updateFormField(field: 'name' | 'description', value: string): void {
-    setForm((current) =>
-      current ? { ...current, [field]: value } : current,
-    );
+  function updateWeaponField<K extends keyof WeaponFormFields>(
+    field: K,
+    value: WeaponFormFields[K],
+  ): void {
+    setForm((current) => {
+      if (!current || current.tab !== 'weapon') return current;
+      return {
+        ...current,
+        weapon: { ...current.weapon, [field]: value },
+      };
+    });
+  }
+
+  function updateArmorField<K extends keyof ArmorFormFields>(
+    field: K,
+    value: ArmorFormFields[K],
+  ): void {
+    setForm((current) => {
+      if (!current || current.tab !== 'armor') return current;
+      return {
+        ...current,
+        armor: { ...current.armor, [field]: value },
+      };
+    });
   }
 
   async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!form || formBusy) return;
     const name = form.name.trim();
-    const description = form.description.trim();
     if (!name) {
       setFormError('Item name is required.');
       return;
     }
-    if (!description) {
-      setFormError('Item description is required.');
-      return;
+
+    let createBody: Record<string, unknown>;
+    let editBody: Record<string, unknown>;
+    if (form.tab === 'item') {
+      const description = form.description.trim();
+      if (!description) {
+        setFormError('Item description is required.');
+        return;
+      }
+      createBody = {
+        characterId: form.mode === 'create' ? form.characterId : null,
+        name,
+        description,
+        catalogItemId: null,
+      };
+      editBody = { name, description };
+    } else if (form.tab === 'weapon') {
+      const parsed = buildWeaponDefinition(form.weapon);
+      if ('error' in parsed) {
+        setFormError(parsed.error);
+        return;
+      }
+      createBody = {
+        characterId: form.mode === 'create' ? form.characterId : null,
+        name,
+        catalogItemId:
+          form.mode === 'create' ? form.catalogItemId : undefined,
+        customEquipment: parsed.definition,
+      };
+      editBody = { name, customEquipment: parsed.definition };
+    } else {
+      const parsed = buildArmorDefinition(form.armor);
+      if ('error' in parsed) {
+        setFormError(parsed.error);
+        return;
+      }
+      createBody = {
+        characterId: form.mode === 'create' ? form.characterId : null,
+        name,
+        catalogItemId:
+          form.mode === 'create' ? form.catalogItemId : undefined,
+        customEquipment: parsed.definition,
+      };
+      editBody = { name, customEquipment: parsed.definition };
     }
 
     setFormBusy(true);
@@ -329,18 +727,13 @@ export function InventoryDrawer({
         await roomRequest(`/api/rooms/${room.id}/inventory/items`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            characterId: form.characterId,
-            name,
-            description,
-            catalogItemId: form.catalogItemId,
-          }),
+          body: JSON.stringify(createBody),
         });
       } else {
         await roomRequest(`/api/rooms/${room.id}/inventory/items/${form.itemId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, description }),
+          body: JSON.stringify(editBody),
         });
       }
       setForm(null);
@@ -449,6 +842,20 @@ export function InventoryDrawer({
   const formCatalogEntry = form?.catalogItemId
     ? findInventoryCatalogEntry(form.catalogItemId)
     : null;
+  const selectedWeaponFeature =
+    form?.tab === 'weapon' && form.weapon.feature
+      ? WEAPON_FEATURES.find((feature) => feature.name === form.weapon.feature)
+      : null;
+  const selectedArmorFeature =
+    form?.tab === 'armor' && form.armor.feature
+      ? ARMOR_FEATURES.find((feature) => feature.name === form.armor.feature)
+      : null;
+  const formTypeLabel =
+    form?.tab === 'weapon'
+      ? 'Weapon'
+      : form?.tab === 'armor'
+        ? 'Equipment'
+        : 'Item';
   const inventoryTitle = isPartyView
     ? 'Party inventory'
     : `${activeCharacterName}'s inventory`;
@@ -676,12 +1083,47 @@ export function InventoryDrawer({
                         ? 'Add catalog item'
                         : 'Create item'}
                   </strong>
+                  {form.mode === 'edit' ? (
+                    <span className="inventory-item-tag">
+                      {formTypeLabel}
+                    </span>
+                  ) : null}
                   {form.catalogItemId ? (
                     <span className="inventory-item-tag">
                       {formCatalogEntry?.name ?? 'Catalog'}
                     </span>
                   ) : null}
                 </div>
+                {form.mode === 'create' ? (
+                  <div
+                    className="drawer-tabbar inventory-form-tabs"
+                    role="tablist"
+                    aria-label="Item type"
+                  >
+                    {(
+                      [
+                        ['item', 'Items'],
+                        ['weapon', 'Weapon'],
+                        ['armor', 'Equipment'],
+                      ] as const
+                    ).map(([tab, label]) => (
+                      <button
+                        key={tab}
+                        className={
+                          form.tab === tab
+                            ? 'drawer-tab active'
+                            : 'drawer-tab'
+                        }
+                        type="button"
+                        role="tab"
+                        aria-selected={form.tab === tab}
+                        onClick={() => switchCreateTab(tab)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 {form.mode === 'create' && form.catalogItemId ? (
                   <p className="muted small inventory-form-note">
                     Catalog defaults are prefilled. Changes apply only to this
@@ -691,7 +1133,13 @@ export function InventoryDrawer({
                 {form.mode === 'edit' && form.catalogItemId ? (
                   <p className="muted small inventory-form-note">
                     Catalog defaults were used when this item was added. Edits
-                    affect only this copy.
+                    affect only this copy; equipment type cannot be changed.
+                  </p>
+                ) : null}
+                {form.mode === 'edit' && !form.catalogItemId && form.tab !== 'item' ? (
+                  <p className="muted small inventory-form-note">
+                    Equipment type cannot be changed. Stats and features use
+                    the same validated inputs as creation.
                   </p>
                 ) : null}
                 <label className="inventory-field">
@@ -701,25 +1149,292 @@ export function InventoryDrawer({
                     value={form.name}
                     maxLength={INVENTORY_NAME_MAX}
                     onChange={(event) =>
-                      updateFormField('name', event.target.value)
+                      updateNameField(event.target.value)
                     }
                     autoFocus={form.mode === 'create'}
                     required
                   />
                 </label>
-                <label className="inventory-field">
-                  <span>Item description</span>
-                  <textarea
-                    value={form.description}
-                    maxLength={INVENTORY_DESCRIPTION_MAX}
-                    rows={5}
-                    onChange={(event) =>
-                      updateFormField('description', event.target.value)
-                    }
-                    autoFocus={form.mode === 'edit'}
-                    required
-                  />
-                </label>
+                {form.tab === 'item' ? (
+                  <label className="inventory-field">
+                    <span>Item description</span>
+                    <textarea
+                      value={form.description}
+                      maxLength={INVENTORY_DESCRIPTION_MAX}
+                      rows={5}
+                      onChange={(event) =>
+                        updateFormField('description', event.target.value)
+                      }
+                      autoFocus={form.mode === 'edit'}
+                      required
+                    />
+                  </label>
+                ) : form.tab === 'weapon' ? (
+                  <>
+                    <div className="inventory-form-grid">
+                      <label className="inventory-field">
+                        <span>Category</span>
+                        <select
+                          value={form.weapon.category}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'category',
+                              event.target.value as WeaponCategory,
+                            )
+                          }
+                        >
+                          <option value="primary">Primary</option>
+                          <option value="secondary">Secondary</option>
+                        </select>
+                      </label>
+                      <label className="inventory-field">
+                        <span>Trait</span>
+                        <select
+                          value={form.weapon.trait}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'trait',
+                              event.target.value as CharacterTrait,
+                            )
+                          }
+                        >
+                          {CHARACTER_TRAIT_OPTIONS.map((trait) => (
+                            <option key={trait.value} value={trait.value}>
+                              {trait.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="inventory-field">
+                        <span>Range</span>
+                        <select
+                          value={form.weapon.range}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'range',
+                              event.target.value as WeaponRange,
+                            )
+                          }
+                        >
+                          {WEAPON_RANGES.map((range) => (
+                            <option key={range} value={range}>
+                              {range}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="inventory-field">
+                        <span>Damage die</span>
+                        <select
+                          value={form.weapon.damageDie}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'damageDie',
+                              event.target.value as WeaponDamageDie,
+                            )
+                          }
+                        >
+                          {WEAPON_DAMAGE_DICE.map((die) => (
+                            <option key={die} value={die}>
+                              {die}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="inventory-field">
+                        <span>Damage modifier</span>
+                        <input
+                          type="number"
+                          value={form.weapon.damageModifier}
+                          min={EQUIPMENT_STAT_MIN}
+                          max={EQUIPMENT_STAT_MAX}
+                          step={1}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'damageModifier',
+                              event.target.value,
+                            )
+                          }
+                          required
+                        />
+                      </label>
+                      <label className="inventory-field">
+                        <span>Damage type</span>
+                        <select
+                          value={form.weapon.damageType}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'damageType',
+                              event.target.value as WeaponDamageType,
+                            )
+                          }
+                        >
+                          {DAMAGE_TYPE_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="inventory-field">
+                        <span>Burden</span>
+                        <select
+                          value={form.weapon.burden}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'burden',
+                              event.target.value as WeaponBurden,
+                            )
+                          }
+                        >
+                          <option value="one-handed">One-Handed</option>
+                          <option value="two-handed">Two-Handed</option>
+                        </select>
+                      </label>
+                      <label className="inventory-field">
+                        <span>Feature</span>
+                        <select
+                          value={form.weapon.feature}
+                          onChange={(event) =>
+                            updateWeaponField('feature', event.target.value)
+                          }
+                        >
+                          <option value="">None</option>
+                          {WEAPON_FEATURES.map((feature) => (
+                            <option key={feature.name} value={feature.name}>
+                              {feature.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {selectedWeaponFeature ? (
+                      <p className="muted small inventory-feature-help">
+                        <strong>{selectedWeaponFeature.name}:</strong>{' '}
+                        {selectedWeaponFeature.description}
+                      </p>
+                    ) : null}
+                    <label className="inventory-field">
+                      <span>Description</span>
+                      <textarea
+                        value={form.weapon.description}
+                        maxLength={CUSTOM_EQUIPMENT_DESCRIPTION_MAX}
+                        rows={3}
+                        placeholder="Additional features or notes (optional). Not used for stat calculations."
+                        onChange={(event) =>
+                          updateWeaponField('description', event.target.value)
+                        }
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <div className="inventory-form-grid">
+                      <label className="inventory-field">
+                        <span>Armor Score</span>
+                        <input
+                          type="number"
+                          value={form.armor.armorScore}
+                          min={EQUIPMENT_STAT_MIN}
+                          max={EQUIPMENT_STAT_MAX}
+                          step={1}
+                          onChange={(event) =>
+                            updateArmorField(
+                              'armorScore',
+                              event.target.value,
+                            )
+                          }
+                          required
+                        />
+                      </label>
+                      <label className="inventory-field">
+                        <span>Major Threshold</span>
+                        <input
+                          type="number"
+                          value={form.armor.majorThreshold}
+                          min={EQUIPMENT_STAT_MIN}
+                          max={EQUIPMENT_STAT_MAX}
+                          step={1}
+                          onChange={(event) =>
+                            updateArmorField(
+                              'majorThreshold',
+                              event.target.value,
+                            )
+                          }
+                          required
+                        />
+                      </label>
+                      <label className="inventory-field">
+                        <span>Severe Threshold</span>
+                        <input
+                          type="number"
+                          value={form.armor.severeThreshold}
+                          min={EQUIPMENT_STAT_MIN}
+                          max={EQUIPMENT_STAT_MAX}
+                          step={1}
+                          onChange={(event) =>
+                            updateArmorField(
+                              'severeThreshold',
+                              event.target.value,
+                            )
+                          }
+                          required
+                        />
+                      </label>
+                      <label className="inventory-field">
+                        <span>Evasion modifier</span>
+                        <input
+                          type="number"
+                          value={form.armor.evasionModifier}
+                          min={EQUIPMENT_STAT_MIN}
+                          max={EQUIPMENT_STAT_MAX}
+                          step={1}
+                          onChange={(event) =>
+                            updateArmorField(
+                              'evasionModifier',
+                              event.target.value,
+                            )
+                          }
+                          required
+                        />
+                      </label>
+                      <label className="inventory-field">
+                        <span>Feature</span>
+                        <select
+                          value={form.armor.feature}
+                          onChange={(event) =>
+                            updateArmorField('feature', event.target.value)
+                          }
+                        >
+                          <option value="">None</option>
+                          {ARMOR_FEATURES.map((feature) => (
+                            <option key={feature.name} value={feature.name}>
+                              {feature.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {selectedArmorFeature ? (
+                      <p className="muted small inventory-feature-help">
+                        <strong>{selectedArmorFeature.name}:</strong>{' '}
+                        {selectedArmorFeature.description}
+                      </p>
+                    ) : null}
+                    <label className="inventory-field">
+                      <span>Description</span>
+                      <textarea
+                        value={form.armor.description}
+                        maxLength={CUSTOM_EQUIPMENT_DESCRIPTION_MAX}
+                        rows={3}
+                        placeholder="Additional features or notes (optional). Not used for stat calculations."
+                        onChange={(event) =>
+                          updateArmorField('description', event.target.value)
+                        }
+                      />
+                    </label>
+                  </>
+                )}
                 {formError ? (
                   <p className="notice error inventory-form-error" role="alert">
                     {formError}
@@ -809,12 +1524,20 @@ export function InventoryDrawer({
                           {item.catalogItemId ? (
                             <span className="inventory-item-tag">Catalog</span>
                           ) : null}
+                          {item.customEquipment ? (
+                            <span className="inventory-item-tag">
+                              {item.customEquipment.kind === 'weapon'
+                                ? 'Weapon'
+                                : 'Equipment'}
+                            </span>
+                          ) : null}
                         </div>
                         <p className="inventory-item-description">
                           {item.description}
                         </p>
                         <div className="inventory-item-actions">
-                          {!isPartyView && item.catalogItemId ? (
+                          {!isPartyView &&
+                          isEquippableInventoryItem(item) ? (
                             <button
                               className="button small inventory-action"
                               type="button"

@@ -9,11 +9,20 @@ import type {
   CharacterEquipment,
   CharacterTrait,
   CharacterTraits,
+  CustomArmorDefinition,
+  CustomEquipmentDefinition,
+  CustomWeaponDefinition,
   DaggerheartArmor,
   DaggerheartWeapon,
+  EquipmentKind,
   EquipmentSlot,
   EquippedItemInfo,
   EquippedItems,
+  WeaponBurden,
+  WeaponCategory,
+  WeaponDamageDie,
+  WeaponDamageType,
+  WeaponRange,
 } from './types';
 
 export type EquipmentModifierStat =
@@ -43,33 +52,250 @@ export interface EquipmentFeatureInfo {
   modifiers: EquipmentFeatureModifier[];
   automated: boolean;
   hasManualEffects: boolean;
+  applicableTo: EquipmentKind[];
 }
 
 interface EquipmentFeatureDefinition {
-  icon: EquipmentModifierIcon;
+  description: string;
+  icon: EquipmentModifierIcon | null;
+  applicableTo: readonly EquipmentKind[];
   modifiers: EquipmentFeatureModifier[];
   automated: boolean;
   hasManualEffects?: boolean;
 }
 
+export const EQUIPMENT_STAT_MIN = -999;
+export const EQUIPMENT_STAT_MAX = 999;
+export const CUSTOM_EQUIPMENT_DESCRIPTION_MAX = 1000;
+
+export const WEAPON_DAMAGE_DICE: readonly WeaponDamageDie[] = [
+  'd4',
+  'd6',
+  'd8',
+  'd10',
+  'd12',
+  'd20',
+];
+
+export const WEAPON_RANGES: readonly WeaponRange[] = [
+  'Melee',
+  'Very Close',
+  'Close',
+  'Far',
+  'Very Far',
+];
+
+export const WEAPON_DAMAGE_TYPES: readonly WeaponDamageType[] = [
+  'physical',
+  'magic',
+  'physical-or-magic',
+];
+
+const WEAPON_AND_ARMOR: readonly EquipmentKind[] = ['weapon', 'armor'];
+const WEAPON_ONLY: readonly EquipmentKind[] = ['weapon'];
+const ARMOR_ONLY: readonly EquipmentKind[] = ['armor'];
+
 /**
- * Passive equipment features whose stat effects are automated. Triggered
- * abilities and features that depend on future systems are tracked in the
- * separate Dynamic Character sheet Integrations work item and stay text-only.
+ * Equipment feature registry shared by catalog and custom items.
+ *
+ * Passive features whose stat effects are automated keep their existing
+ * modifier behavior. Triggered abilities and features that depend on future
+ * systems are tracked in the separate Dynamic Character sheet Integrations
+ * work item and stay display-only.
+ *
+ * Weapon-only and armor-only features are filtered in the creation/edit UI;
+ * only Heavy and Cumbersome are shared between both kinds.
  */
 const FEATURE_DEFINITIONS: Record<string, EquipmentFeatureDefinition> = {
-  Flexible: {
-    icon: 'feather',
+  // Weapon features
+  Reliable: {
+    description: '+1 to attack rolls',
+    icon: 'thumbs-up',
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Massive: {
+    description:
+      '-1 to Evasion; on a successful attack, roll an additional damage die and discard the lowest result.',
+    icon: 'weight',
+    applicableTo: WEAPON_ONLY,
     automated: true,
-    modifiers: [{ stat: 'evasion', amount: 1 }],
+    hasManualEffects: true,
+    modifiers: [{ stat: 'evasion', amount: -1 }],
   },
   Heavy: {
+    description: '-1 to Evasion',
     icon: 'weight',
+    applicableTo: WEAPON_AND_ARMOR,
     automated: true,
     modifiers: [{ stat: 'evasion', amount: -1 }],
   },
-  'Very Heavy': {
+  Quick: {
+    description:
+      'When you make an attack, you can mark a Stress to target another creature within range.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Cumbersome: {
+    description: '-1 to Finesse',
     icon: 'weight',
+    applicableTo: WEAPON_AND_ARMOR,
+    automated: true,
+    modifiers: [{ stat: 'finesse', amount: -1 }],
+  },
+  Returning: {
+    description:
+      'When this weapon is thrown within its range, it appears in your hand immediately after the attack.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Versatile: {
+    description: 'This weapon can also be used with alternate statistics.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Powerful: {
+    description:
+      'On a successful attack, roll an additional damage die and discard the lowest result.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Paired: {
+    description: '+2 to primary weapon damage to targets within Melee range',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Protective: {
+    description: '+1 to Armor Score',
+    icon: 'shield',
+    applicableTo: WEAPON_ONLY,
+    automated: true,
+    modifiers: [{ stat: 'armorScore', amount: 1 }],
+  },
+  Barrier: {
+    description: '+2 to Armor Score; -1 to Evasion',
+    icon: 'shield',
+    applicableTo: WEAPON_ONLY,
+    automated: true,
+    modifiers: [
+      { stat: 'armorScore', amount: 2 },
+      { stat: 'evasion', amount: -1 },
+    ],
+  },
+  Startling: {
+    description:
+      'Mark a Stress to crack the whip and force all adversaries within Melee range back to Close range.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Hooked: {
+    description:
+      'On a successful attack, you can pull the target into Melee range.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Piercing: {
+    description:
+      "Damage dealt with this weapon treats the target's Major threshold as having a -2 penalty.",
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Otherworldly: {
+    description:
+      'On a successful attack, you can deal physical or magic damage.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Ricochet: {
+    description:
+      'When you throw this weapon, it returns to your hand. When you make an attack, you can mark a Stress to target another creature within Very Close range of the first target with that attack.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Reloading: {
+    description:
+      'After you make an attack, roll a d6. On a result of 1, you must mark a Stress to reload this weapon before you can fire it again.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Aimed: {
+    description:
+      'Your attack has disadvantage if the target is within Very Close range of you or within Melee range of one of your allies. You can mark a Stress to ignore this penalty.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  'Follow-Up': {
+    description:
+      'On a successful attack with your primary weapon within Melee range, you can mark a Stress to gain a +1 bonus to your Proficiency for this attack.',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Stockpiled: {
+    description:
+      "You can throw this weapon within Close range by making an attack roll using Finesse. You don't have to retrieve it, as you always have another on hand.",
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+  Padded: {
+    description: '+2 to damage thresholds',
+    icon: 'heart',
+    applicableTo: WEAPON_ONLY,
+    automated: true,
+    modifiers: [
+      { stat: 'majorThreshold', amount: 2 },
+      { stat: 'severeThreshold', amount: 2 },
+    ],
+  },
+  Focused: {
+    description:
+      '+1 to primary weapon damage to targets within Very Close range',
+    icon: null,
+    applicableTo: WEAPON_ONLY,
+    automated: false,
+    modifiers: [],
+  },
+
+  // Armor features
+  Flexible: {
+    description: '+1 to Evasion.',
+    icon: 'feather',
+    applicableTo: ARMOR_ONLY,
+    automated: true,
+    modifiers: [{ stat: 'evasion', amount: 1 }],
+  },
+  'Very Heavy': {
+    description: '-2 to Evasion; -1 to Agility.',
+    icon: 'weight',
+    applicableTo: ARMOR_ONLY,
     automated: true,
     modifiers: [
       { stat: 'evasion', amount: -2 },
@@ -77,50 +303,24 @@ const FEATURE_DEFINITIONS: Record<string, EquipmentFeatureDefinition> = {
     ],
   },
   Bulky: {
+    description: '-1 to Evasion; when you take Severe damage, you must mark a Stress.',
     icon: 'weight',
+    applicableTo: ARMOR_ONLY,
     automated: true,
     hasManualEffects: true,
     modifiers: [{ stat: 'evasion', amount: -1 }],
-  },
-  Cumbersome: {
-    icon: 'weight',
-    automated: true,
-    modifiers: [{ stat: 'finesse', amount: -1 }],
-  },
-  Massive: {
-    icon: 'weight',
-    automated: true,
-    hasManualEffects: true,
-    modifiers: [{ stat: 'evasion', amount: -1 }],
-  },
-  Protective: {
-    icon: 'shield',
-    automated: true,
-    modifiers: [{ stat: 'armorScore', amount: 1 }],
-  },
-  Barrier: {
-    icon: 'shield',
-    automated: true,
-    modifiers: [
-      { stat: 'armorScore', amount: 2 },
-      { stat: 'evasion', amount: -1 },
-    ],
-  },
-  Padded: {
-    icon: 'heart',
-    automated: true,
-    modifiers: [
-      { stat: 'majorThreshold', amount: 2 },
-      { stat: 'severeThreshold', amount: 2 },
-    ],
   },
   Enchanted: {
+    description: 'Add your Spellcast trait to your damage thresholds.',
     icon: 'star',
+    applicableTo: ARMOR_ONLY,
     automated: false,
     modifiers: [],
   },
-  Reliable: {
-    icon: 'thumbs-up',
+  Lined: {
+    description: 'Mark a Stress to negate Minor damage.',
+    icon: null,
+    applicableTo: ARMOR_ONLY,
     automated: false,
     modifiers: [],
   },
@@ -134,7 +334,7 @@ export interface AppliedEquipmentModifier extends EquipmentFeatureModifier {
   slot: EquipmentSlot;
   itemId: string;
   itemName: string;
-  catalogItemId: string;
+  catalogItemId: string | null;
 }
 
 export interface EquipmentEffects {
@@ -163,6 +363,32 @@ const CHARACTER_TRAIT_KEYS: readonly CharacterTrait[] = [
   'presence',
   'knowledge',
 ];
+
+const WEAPON_CATEGORIES: readonly WeaponCategory[] = ['primary', 'secondary'];
+const WEAPON_BURDENS: readonly WeaponBurden[] = [
+  'one-handed',
+  'two-handed',
+];
+
+const TRAIT_LABELS: Record<CharacterTrait, string> = {
+  agility: 'Agility',
+  strength: 'Strength',
+  finesse: 'Finesse',
+  instinct: 'Instinct',
+  presence: 'Presence',
+  knowledge: 'Knowledge',
+};
+
+const DAMAGE_TYPE_LABELS: Record<WeaponDamageType, string> = {
+  physical: 'Physical',
+  magic: 'Magic',
+  'physical-or-magic': 'Physical / Magic',
+};
+
+const BURDEN_LABELS: Record<WeaponBurden, string> = {
+  'one-handed': 'One-Handed',
+  'two-handed': 'Two-Handed',
+};
 
 export function emptyEquippedItems(): EquippedItems {
   return { primaryWeapon: null, secondaryWeapon: null, armor: null };
@@ -196,16 +422,288 @@ export function equipmentFeatureInfo(
       modifiers: [],
       automated: false,
       hasManualEffects: true,
+      applicableTo: [],
     };
   }
   return {
     name: parsed.name,
-    description: parsed.description,
+    description: parsed.description || definition.description,
     icon: definition.icon,
     modifiers: definition.modifiers.map((modifier) => ({ ...modifier })),
     automated: definition.automated,
     hasManualEffects: definition.hasManualEffects ?? false,
+    applicableTo: [...definition.applicableTo],
   };
+}
+
+export function listEquipmentFeaturesForKind(
+  kind: EquipmentKind,
+): EquipmentFeatureInfo[] {
+  return Object.entries(FEATURE_DEFINITIONS)
+    .filter(([, definition]) => definition.applicableTo.includes(kind))
+    .map(([name, definition]) => ({
+      name,
+      description: definition.description,
+      icon: definition.icon,
+      modifiers: definition.modifiers.map((modifier) => ({ ...modifier })),
+      automated: definition.automated,
+      hasManualEffects: definition.hasManualEffects ?? false,
+      applicableTo: [...definition.applicableTo],
+    }));
+}
+
+export function normalizeEquipmentFeatureForKind(
+  kind: EquipmentKind,
+  value: unknown,
+):
+  | { ok: true; feature: string | null }
+  | { ok: false; error: string } {
+  if (value === undefined || value === null || value === '') {
+    return { ok: true, feature: null };
+  }
+  if (typeof value !== 'string') {
+    return { ok: false, error: 'Equipment feature must be text.' };
+  }
+  const parsed = parseEquipmentFeature(value);
+  if (!parsed) return { ok: true, feature: null };
+  const definition = FEATURE_DEFINITIONS[parsed.name];
+  if (!definition) {
+    return { ok: false, error: `Unknown equipment feature: ${parsed.name}.` };
+  }
+  if (!definition.applicableTo.includes(kind)) {
+    return {
+      ok: false,
+      error:
+        kind === 'weapon'
+          ? `${parsed.name} is not a weapon feature.`
+          : `${parsed.name} is not an equipment feature.`,
+    };
+  }
+  return {
+    ok: true,
+    feature: `${parsed.name}: ${definition.description}`,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseBoundedInteger(
+  value: unknown,
+  label: string,
+  errors: string[],
+): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < EQUIPMENT_STAT_MIN ||
+    value > EQUIPMENT_STAT_MAX
+  ) {
+    errors.push(
+      `${label} must be a whole number between ${EQUIPMENT_STAT_MIN} and ${EQUIPMENT_STAT_MAX}.`,
+    );
+    return 0;
+  }
+  return value;
+}
+
+function parseOptionalDescription(
+  value: unknown,
+  errors: string[],
+): string {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') {
+    errors.push('Description must be text.');
+    return '';
+  }
+  const description = value.trim();
+  if (description.length > CUSTOM_EQUIPMENT_DESCRIPTION_MAX) {
+    errors.push(
+      `Description must be ${CUSTOM_EQUIPMENT_DESCRIPTION_MAX} characters or fewer.`,
+    );
+    return '';
+  }
+  return description;
+}
+
+export interface CustomEquipmentParseResult {
+  definition: CustomEquipmentDefinition | null;
+  errors: string[];
+}
+
+/**
+ * Validates untrusted custom weapon/armor input. All required enum fields must
+ * be present and every numeric field must be an integer from -999 to 999.
+ */
+export function parseCustomEquipmentInput(
+  raw: unknown,
+): CustomEquipmentParseResult {
+  const errors: string[] = [];
+  if (!isRecord(raw)) {
+    return { definition: null, errors: ['Equipment data is required.'] };
+  }
+
+  const kind = raw.kind;
+  if (kind !== 'weapon' && kind !== 'armor') {
+    return {
+      definition: null,
+      errors: ['Equipment type must be weapon or equipment.'],
+    };
+  }
+
+  const featureResult = normalizeEquipmentFeatureForKind(kind, raw.feature);
+  if (!featureResult.ok) errors.push(featureResult.error);
+  const description = parseOptionalDescription(raw.description, errors);
+
+  if (kind === 'weapon') {
+    const category = raw.category;
+    if (
+      typeof category !== 'string' ||
+      !WEAPON_CATEGORIES.includes(category as WeaponCategory)
+    ) {
+      errors.push('Weapon category is required.');
+    }
+    const trait = raw.trait;
+    if (
+      typeof trait !== 'string' ||
+      !CHARACTER_TRAIT_KEYS.includes(trait as CharacterTrait)
+    ) {
+      errors.push('Weapon trait is required.');
+    }
+    const range = raw.range;
+    if (
+      typeof range !== 'string' ||
+      !WEAPON_RANGES.includes(range as WeaponRange)
+    ) {
+      errors.push('Weapon range is required.');
+    }
+    const damageDie = raw.damageDie;
+    if (
+      typeof damageDie !== 'string' ||
+      !WEAPON_DAMAGE_DICE.includes(damageDie as WeaponDamageDie)
+    ) {
+      errors.push('Weapon damage die is required.');
+    }
+    const damageModifier = parseBoundedInteger(
+      raw.damageModifier,
+      'Damage modifier',
+      errors,
+    );
+    const damageType = raw.damageType;
+    if (
+      typeof damageType !== 'string' ||
+      !WEAPON_DAMAGE_TYPES.includes(damageType as WeaponDamageType)
+    ) {
+      errors.push('Weapon damage type is required.');
+    }
+    const burden = raw.burden;
+    if (
+      typeof burden !== 'string' ||
+      !WEAPON_BURDENS.includes(burden as WeaponBurden)
+    ) {
+      errors.push('Weapon burden is required.');
+    }
+
+    if (errors.length > 0) return { definition: null, errors };
+
+    const definition: CustomWeaponDefinition = {
+      kind: 'weapon',
+      category: category as WeaponCategory,
+      trait: trait as CharacterTrait,
+      range: range as WeaponRange,
+      damageDie: damageDie as WeaponDamageDie,
+      damageModifier,
+      damageType: damageType as WeaponDamageType,
+      burden: burden as WeaponBurden,
+      feature: featureResult.ok ? featureResult.feature : null,
+      description,
+    };
+    return { definition, errors: [] };
+  }
+
+  const armorScore = parseBoundedInteger(
+    raw.armorScore,
+    'Armor Score',
+    errors,
+  );
+  const majorThreshold = parseBoundedInteger(
+    raw.majorThreshold,
+    'Major Threshold',
+    errors,
+  );
+  const severeThreshold = parseBoundedInteger(
+    raw.severeThreshold,
+    'Severe Threshold',
+    errors,
+  );
+  const evasionModifier = parseBoundedInteger(
+    raw.evasionModifier,
+    'Evasion modifier',
+    errors,
+  );
+
+  if (errors.length > 0) return { definition: null, errors };
+
+  const definition: CustomArmorDefinition = {
+    kind: 'armor',
+    armorScore,
+    majorThreshold,
+    severeThreshold,
+    evasionModifier,
+    feature: featureResult.ok ? featureResult.feature : null,
+    description,
+  };
+  return { definition, errors: [] };
+}
+
+export function formatWeaponDamage(
+  die: WeaponDamageDie,
+  modifier: number,
+): string {
+  if (modifier > 0) return `${die}+${modifier}`;
+  if (modifier < 0) return `${die}${modifier}`;
+  return die;
+}
+
+export function describeCustomEquipment(
+  definition: CustomEquipmentDefinition,
+): string {
+  if (definition.kind === 'weapon') {
+    const lines = [
+      `Category: ${definition.category === 'primary' ? 'Primary' : 'Secondary'}`,
+      `Trait: ${TRAIT_LABELS[definition.trait]}`,
+      `Range: ${definition.range}`,
+      `Damage: ${formatWeaponDamage(definition.damageDie, definition.damageModifier)}`,
+      `Type: ${DAMAGE_TYPE_LABELS[definition.damageType]}`,
+      `Burden: ${BURDEN_LABELS[definition.burden]}`,
+    ];
+    if (definition.feature) lines.push(`Feature: ${definition.feature}`);
+    if (definition.description) lines.push(definition.description);
+    return lines.join('\n');
+  }
+
+  const lines = [
+    `Armor Score: ${definition.armorScore}`,
+    `Major Threshold: ${definition.majorThreshold}`,
+    `Severe Threshold: ${definition.severeThreshold}`,
+    `Evasion: ${
+      definition.evasionModifier > 0
+        ? `+${definition.evasionModifier}`
+        : definition.evasionModifier
+    }`,
+  ];
+  if (definition.feature) lines.push(`Feature: ${definition.feature}`);
+  if (definition.description) lines.push(definition.description);
+  return lines.join('\n');
+}
+
+export function equipmentKindForCatalogItem(
+  catalogItemId: string,
+): EquipmentKind | null {
+  if (findWeapon(catalogItemId)) return 'weapon';
+  if (findArmor(catalogItemId)) return 'armor';
+  return null;
 }
 
 export function equipmentSlotForCatalogItem(
@@ -217,23 +715,175 @@ export function equipmentSlotForCatalogItem(
   return null;
 }
 
-export function weaponCatalogForSlot(
+export function equipmentSlotForCustomDefinition(
+  definition: CustomEquipmentDefinition,
+): EquipmentSlot {
+  if (definition.kind === 'armor') return 'armor';
+  return definition.category === 'primary' ? 'primary' : 'secondary';
+}
+
+export function equipmentSlotForInventoryItem(item: {
+  catalogItemId: string | null;
+  customEquipment?: CustomEquipmentDefinition | null;
+}): EquipmentSlot | null {
+  if (item.customEquipment) {
+    return equipmentSlotForCustomDefinition(item.customEquipment);
+  }
+  if (item.catalogItemId) return equipmentSlotForCatalogItem(item.catalogItemId);
+  return null;
+}
+
+export function equipmentKindForInventoryItem(item: {
+  catalogItemId: string | null;
+  customEquipment?: CustomEquipmentDefinition | null;
+}): EquipmentKind | null {
+  if (item.customEquipment) return item.customEquipment.kind;
+  if (item.catalogItemId) return equipmentKindForCatalogItem(item.catalogItemId);
+  return null;
+}
+
+function featureEvasionModifier(feature: string | null): number {
+  const info = equipmentFeatureInfo(feature);
+  if (!info) return 0;
+  return info.modifiers
+    .filter(
+      (modifier) =>
+        modifier.stat === 'evasion' && modifier.amount !== 0 && info.automated,
+    )
+    .reduce((total, modifier) => total + modifier.amount, 0);
+}
+
+export function armorBaseEvasionModifier(armor: DaggerheartArmor): number {
+  return armor.evasionModifier - featureEvasionModifier(armor.feature);
+}
+
+/**
+ * Converts a catalog weapon/armor, or an edited catalog item's custom override,
+ * into the structured definition used by the create/edit forms.
+ */
+export function customEquipmentFromCatalogItem(
+  catalogItemId: string,
+): CustomEquipmentDefinition | null {
+  const weapon = findWeapon(catalogItemId);
+  if (weapon) {
+    return {
+      kind: 'weapon',
+      category: weapon.category,
+      trait: weapon.trait,
+      range: weapon.range as WeaponRange,
+      damageDie: /^d(\d+)/.exec(weapon.damage)?.[0] as WeaponDamageDie,
+      damageModifier: (() => {
+        const match = /^d\d+([+-]\d+)?$/.exec(weapon.damage);
+        return match?.[1] ? Number(match[1]) : 0;
+      })(),
+      damageType: weapon.damageType,
+      burden: weapon.burden,
+      feature: weapon.feature,
+      description: '',
+    };
+  }
+  const armor = findArmor(catalogItemId);
+  if (armor) {
+    return {
+      kind: 'armor',
+      armorScore: armor.baseScore,
+      majorThreshold: armor.majorThreshold,
+      severeThreshold: armor.severeThreshold,
+      evasionModifier: Math.max(
+        -999,
+        Math.min(999, armorBaseEvasionModifier(armor)),
+      ),
+      feature: armor.feature,
+      description: '',
+    };
+  }
+  return null;
+}
+
+export interface EquipmentDefinitionRef {
+  catalogItemId: string | null;
+  customEquipment?: CustomEquipmentDefinition | null;
+  name?: string;
+}
+
+export function resolveWeaponDefinition(
+  item: EquipmentDefinitionRef | null | undefined,
+): DaggerheartWeapon | undefined {
+  if (!item) return undefined;
+  const custom = item.customEquipment;
+  if (custom?.kind === 'weapon') {
+    return {
+      id: item.catalogItemId ?? 'custom:weapon',
+      name: item.name ?? 'Custom weapon',
+      ruleset: 'core',
+      category: custom.category,
+      trait: custom.trait,
+      range: custom.range,
+      damage: formatWeaponDamage(custom.damageDie, custom.damageModifier),
+      damageType: custom.damageType,
+      burden: custom.burden,
+      feature: custom.feature,
+    };
+  }
+  if (!item.catalogItemId) return undefined;
+  return findWeapon(item.catalogItemId);
+}
+
+export function resolveArmorDefinition(
+  item: EquipmentDefinitionRef | null | undefined,
+): DaggerheartArmor | undefined {
+  if (!item) return undefined;
+  const custom = item.customEquipment;
+  if (custom?.kind === 'armor') {
+    return {
+      id: item.catalogItemId ?? 'custom:armor',
+      name: item.name ?? 'Custom equipment',
+      ruleset: 'core',
+      baseScore: custom.armorScore,
+      majorThreshold: custom.majorThreshold,
+      severeThreshold: custom.severeThreshold,
+      evasionModifier:
+        custom.evasionModifier +
+        featureEvasionModifier(custom.feature),
+      feature: custom.feature,
+    };
+  }
+  if (!item.catalogItemId) return undefined;
+  return findArmor(item.catalogItemId);
+}
+
+export function weaponDefinitionForSlot(
   item: EquippedItemInfo | null | undefined,
   slot: EquipmentSlot,
 ): DaggerheartWeapon | undefined {
   if (!item || slot === 'armor') return undefined;
-  const weapon = findWeapon(item.catalogItemId);
+  const weapon = resolveWeaponDefinition(item);
   if (!weapon) return undefined;
   return (weapon.category === 'primary' ? 'primary' : 'secondary') === slot
     ? weapon
     : undefined;
 }
 
-export function armorCatalogForSlot(
+export function armorDefinitionForEquipped(
   item: EquippedItemInfo | null | undefined,
 ): DaggerheartArmor | undefined {
   if (!item) return undefined;
-  return findArmor(item.catalogItemId);
+  return resolveArmorDefinition(item);
+}
+
+/** @deprecated Use weaponDefinitionForSlot for catalog and custom items. */
+export function weaponCatalogForSlot(
+  item: EquippedItemInfo | null | undefined,
+  slot: EquipmentSlot,
+): DaggerheartWeapon | undefined {
+  return weaponDefinitionForSlot(item, slot);
+}
+
+/** @deprecated Use armorDefinitionForEquipped for catalog and custom items. */
+export function armorCatalogForSlot(
+  item: EquippedItemInfo | null | undefined,
+): DaggerheartArmor | undefined {
+  return armorDefinitionForEquipped(item);
 }
 
 function applySlotModifiers(
@@ -289,7 +939,7 @@ function applySlotModifiers(
 export function hasTwoHandedPrimaryBurden(
   equipped: EquippedItems,
 ): boolean {
-  const primaryWeapon = weaponCatalogForSlot(
+  const primaryWeapon = weaponDefinitionForSlot(
     equipped.primaryWeapon,
     'primary',
   );
@@ -306,15 +956,15 @@ export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffect
     applications: [],
   };
 
-  const primaryWeapon = weaponCatalogForSlot(
+  const primaryWeapon = weaponDefinitionForSlot(
     equipped.primaryWeapon,
     'primary',
   );
   const burdenedByTwoHandedPrimary = primaryWeapon?.burden === 'two-handed';
   const secondaryWeapon = burdenedByTwoHandedPrimary
     ? undefined
-    : weaponCatalogForSlot(equipped.secondaryWeapon, 'secondary');
-  const armor = armorCatalogForSlot(equipped.armor);
+    : weaponDefinitionForSlot(equipped.secondaryWeapon, 'secondary');
+  const armor = armorDefinitionForEquipped(equipped.armor);
 
   applySlotModifiers(
     'primary',
@@ -347,7 +997,7 @@ export function deriveEquippedCharacterStats(params: {
   equipped: EquippedItems;
 }): DerivedEquippedStats {
   const effects = deriveEquipmentEffects(params.equipped);
-  const armor = armorCatalogForSlot(params.equipped.armor);
+  const armor = armorDefinitionForEquipped(params.equipped.armor);
   const armorScore = Math.max(
     0,
     Math.min(12, (armor?.baseScore ?? 0) + effects.armorScore),
@@ -364,8 +1014,13 @@ export function deriveEquippedCharacterStats(params: {
     effectiveTraits[trait] += effects.traits[trait] ?? 0;
   }
 
+  const baseArmorEvasion = armor ? armorBaseEvasionModifier(armor) : 0;
+
   return {
-    evasion: params.startingEvasion + effects.evasion,
+    evasion: Math.max(
+      0,
+      params.startingEvasion + baseArmorEvasion + effects.evasion,
+    ),
     armorScore,
     damageThresholds: {
       major: Math.max(0, majorThreshold),

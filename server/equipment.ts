@@ -4,10 +4,11 @@ import {
   emptyEquippedItems,
   equipmentNamesFromEquipped,
   equipmentSlotForCatalogItem,
+  equipmentSlotForInventoryItem,
   findArmorByName,
   findClass,
-  findWeapon,
   findWeaponByName,
+  resolveWeaponDefinition,
 } from '../src/shared/daggerheart';
 import type {
   CharacterEquipment,
@@ -72,6 +73,7 @@ function mapInventoryRow(row: InventoryRow): InventoryItem {
     name: row.name,
     description: row.description,
     catalogItemId: row.catalogItemId,
+    customEquipment: row.customEquipment ?? null,
     equippedSlot: (row.equippedSlot as EquipmentSlot | null) ?? null,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
@@ -81,12 +83,14 @@ function mapInventoryRow(row: InventoryRow): InventoryItem {
 export function mapEquippedItems(rows: InventoryRow[]): EquippedItems {
   const equipped = emptyEquippedItems();
   for (const row of rows) {
-    if (!row.equippedSlot || !row.catalogItemId) continue;
+    if (!row.equippedSlot) continue;
+    if (!row.catalogItemId && !row.customEquipment) continue;
     const slot = row.equippedSlot as EquipmentSlot;
     const info: EquippedItemInfo = {
       itemId: row.id,
       name: row.name,
       catalogItemId: row.catalogItemId,
+      customEquipment: row.customEquipment ?? null,
       slot,
     };
     if (slot === 'primary') equipped.primaryWeapon = info;
@@ -410,17 +414,11 @@ export async function equipInventoryItem(
         'You can only equip items from your own character inventory.',
       );
     }
-    if (!item.catalogItemId) {
-      throw new EquipmentServiceError(
-        422,
-        'Only catalog weapons and armor can be equipped.',
-      );
-    }
-    const slot = equipmentSlotForCatalogItem(item.catalogItemId);
+    const slot = equipmentSlotForInventoryItem(item);
     if (!slot) {
       throw new EquipmentServiceError(
         422,
-        'Only catalog weapons and armor can be equipped.',
+        'Only weapons and equipment can be equipped.',
       );
     }
 
@@ -467,8 +465,7 @@ export async function equipInventoryItem(
     const equippingWeapon = slot !== 'armor';
     const equippingTwoHandedPrimary =
       slot === 'primary' &&
-      findWeapon(lockedItem.catalogItemId ?? item.catalogItemId)?.burden ===
-        'two-handed';
+      resolveWeaponDefinition(lockedItem)?.burden === 'two-handed';
 
     if (slot === 'armor') {
       if (room.combat) {
@@ -490,7 +487,11 @@ export async function equipInventoryItem(
       slot === 'secondary' &&
       (
         await tx
-          .select({ catalogItemId: inventoryItems.catalogItemId })
+          .select({
+            catalogItemId: inventoryItems.catalogItemId,
+            customEquipment: inventoryItems.customEquipment,
+            name: inventoryItems.name,
+          })
           .from(inventoryItems)
           .where(
             and(
@@ -501,8 +502,7 @@ export async function equipInventoryItem(
           .limit(1)
       ).some(
         (primary) =>
-          primary.catalogItemId !== null &&
-          findWeapon(primary.catalogItemId)?.burden === 'two-handed',
+          resolveWeaponDefinition(primary)?.burden === 'two-handed',
       );
 
     await tx

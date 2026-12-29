@@ -57,6 +57,13 @@
       "when": 1798513775695,
       "tag": "0007_combat_and_dynamic_equipment",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798576772054,
+      "tag": "0008_eager_pepper_potts",
+      "breakpoints": true
     }
   ]
 }
