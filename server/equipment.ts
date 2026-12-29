@@ -1,6 +1,5 @@
 import { and, eq, isNotNull } from 'drizzle-orm';
 import {
-  MAX_WEAPON_BURDEN,
   deriveEquippedCharacterStats,
   emptyEquippedItems,
   equipmentNamesFromEquipped,
@@ -8,7 +7,6 @@ import {
   findArmorByName,
   findClass,
   findWeaponByName,
-  weaponBurdenHands,
 } from '../src/shared/daggerheart';
 import type {
   CharacterEquipment,
@@ -28,8 +26,6 @@ import {
 } from './db/schema';
 import type { Room } from './rooms';
 
-export const TOO_HEAVY_ERROR =
-  'Too Heavy! Burden: unequip current weapon';
 export const PANICKING_ERROR =
   'Panicking! Stress: Clear stress points';
 export const ARMOR_COMBAT_ERROR =
@@ -458,38 +454,17 @@ export async function equipInventoryItem(
       return mapInventoryRow(lockedItem);
     }
 
-    const equippedRows = await tx
-      .select()
-      .from(inventoryItems)
-      .where(
-        and(
-          eq(inventoryItems.characterId, character.id),
-          isNotNull(inventoryItems.equippedSlot),
-        ),
-      );
-    const current = mapEquippedItems(equippedRows);
-
     if (slot === 'armor') {
       if (room.combat) {
         throw new EquipmentServiceError(409, ARMOR_COMBAT_ERROR);
       }
-    } else {
-      const otherSlot = slot === 'primary' ? 'secondary' : 'primary';
-      const otherItem =
-        otherSlot === 'primary'
-          ? current.primaryWeapon
-          : current.secondaryWeapon;
-      const totalBurden =
-        weaponBurdenHands(lockedItem.catalogItemId ?? item.catalogItemId) +
-        (otherItem ? weaponBurdenHands(otherItem.catalogItemId) : 0);
+    } else if (
+      room.combat &&
+      character.stressCurrent >= character.stressMax
+    ) {
       // Future character abilities, domain cards, or traits can adjust the
-      // allowed burden here without rewriting the equip flow.
-      if (totalBurden > MAX_WEAPON_BURDEN) {
-        throw new EquipmentServiceError(409, TOO_HEAVY_ERROR);
-      }
-      if (room.combat && character.stressCurrent >= character.stressMax) {
-        throw new EquipmentServiceError(409, PANICKING_ERROR);
-      }
+      // stress/combat equip rules here without rewriting the equip flow.
+      throw new EquipmentServiceError(409, PANICKING_ERROR);
     }
 
     await tx

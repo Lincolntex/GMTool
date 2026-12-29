@@ -12,6 +12,7 @@ import {
   equipmentFeatureInfo,
   equipmentSlotForCatalogItem,
   findClass,
+  hasTwoHandedPrimaryBurden,
   suggestedEquippedItems,
 } from '../src/shared/daggerheart';
 import type {
@@ -242,6 +243,49 @@ function checkSharedDerivations(): void {
   assert.equal(unarmored.armorScore, 0);
   assert.deepEqual(unarmored.damageThresholds, { major: 3, severe: 6 });
 
+  const twoHandedWithShield: EquippedItems = {
+    ...emptyEquippedItems(),
+    primaryWeapon: {
+      itemId: 'test:longsword',
+      name: 'Longsword',
+      catalogItemId: 'weapon:longsword',
+      slot: 'primary',
+    },
+    secondaryWeapon: {
+      itemId: 'test:tower-shield',
+      name: 'Tower Shield',
+      catalogItemId: 'weapon:tower-shield',
+      slot: 'secondary',
+    },
+  };
+  assert.equal(hasTwoHandedPrimaryBurden(twoHandedWithShield), true);
+  const burdenedStats = deriveEquippedCharacterStats({
+    startingEvasion: 10,
+    level: 1,
+    baseTraits: BASE_TRAITS,
+    equipped: twoHandedWithShield,
+  });
+  assert.equal(burdenedStats.armorScore, 0, 'Burdened secondary bonuses do not apply');
+  assert.equal(burdenedStats.evasion, 10);
+  assert.equal(
+    deriveEquipmentEffects(twoHandedWithShield).applications.filter(
+      (application) => application.slot === 'secondary',
+    ).length,
+    0,
+  );
+  assert.equal(
+    hasTwoHandedPrimaryBurden({
+      ...twoHandedWithShield,
+      primaryWeapon: {
+        itemId: 'test:rapier',
+        name: 'Rapier',
+        catalogItemId: 'weapon:rapier',
+        slot: 'primary',
+      },
+    }),
+    false,
+  );
+
   const effects = deriveEquipmentEffects(
     equippedSingle('armor', 'armor:full-plate'),
   );
@@ -338,7 +382,6 @@ async function main(): Promise<void> {
       EQUIPPED_TRANSFER_ERROR,
       EquipmentServiceError,
       PANICKING_ERROR,
-      TOO_HEAVY_ERROR,
       equipInventoryItem,
       initializePendingCharacterEquipment,
       syncEquippedCharacterState,
@@ -507,17 +550,8 @@ async function main(): Promise<void> {
         403,
       );
 
-      // Burden rules: two-handed primary cannot pair with secondary.
-      await expectEquipmentError(
-        () => equipInventoryItem(room, longsword.id, aliceActor),
-        409,
-        TOO_HEAVY_ERROR,
-      );
-      const afterBlockedEquip = await getCampaignCharacter(campaign.id, bard.id);
-      assert.equal(afterBlockedEquip?.equippedItems.primaryWeapon?.itemId, rapier.id);
-      assert.equal(afterBlockedEquip?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);
-
-      await unequipInventoryItem(room, smallDagger.id, aliceActor);
+      // A two-handed primary can be equipped alongside a secondary weapon;
+      // both stay equipped and the secondary slot displays the burden override.
       const equippedLongsword = await equipInventoryItem(
         room,
         longsword.id,
@@ -526,22 +560,26 @@ async function main(): Promise<void> {
       assert.equal(equippedLongsword.equippedSlot, 'primary');
       const afterLongsword = await getCampaignCharacter(campaign.id, bard.id);
       assert.equal(afterLongsword?.equippedItems.primaryWeapon?.itemId, longsword.id);
-      assert.equal(afterLongsword?.equippedItems.secondaryWeapon, null);
+      assert.equal(afterLongsword?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);
       assert.equal(afterLongsword?.stress.current, 0, 'No stress when combat inactive');
       const rapierRow = (await inventoryForCharacter(bard.id)).find(
         (row) => row.id === rapier.id,
       );
       assert.equal(rapierRow?.equippedSlot, null);
-      await expectEquipmentError(
-        () => equipInventoryItem(room, smallDagger.id, aliceActor),
-        409,
-        TOO_HEAVY_ERROR,
-      );
+      assert.equal(hasTwoHandedPrimaryBurden(afterLongsword!.equippedItems), true);
+
+      // Equipping an already-equipped secondary remains a no-op.
+      await equipInventoryItem(room, smallDagger.id, aliceActor);
+      const bothEquipped = await getCampaignCharacter(campaign.id, bard.id);
+      assert.equal(bothEquipped?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);
 
       // Restore one-handed primary + secondary, then verify weapon stat effects.
       await unequipInventoryItem(room, longsword.id, aliceActor);
       await equipInventoryItem(room, rapier.id, aliceActor);
-      await equipInventoryItem(room, smallDagger.id, aliceActor);
+      const restoredOneHanded = await getCampaignCharacter(campaign.id, bard.id);
+      assert.equal(restoredOneHanded?.equippedItems.primaryWeapon?.itemId, rapier.id);
+      assert.equal(restoredOneHanded?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);
+      assert.equal(hasTwoHandedPrimaryBurden(restoredOneHanded!.equippedItems), false);
 
       const roundShieldDefaults = inventoryCatalogDefaults('weapon:round-shield')!;
       const roundShield = await createInventoryItem(
@@ -767,12 +805,27 @@ async function main(): Promise<void> {
       );
       const druidShield = druid.equippedItems.secondaryWeapon;
       assert.ok(druidShield);
-      await unequipInventoryItem(room, druidShield.itemId, gm);
       await equipInventoryItem(room, shortbow.id, gm);
       const druidAfterBow = await getCampaignCharacter(campaign.id, druid.id);
       assert.equal(druidAfterBow?.equippedItems.primaryWeapon?.itemId, shortbow.id);
-      assert.equal(druidAfterBow?.equippedItems.secondaryWeapon, null);
+      assert.equal(
+        druidAfterBow?.equippedItems.secondaryWeapon?.itemId,
+        druidShield.itemId,
+        'Secondary weapon stays equipped when a two-handed primary is equipped',
+      );
+      assert.equal(
+        druidAfterBow?.armor.max,
+        3,
+        'Burdened Round Shield Protective bonus is suppressed',
+      );
       await unequipInventoryItem(room, shortbow.id, gm);
+      const druidAfterBowRemoved = await getCampaignCharacter(campaign.id, druid.id);
+      assert.equal(druidAfterBowRemoved?.equippedItems.primaryWeapon, null);
+      assert.equal(
+        druidAfterBowRemoved?.equippedItems.secondaryWeapon?.itemId,
+        druidShield.itemId,
+      );
+      assert.equal(druidAfterBowRemoved?.armor.max, 4);
 
       // Editing a character preserves inventory equipment instead of resetting
       // to the new class's suggested equipment.
@@ -993,7 +1046,7 @@ async function main(): Promise<void> {
 
       console.log('Equipment API check passed.');
       console.log(
-        'Combat room state, starter seeding, catalog permissions, burden rules, dynamic stat/armor/evasion/threshold changes, trait modifiers, combat Stress and Panic restrictions, equipped transfer/delete locks, legacy backfill, and campaign copy equipment links verified.',
+        'Combat room state, starter seeding, catalog permissions, two-handed burden handling, dynamic stat/armor/evasion/threshold changes, trait modifiers, combat Stress and Panic restrictions, equipped transfer/delete locks, legacy backfill, and campaign copy equipment links verified.',
       );
     } finally {
       if (copyId) await deleteCampaign(copyId);

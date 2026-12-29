@@ -16,8 +16,6 @@ import type {
   EquippedItems,
 } from './types';
 
-export const MAX_WEAPON_BURDEN = 2;
-
 export type EquipmentModifierStat =
   | 'evasion'
   | 'armorScore'
@@ -219,12 +217,6 @@ export function equipmentSlotForCatalogItem(
   return null;
 }
 
-export function weaponBurdenHands(catalogItemId: string): number {
-  const weapon = findWeapon(catalogItemId);
-  if (!weapon) return 0;
-  return weapon.burden === 'two-handed' ? 2 : 1;
-}
-
 export function weaponCatalogForSlot(
   item: EquippedItemInfo | null | undefined,
   slot: EquipmentSlot,
@@ -288,6 +280,22 @@ function applySlotModifiers(
   }
 }
 
+/**
+ * A two-handed primary weapon occupies both hands. Any secondary weapon stays
+ * equipped in inventory, but the secondary slot shows the primary weapon's
+ * burden and the secondary weapon's passive effects do not apply until the
+ * primary weapon is changed or unequipped.
+ */
+export function hasTwoHandedPrimaryBurden(
+  equipped: EquippedItems,
+): boolean {
+  const primaryWeapon = weaponCatalogForSlot(
+    equipped.primaryWeapon,
+    'primary',
+  );
+  return primaryWeapon?.burden === 'two-handed';
+}
+
 export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffects {
   const effects: EquipmentEffects = {
     evasion: 0,
@@ -302,10 +310,10 @@ export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffect
     equipped.primaryWeapon,
     'primary',
   );
-  const secondaryWeapon = weaponCatalogForSlot(
-    equipped.secondaryWeapon,
-    'secondary',
-  );
+  const burdenedByTwoHandedPrimary = primaryWeapon?.burden === 'two-handed';
+  const secondaryWeapon = burdenedByTwoHandedPrimary
+    ? undefined
+    : weaponCatalogForSlot(equipped.secondaryWeapon, 'secondary');
   const armor = armorCatalogForSlot(equipped.armor);
 
   applySlotModifiers(
@@ -314,12 +322,14 @@ export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffect
     primaryWeapon?.feature ?? null,
     effects,
   );
-  applySlotModifiers(
-    'secondary',
-    equipped.secondaryWeapon,
-    secondaryWeapon?.feature ?? null,
-    effects,
-  );
+  if (!burdenedByTwoHandedPrimary) {
+    applySlotModifiers(
+      'secondary',
+      equipped.secondaryWeapon,
+      secondaryWeapon?.feature ?? null,
+      effects,
+    );
+  }
   applySlotModifiers(
     'armor',
     equipped.armor,

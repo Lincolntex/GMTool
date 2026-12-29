@@ -16,40 +16,26 @@ export function CombatControl({
   const unavailable = busy || disabled;
 
   return (
-    <div className="spotlight-control combat-control">
-      <span className="header-label spotlight-label">
-        <Sword size={13} weight="fill" aria-hidden="true" />
-        Combat
-      </span>
-      <div className="spotlight-segments" role="group" aria-label="Combat control">
-        <button
-          className={
-            !combat
-              ? 'spotlight-segment is-active'
-              : 'spotlight-segment'
-          }
-          type="button"
-          aria-pressed={!combat}
-          disabled={unavailable}
-          onClick={() => onChange(false)}
-        >
-          Inactive
-        </button>
-        <button
-          className={
-            combat
-              ? 'spotlight-segment is-active is-combat-active'
-              : 'spotlight-segment is-combat-active'
-          }
-          type="button"
-          aria-pressed={combat}
-          disabled={unavailable}
-          onClick={() => onChange(true)}
-        >
-          Active
-        </button>
-      </div>
-    </div>
+    <button
+      className={
+        combat
+          ? 'gm-status-toggle combat-toggle is-lit'
+          : 'gm-status-toggle combat-toggle'
+      }
+      type="button"
+      aria-pressed={combat}
+      aria-label={`Combat: ${combat ? 'Active' : 'Inactive'}. Click to toggle combat.`}
+      title={
+        combat
+          ? 'Combat is active. Click to mark combat inactive.'
+          : 'Combat is inactive. Click to mark combat active.'
+      }
+      disabled={unavailable}
+      onClick={() => onChange(!combat)}
+    >
+      <Sword size={15} weight="fill" aria-hidden="true" />
+      <span>Combat</span>
+    </button>
   );
 }
 

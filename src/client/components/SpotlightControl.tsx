@@ -15,38 +15,29 @@ export function SpotlightControl({
   onChange,
 }: SpotlightControlProps) {
   const unavailable = busy || disabled;
+  const gmHasSpotlight = spotlight === 'gm';
 
   return (
-    <div className="spotlight-control">
-      <span className="header-label spotlight-label">
-        <Flashlight size={13} weight="fill" aria-hidden="true" />
-        Spotlight
-      </span>
-      <div className="spotlight-segments" role="group" aria-label="Spotlight control">
-        <button
-          className={
-            spotlight === 'players'
-              ? 'spotlight-segment is-active'
-              : 'spotlight-segment'
-          }
-          type="button"
-          aria-pressed={spotlight === 'players'}
-          disabled={unavailable}
-          onClick={() => onChange('players')}
-        >
-          Players
-        </button>
-        <button
-          className={spotlight === 'gm' ? 'spotlight-segment is-active' : 'spotlight-segment'}
-          type="button"
-          aria-pressed={spotlight === 'gm'}
-          disabled={unavailable}
-          onClick={() => onChange('gm')}
-        >
-          GM
-        </button>
-      </div>
-    </div>
+    <button
+      className={
+        gmHasSpotlight
+          ? 'gm-status-toggle spotlight-toggle is-lit'
+          : 'gm-status-toggle spotlight-toggle'
+      }
+      type="button"
+      aria-pressed={gmHasSpotlight}
+      aria-label={`Spotlight: ${gmHasSpotlight ? 'GM' : 'Players'}. Click to switch spotlight.`}
+      title={
+        gmHasSpotlight
+          ? 'GM has the spotlight. Click to give it to the players.'
+          : 'Players have the spotlight. Click to take the spotlight as GM.'
+      }
+      disabled={unavailable}
+      onClick={() => onChange(gmHasSpotlight ? 'players' : 'gm')}
+    >
+      <Flashlight size={15} weight="fill" aria-hidden="true" />
+      <span>Spotlight</span>
+    </button>
   );
 }
 
@@ -55,7 +46,7 @@ export function SpotlightBadge({ spotlight }: { spotlight: SpotlightMode }) {
 
   return (
     <span
-      className={gm ? 'spotlight-badge is-gm' : 'spotlight-badge'}
+      className={gm ? 'spotlight-badge' : 'spotlight-badge is-lit'}
       aria-live="polite"
       title={
         gm

@@ -306,6 +306,7 @@ export function EquipmentStats({
       ? findArmor(equippedItems.armor.catalogItemId)
       : undefined
     : findArmorByName(equipment?.armor ?? '');
+  const twoHandedPrimary = primaryWeapon?.burden === 'two-handed';
 
   return (
     <div className={compact ? 'equipment-block is-compact' : 'equipment-block'}>
@@ -316,7 +317,16 @@ export function EquipmentStats({
           weapon={primaryWeapon}
           proficiency={proficiency}
         />
-        {secondaryName ? (
+        {twoHandedPrimary ? (
+          <li className="equipment-item equipment-item-burden">
+            <div className="equipment-item-head">
+              <span className="equipment-item-kind">Secondary weapon</span>
+              <strong className="equipment-item-name">
+                Burden: {primaryName}
+              </strong>
+            </div>
+          </li>
+        ) : secondaryName ? (
           <WeaponEquipmentItem
             kind="Secondary weapon"
             name={secondaryName}
