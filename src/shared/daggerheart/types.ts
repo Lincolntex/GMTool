@@ -32,6 +32,21 @@ export interface CharacterEquipment {
   armor: string;
 }
 
+export type EquipmentSlot = 'primary' | 'secondary' | 'armor';
+
+export interface EquippedItemInfo {
+  itemId: string;
+  name: string;
+  catalogItemId: string;
+  slot: EquipmentSlot;
+}
+
+export interface EquippedItems {
+  primaryWeapon: EquippedItemInfo | null;
+  secondaryWeapon: EquippedItemInfo | null;
+  armor: EquippedItemInfo | null;
+}
+
 export interface CharacterVital {
   current: number;
   max: number;
@@ -79,6 +94,7 @@ export interface CharacterSheetSnapshot {
   traits: CharacterTraits;
   experiences: CharacterExperience[];
   equipment: CharacterEquipment;
+  equippedItems?: EquippedItems;
   domainCardIds: string[];
 }
 
@@ -100,6 +116,7 @@ export interface CampaignCharacter extends CharacterSheetSnapshot {
   imageUrl: string | null;
   source: CharacterSource;
   selectable: boolean;
+  equippedItems: EquippedItems;
   createdAt: number;
   updatedAt: number;
 }
@@ -126,6 +143,7 @@ export interface GmCharacterListItem extends CharacterListItem {
   damageThresholds: CharacterDamageThresholds;
   proficiency: number;
   equipment: CharacterEquipment;
+  equippedItems: EquippedItems;
 }
 
 export interface DaggerheartFeature {

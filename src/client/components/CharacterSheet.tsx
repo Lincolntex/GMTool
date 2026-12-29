@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { DAGGERHEART_CATALOG, deriveCharacterSheet } from '../../shared/daggerheart';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  DAGGERHEART_CATALOG,
+  deriveCharacterSheet,
+  deriveEquipmentEffects,
+} from '../../shared/daggerheart';
 import type {
   CampaignCharacter,
   CharacterVitalKey,
@@ -19,6 +23,7 @@ import {
   EquipmentStats,
   ProficiencyTracker,
 } from './EquipmentStats';
+import { StatModifierIcons } from './ModifierIcon';
 
 interface CharacterSheetProps {
   character: CampaignCharacter;
@@ -58,14 +63,18 @@ function Vital({
   label,
   value,
   detail,
+  labelExtra,
 }: {
   label: string;
   value: string;
   detail?: string;
+  labelExtra?: ReactNode;
 }) {
   return (
     <div className="vital">
-      <span className="vital-label">{label}</span>
+      <span className="vital-label">
+        {label} {labelExtra}
+      </span>
       <span className="vital-value">{value}</span>
       {detail ? <span className="vital-detail">{detail}</span> : null}
     </div>
@@ -144,12 +153,14 @@ function VitalTrack({
   current,
   max,
   detail,
+  labelExtra,
   onUpdate,
 }: {
   track: VitalTrackDefinition;
   current: number;
   max: number;
   detail?: string;
+  labelExtra?: ReactNode;
   onUpdate?: (stat: CharacterVitalKey, current: number) => void;
 }) {
   const unlocked = Math.min(Math.max(max, 0), track.slots);
@@ -161,7 +172,9 @@ function VitalTrack({
       aria-label={`${track.label}: ${filled} of ${unlocked} slots filled`}
     >
       <div className="vital-track-head">
-        <span className="vital-track-label">{track.label}</span>
+        <span className="vital-track-label">
+          {track.label} {labelExtra}
+        </span>
         {detail ? <span className="vital-track-detail">{detail}</span> : null}
       </div>
       <div className="vital-slots">
@@ -221,6 +234,10 @@ export function CharacterSheet({
       return null;
     }
   }, [character]);
+  const equipmentEffects = useMemo(
+    () => deriveEquipmentEffects(character.equippedItems),
+    [character.equippedItems],
+  );
 
   const [pendingVitals, setPendingVitals] = useState<
     Partial<Record<CharacterVitalKey, number>>
@@ -306,11 +323,26 @@ export function CharacterSheet({
       </header>
 
       <div className="vitals-overview">
-        <Vital label="Evasion" value={String(character.evasion)} />
+        <Vital
+          label="Evasion"
+          value={String(character.evasion)}
+          labelExtra={
+            <StatModifierIcons
+              effects={equipmentEffects}
+              stats={['evasion']}
+            />
+          }
+        />
         <DamageThresholds
           major={character.damageThresholds.major}
           severe={character.damageThresholds.severe}
           level={character.level}
+          modifiers={
+            <StatModifierIcons
+              effects={equipmentEffects}
+              stats={['majorThreshold', 'severeThreshold']}
+            />
+          }
         />
       </div>
 
@@ -323,6 +355,14 @@ export function CharacterSheet({
             max={character[track.stat].max}
             detail={
               track.stat === 'armor' ? character.armor.name : undefined
+            }
+            labelExtra={
+              track.stat === 'armor' ? (
+                <StatModifierIcons
+                  effects={equipmentEffects}
+                  stats={['armorScore']}
+                />
+              ) : undefined
             }
             onUpdate={onUpdateVital ? handleUpdateVital : undefined}
           />
@@ -338,15 +378,25 @@ export function CharacterSheet({
       <section className="sheet-section">
         <h4 className="sheet-heading">Traits</h4>
         <div className="trait-grid">
-          {CHARACTER_TRAIT_ORDER.map((trait) => (
-            <div className="trait" key={trait}>
-              <span className="trait-label">{TRAIT_LABELS[trait]}</span>
-              <span className="trait-value">
-                {character.traits[trait] >= 0 ? '+' : ''}
-                {character.traits[trait]}
-              </span>
-            </div>
-          ))}
+          {CHARACTER_TRAIT_ORDER.map((trait) => {
+            const effectiveTrait =
+              character.traits[trait] + (equipmentEffects.traits[trait] ?? 0);
+            return (
+              <div className="trait" key={trait}>
+                <span className="trait-label">
+                  {TRAIT_LABELS[trait]}{' '}
+                  <StatModifierIcons
+                    effects={equipmentEffects}
+                    stats={[trait]}
+                  />
+                </span>
+                <span className="trait-value">
+                  {effectiveTrait >= 0 ? '+' : ''}
+                  {effectiveTrait}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -373,7 +423,7 @@ export function CharacterSheet({
         <ProficiencyTracker proficiency={character.proficiency} />
         <h4 className="sheet-heading">Equipment</h4>
         <EquipmentStats
-          equipment={character.equipment}
+          equippedItems={character.equippedItems}
           proficiency={character.proficiency}
         />
       </section>

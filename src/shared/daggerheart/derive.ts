@@ -2,12 +2,16 @@ import {
   DAGGERHEART_CATALOG,
   PHASE_ONE_CATALOG,
   findAncestry,
-  findArmor,
   findClass,
   findCommunity,
   findSubclass,
   proficiencyForLevel,
 } from './catalog';
+import {
+  deriveEquippedCharacterStats,
+  equipmentNamesFromEquipped,
+  suggestedEquippedItems,
+} from './equipment';
 import type {
   CharacterExperience,
   CharacterFeature,
@@ -16,6 +20,7 @@ import type {
   CharacterTraits,
   DaggerheartCatalog,
   DerivedCharacterSheet,
+  EquippedItems,
   PhaseOneCatalog,
 } from './types';
 
@@ -353,6 +358,7 @@ export function validateCharacterInput(
  */
 export function deriveCharacterSheet(
   input: CharacterInput,
+  equippedOverride?: EquippedItems,
 ): DerivedCharacterSheet {
   const classRecord = findClass(input.classId);
   if (!classRecord) {
@@ -369,15 +375,21 @@ export function deriveCharacterSheet(
     throw new Error(`Unknown community id: ${input.communityId}`);
   }
 
-  const armor = findArmor(classRecord.armorId);
-  if (!armor) {
-    throw new Error(`Unknown armor id: ${classRecord.armorId}`);
-  }
-
   const subclass = findSubclass(input.subclassId);
   if (!subclass) {
     throw new Error(`Unknown subclass id: ${input.subclassId}`);
   }
+
+  const suggestedEquipment = { ...classRecord.suggestedEquipment };
+  const equipped =
+    equippedOverride ?? suggestedEquippedItems(suggestedEquipment);
+  const equippedStats = deriveEquippedCharacterStats({
+    startingEvasion: classRecord.startingEvasion,
+    level: input.level,
+    baseTraits: input.traits,
+    equipped,
+  });
+  const armorName = equipped.armor?.name ?? 'No armor equipped';
 
   const features: CharacterFeature[] = [
     {
@@ -405,11 +417,8 @@ export function deriveCharacterSheet(
   return {
     ruleset: classRecord.ruleset,
     level: input.level,
-    evasion: classRecord.startingEvasion + armor.evasionModifier,
-    damageThresholds: {
-      major: armor.majorThreshold + input.level,
-      severe: armor.severeThreshold + input.level,
-    },
+    evasion: equippedStats.evasion,
+    damageThresholds: equippedStats.damageThresholds,
     proficiency: proficiencyForLevel(input.level),
     hp: { current: classRecord.startingHp, max: classRecord.startingHp },
     stress: { current: 0, max: PHASE_ONE_STRESS_MAX },
@@ -418,13 +427,15 @@ export function deriveCharacterSheet(
       max: PHASE_ONE_HOPE_MAX,
     },
     armor: {
-      current: armor.baseScore,
-      max: armor.baseScore,
-      name: armor.name,
+      current: equippedStats.armorScore,
+      max: equippedStats.armorScore,
+      name: armorName,
     },
     traits: { ...input.traits },
     experiences: input.experiences.map((experience) => ({ ...experience })),
-    equipment: { ...classRecord.suggestedEquipment },
+    equipment: equippedOverride
+      ? equipmentNamesFromEquipped(equipped)
+      : suggestedEquipment,
     domainCardIds: [...input.domainCardIds],
     features,
   };

@@ -355,10 +355,10 @@ async function main(): Promise<void> {
       );
       assert.equal(hiddenItem.characterId, char3.id);
       const gmWithHidden = await listRoomInventory(room, gm);
-      assert.deepEqual(
-        gmWithHidden.characters.find((character) => character.id === char3.id)
-          ?.items.map((item) => item.id),
-        [hiddenItem.id],
+      assert.ok(
+        gmWithHidden.characters
+          .find((character) => character.id === char3.id)
+          ?.items.some((item) => item.id === hiddenItem.id),
       );
 
       // GM edits affect only that item instance; catalog defaults stay intact.
@@ -629,9 +629,10 @@ async function main(): Promise<void> {
         aliceSwitched.characters.map((character) => character.id),
         [char2.id],
       );
-      assert.deepEqual(
-        aliceSwitched.characters[0]?.items.map((item) => item.id),
-        [char2Item.id],
+      assert.ok(
+        aliceSwitched.characters[0]?.items.some(
+          (item) => item.id === char2Item.id,
+        ),
       );
       assert.ok(
         !aliceSwitched.party.some((item) => item.id === char1Item.id),

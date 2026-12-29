@@ -150,6 +150,9 @@ export const campaignCharacters = pgTable(
     imageUrl: text('image_url'),
     source: characterSourceEnum('source').notNull(),
     selectable: boolean('selectable').notNull().default(true),
+    equipmentInitialized: boolean('equipment_initialized')
+      .notNull()
+      .default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -196,6 +199,7 @@ export const inventoryItems = pgTable(
     name: text('name').notNull(),
     description: text('description').notNull(),
     catalogItemId: text('catalog_item_id'),
+    equippedSlot: text('equipped_slot'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -209,6 +213,11 @@ export const inventoryItems = pgTable(
       table.campaignId,
       table.characterId,
     ),
+    uniqueIndex('inventory_items_equipped_slot_unique')
+      .on(table.characterId, table.equippedSlot)
+      .where(
+        sql`${table.characterId} is not null and ${table.equippedSlot} is not null`,
+      ),
     check(
       'inventory_items_name_check',
       sql`char_length(${table.name}) between 1 and 80`,
@@ -220,6 +229,14 @@ export const inventoryItems = pgTable(
     check(
       'inventory_items_catalog_item_check',
       sql`${table.catalogItemId} is null or ${table.catalogItemId} ~ '^(weapon|armor):[a-z0-9-]+$'`,
+    ),
+    check(
+      'inventory_items_equipped_slot_check',
+      sql`${table.equippedSlot} is null or ${table.equippedSlot} in ('primary', 'secondary', 'armor')`,
+    ),
+    check(
+      'inventory_items_equipped_character_check',
+      sql`${table.equippedSlot} is null or (${table.characterId} is not null and ${table.catalogItemId} is not null)`,
     ),
   ],
 );
@@ -237,6 +254,7 @@ export const rooms = pgTable(
     activeSceneIndex: integer('active_scene_index').notNull().default(0),
     gridVisible: boolean('grid_visible').notNull().default(false),
     spotlight: spotlightModeEnum('spotlight').notNull().default('players'),
+    combat: boolean('combat').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

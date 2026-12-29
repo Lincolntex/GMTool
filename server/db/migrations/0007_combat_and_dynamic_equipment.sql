@@ -1,0 +1,6 @@
+ALTER TABLE "campaign_characters" ADD COLUMN "equipment_initialized" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "inventory_items" ADD COLUMN "equipped_slot" text;--> statement-breakpoint
+ALTER TABLE "rooms" ADD COLUMN "combat" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "inventory_items_equipped_slot_unique" ON "inventory_items" USING btree ("character_id","equipped_slot") WHERE "inventory_items"."character_id" is not null and "inventory_items"."equipped_slot" is not null;--> statement-breakpoint
+ALTER TABLE "inventory_items" ADD CONSTRAINT "inventory_items_equipped_slot_check" CHECK ("inventory_items"."equipped_slot" is null or "inventory_items"."equipped_slot" in ('primary', 'secondary', 'armor'));--> statement-breakpoint
+ALTER TABLE "inventory_items" ADD CONSTRAINT "inventory_items_equipped_character_check" CHECK ("inventory_items"."equipped_slot" is null or ("inventory_items"."character_id" is not null and "inventory_items"."catalog_item_id" is not null));

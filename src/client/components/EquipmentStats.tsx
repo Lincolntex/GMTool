@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react';
 import {
+  findArmor,
   findArmorByName,
+  findWeapon,
   findWeaponByName,
   weaponDamageWithProficiency,
 } from '../../shared/daggerheart';
@@ -8,9 +11,11 @@ import type {
   CharacterTrait,
   DaggerheartArmor,
   DaggerheartWeapon,
+  EquippedItems,
   WeaponBurden,
   WeaponDamageType,
 } from '../../shared/daggerheart/types';
+import { EquipmentFeatureIcon } from './ModifierIcon';
 
 const TRAIT_LABELS: Record<CharacterTrait, string> = {
   agility: 'Agility',
@@ -41,11 +46,13 @@ export function DamageThresholds({
   severe,
   level,
   compact = false,
+  modifiers,
 }: {
   major: number;
   severe: number;
   level?: number;
   compact?: boolean;
+  modifiers?: ReactNode;
 }) {
   const minorRange = `0–${Math.max(major - 1, 0)}`;
   const majorRange = `${major}–${Math.max(severe - 1, major)}`;
@@ -55,7 +62,9 @@ export function DamageThresholds({
   if (compact) {
     return (
       <span className="damage-thresholds-compact" aria-label={ariaLabel}>
-        <span className="header-label">Damage thresholds</span>
+        <span className="header-label damage-thresholds-label">
+          Damage thresholds {modifiers}
+        </span>
         <span className="damage-threshold-mini is-minor">
           <small>Minor</small>
           <strong>{minorRange}</strong>
@@ -75,7 +84,9 @@ export function DamageThresholds({
   return (
     <div className="damage-thresholds" aria-label={ariaLabel}>
       <div className="damage-thresholds-head">
-        <span className="vital-label">Damage thresholds</span>
+        <span className="vital-label damage-thresholds-label">
+          Damage thresholds {modifiers}
+        </span>
         {typeof level === 'number' ? (
           <span className="damage-thresholds-note">
             Includes level +{level}
@@ -126,6 +137,16 @@ function EquipmentChip({
   );
 }
 
+function EquipmentFeature({ feature }: { feature: string | null }) {
+  if (!feature) return null;
+  return (
+    <p className="equipment-feature">
+      <EquipmentFeatureIcon feature={feature} />
+      <span>{feature}</span>
+    </p>
+  );
+}
+
 function WeaponEquipmentItem({
   kind,
   name,
@@ -137,7 +158,7 @@ function WeaponEquipmentItem({
   weapon: DaggerheartWeapon | undefined;
   proficiency: number;
 }) {
-  const displayName = weapon?.name ?? name;
+  const displayName = name || weapon?.name || 'None';
 
   return (
     <li className="equipment-item">
@@ -166,9 +187,7 @@ function WeaponEquipmentItem({
               value={BURDEN_LABELS[weapon.burden]}
             />
           </div>
-          {weapon.feature ? (
-            <p className="equipment-feature">{weapon.feature}</p>
-          ) : null}
+          <EquipmentFeature feature={weapon.feature} />
         </>
       ) : null}
     </li>
@@ -182,7 +201,7 @@ function ArmorEquipmentItem({
   name: string;
   armor: DaggerheartArmor | undefined;
 }) {
-  const displayName = armor?.name ?? name;
+  const displayName = name || armor?.name || 'No armor equipped';
 
   return (
     <li className="equipment-item">
@@ -203,9 +222,7 @@ function ArmorEquipmentItem({
               />
             ) : null}
           </div>
-          {armor.feature ? (
-            <p className="equipment-feature">{armor.feature}</p>
-          ) : null}
+          <EquipmentFeature feature={armor.feature} />
         </>
       ) : null}
     </li>
@@ -253,32 +270,66 @@ export function ProficiencyTracker({
 
 export function EquipmentStats({
   equipment,
+  equippedItems,
   proficiency,
   compact = false,
 }: {
-  equipment: CharacterEquipment;
+  equipment?: CharacterEquipment;
+  equippedItems?: EquippedItems;
   proficiency: number;
   compact?: boolean;
 }) {
-  const primaryWeapon = findWeaponByName(equipment.primaryWeapon);
-  const secondaryWeapon = equipment.secondaryWeapon
-    ? findWeaponByName(equipment.secondaryWeapon)
-    : undefined;
-  const armor = findArmorByName(equipment.armor);
+  const primaryName = equippedItems
+    ? (equippedItems.primaryWeapon?.name ?? 'None')
+    : (equipment?.primaryWeapon ?? 'None');
+  const secondaryName = equippedItems
+    ? (equippedItems.secondaryWeapon?.name ?? null)
+    : (equipment?.secondaryWeapon ?? null);
+  const armorName = equippedItems
+    ? (equippedItems.armor?.name ?? 'No armor equipped')
+    : (equipment?.armor ?? 'No armor equipped');
+
+  const primaryWeapon = equippedItems
+    ? equippedItems.primaryWeapon
+      ? findWeapon(equippedItems.primaryWeapon.catalogItemId)
+      : undefined
+    : findWeaponByName(equipment?.primaryWeapon ?? '');
+  const secondaryWeapon = equippedItems
+    ? equippedItems.secondaryWeapon
+      ? findWeapon(equippedItems.secondaryWeapon.catalogItemId)
+      : undefined
+    : equipment?.secondaryWeapon
+      ? findWeaponByName(equipment.secondaryWeapon)
+      : undefined;
+  const armor = equippedItems
+    ? equippedItems.armor
+      ? findArmor(equippedItems.armor.catalogItemId)
+      : undefined
+    : findArmorByName(equipment?.armor ?? '');
+  const twoHandedPrimary = primaryWeapon?.burden === 'two-handed';
 
   return (
     <div className={compact ? 'equipment-block is-compact' : 'equipment-block'}>
       <ul className={compact ? 'equipment-stats is-compact' : 'equipment-stats'}>
         <WeaponEquipmentItem
           kind="Primary weapon"
-          name={equipment.primaryWeapon}
+          name={primaryName}
           weapon={primaryWeapon}
           proficiency={proficiency}
         />
-        {equipment.secondaryWeapon ? (
+        {twoHandedPrimary ? (
+          <li className="equipment-item equipment-item-burden">
+            <div className="equipment-item-head">
+              <span className="equipment-item-kind">Secondary weapon</span>
+              <strong className="equipment-item-name">
+                Burden: {primaryName}
+              </strong>
+            </div>
+          </li>
+        ) : secondaryName ? (
           <WeaponEquipmentItem
             kind="Secondary weapon"
-            name={equipment.secondaryWeapon}
+            name={secondaryName}
             weapon={secondaryWeapon}
             proficiency={proficiency}
           />
@@ -290,7 +341,7 @@ export function EquipmentStats({
             </div>
           </li>
         )}
-        <ArmorEquipmentItem name={equipment.armor} armor={armor} />
+        <ArmorEquipmentItem name={armorName} armor={armor} />
       </ul>
     </div>
   );

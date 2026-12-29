@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { deriveEquipmentEffects } from '../../shared/daggerheart';
 import type { CampaignCharacter, CharacterInput } from '../../shared/daggerheart/types';
 import type { GmCharacterListItem } from '../../shared/types';
 import { api } from '../lib/api';
@@ -10,6 +11,7 @@ import {
   EquipmentStats,
   ProficiencyTracker,
 } from './EquipmentStats';
+import { StatModifierIcons } from './ModifierIcon';
 
 interface CharacterSectionProps {
   campaignId: string | null;
@@ -193,6 +195,7 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
           {characters.map((item) => {
             const busy =
               loadingCharacterId === item.id || deletingId === item.id;
+            const equipmentEffects = deriveEquipmentEffects(item.equippedItems);
             return (
               <article className="character-row" key={item.id}>
                 <CharacterAvatar name={item.name} imageUrl={item.imageUrl} />
@@ -216,12 +219,26 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
                     {characterSummaryLine(item)}
                   </p>
                   <div className="character-row-stats">
-                    <span>Evasion {item.evasion}</span>
+                    <span>
+                      Evasion {item.evasion}{' '}
+                      <StatModifierIcons
+                        effects={equipmentEffects}
+                        stats={['evasion']}
+                        size={10}
+                      />
+                    </span>
                     <DamageThresholds
                       major={item.damageThresholds.major}
                       severe={item.damageThresholds.severe}
                       level={item.level}
                       compact
+                      modifiers={
+                        <StatModifierIcons
+                          effects={equipmentEffects}
+                          stats={['majorThreshold', 'severeThreshold']}
+                          size={10}
+                        />
+                      }
                     />
                   </div>
                   <ProficiencyTracker
@@ -229,7 +246,7 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
                     compact
                   />
                   <EquipmentStats
-                    equipment={item.equipment}
+                    equippedItems={item.equippedItems}
                     proficiency={item.proficiency}
                     compact
                   />

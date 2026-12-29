@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ParticipantStrip } from '../components/ParticipantStrip';
 import { SceneStage } from '../components/SceneStage';
 import { SessionDrawers } from '../components/SessionDrawers';
+import { CombatControl } from '../components/CombatControl';
 import { SpotlightControl } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { api } from '../lib/api';
@@ -151,6 +152,7 @@ function SessionPanel({
   const [sceneBusy, setSceneBusy] = useState(false);
   const [gridBusy, setGridBusy] = useState(false);
   const [spotlightBusy, setSpotlightBusy] = useState(false);
+  const [combatBusy, setCombatBusy] = useState(false);
   const [placingTokenId, setPlacingTokenId] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -283,6 +285,17 @@ function SessionPanel({
     setSpotlightBusy(false);
   }
 
+  async function setCombat(active: boolean): Promise<void> {
+    if (combatBusy || room.combat === active) return;
+    setCombatBusy(true);
+    setLocalError(null);
+    const response = await request('combat:set', { active });
+    if (!response.ok) {
+      setLocalError(response.error ?? 'Could not change combat state.');
+    }
+    setCombatBusy(false);
+  }
+
   async function endSession(): Promise<void> {
     if (
       !window.confirm(
@@ -371,6 +384,12 @@ function SessionPanel({
             busy={spotlightBusy}
             disabled={!connected}
             onChange={(spotlight) => void setSpotlight(spotlight)}
+          />
+          <CombatControl
+            combat={room.combat}
+            busy={combatBusy}
+            disabled={!connected}
+            onChange={(active) => void setCombat(active)}
           />
           <button
             className={room.gridVisible ? 'button ghost small is-active' : 'button ghost small'}

@@ -3,10 +3,16 @@ import {
   findArmor,
   findWeapon,
 } from './daggerheart';
+import {
+  findArmorByName,
+  findWeaponByName,
+} from './daggerheart/catalog';
 import type {
+  CharacterEquipment,
   CharacterRuleset,
   DaggerheartArmor,
   DaggerheartWeapon,
+  EquipmentSlot,
   WeaponBurden,
   WeaponDamageType,
 } from './daggerheart/types';
@@ -22,8 +28,16 @@ export interface InventoryItem {
   name: string;
   description: string;
   catalogItemId: string | null;
+  equippedSlot: EquipmentSlot | null;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface SuggestedInventoryItem {
+  slot: EquipmentSlot;
+  catalogItemId: string;
+  name: string;
+  description: string;
 }
 
 export interface InventoryCharacterTab {
@@ -184,4 +198,47 @@ export function inventoryCatalogDefaults(
     return { name: armor.name, description: armorDescription(armor) };
   }
   return null;
+}
+
+/** Starter inventory items seeded from a class's suggested equipment. */
+export function suggestedInventoryItems(
+  equipment: CharacterEquipment,
+): SuggestedInventoryItem[] {
+  const entries: Array<{
+    slot: EquipmentSlot;
+    name: string;
+    catalogItemId: string | null | undefined;
+  }> = [
+    {
+      slot: 'primary',
+      name: equipment.primaryWeapon,
+      catalogItemId: findWeaponByName(equipment.primaryWeapon)?.id,
+    },
+    {
+      slot: 'secondary',
+      name: equipment.secondaryWeapon ?? '',
+      catalogItemId: equipment.secondaryWeapon
+        ? findWeaponByName(equipment.secondaryWeapon)?.id
+        : undefined,
+    },
+    {
+      slot: 'armor',
+      name: equipment.armor,
+      catalogItemId: findArmorByName(equipment.armor)?.id,
+    },
+  ];
+
+  const items: SuggestedInventoryItem[] = [];
+  for (const entry of entries) {
+    if (!entry.name || !entry.catalogItemId) continue;
+    const defaults = inventoryCatalogDefaults(entry.catalogItemId);
+    if (!defaults) continue;
+    items.push({
+      slot: entry.slot,
+      catalogItemId: entry.catalogItemId,
+      name: defaults.name,
+      description: defaults.description,
+    });
+  }
+  return items;
 }

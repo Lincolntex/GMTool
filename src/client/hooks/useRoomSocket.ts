@@ -105,6 +105,10 @@ export function useRoomSocket({
       setRoom((previous) => (previous ? { ...previous, spotlight } : previous));
     };
 
+    const handleCombatChanged = ({ active }: { active: boolean }) => {
+      setRoom((previous) => (previous ? { ...previous, combat: active } : previous));
+    };
+
     const handleParticipants = (payload: ParticipantsUpdate) => {
       setRoom((previous) =>
         previous
@@ -175,6 +179,7 @@ export function useRoomSocket({
     nextSocket.on('inventory:changed', handleInventoryChanged);
     nextSocket.on('grid:changed', handleGridChanged);
     nextSocket.on('spotlight:changed', handleSpotlightChanged);
+    nextSocket.on('combat:changed', handleCombatChanged);
     nextSocket.on('scene:changed', handleSceneChanged);
     nextSocket.on('session:ended', handleEnded);
     nextSocket.on('participant:kicked', handleKicked);
