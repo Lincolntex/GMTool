@@ -281,10 +281,10 @@ function applySlotModifiers(
 }
 
 /**
- * A two-handed primary weapon occupies both hands. Any secondary weapon stays
- * equipped in inventory, but the secondary slot shows the primary weapon's
- * burden and the secondary weapon's passive effects do not apply until the
- * primary weapon is changed or unequipped.
+ * A two-handed primary weapon occupies both hands. Equipping one auto-unequips
+ * any secondary weapon; the secondary slot shows the primary weapon's burden.
+ * If legacy data still has both slots populated, secondary passive effects are
+ * ignored until the primary weapon is changed or unequipped.
  */
 export function hasTwoHandedPrimaryBurden(
   equipped: EquippedItems,

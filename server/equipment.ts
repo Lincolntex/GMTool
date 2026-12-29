@@ -6,6 +6,7 @@ import {
   equipmentSlotForCatalogItem,
   findArmorByName,
   findClass,
+  findWeapon,
   findWeaponByName,
 } from '../src/shared/daggerheart';
 import type {
@@ -30,6 +31,9 @@ export const PANICKING_ERROR =
   'Panicking! Stress: Clear stress points';
 export const ARMOR_COMBAT_ERROR =
   'Armor cannot be equipped while Combat is active.';
+export function twoHandedPrimaryBlockMessage(primaryName: string): string {
+  return `Burden: ${primaryName} occupies both hands. Unequip it before equipping a secondary weapon.`;
+}
 export const EQUIPPED_TRANSFER_ERROR =
   'Unequip this item before transferring it.';
 export const EQUIPPED_DELETE_ERROR =
@@ -270,6 +274,12 @@ async function initializeCharacterEquipmentRow(
     { slot: 'secondary', name: equipment?.secondaryWeapon ?? '' },
     { slot: 'armor', name: equipment?.armor ?? '' },
   ];
+  const legacyPrimaryWeapon = equipment?.primaryWeapon
+    ? findWeaponByName(equipment.primaryWeapon)
+    : undefined;
+  const legacyPrimaryIsTwoHanded =
+    legacyPrimaryWeapon?.category === 'primary' &&
+    legacyPrimaryWeapon.burden === 'two-handed';
 
   const itemRows: Array<typeof inventoryItems.$inferInsert> = [];
   for (const entry of entries) {
@@ -294,7 +304,10 @@ async function initializeCharacterEquipmentRow(
         name: defaults.name,
         description: defaults.description,
         catalogItemId: validCatalog.id,
-        equippedSlot: entry.slot,
+        equippedSlot:
+          entry.slot === 'secondary' && legacyPrimaryIsTwoHanded
+            ? null
+            : entry.slot,
         createdAt: now,
         updatedAt: now,
       });
@@ -454,11 +467,39 @@ export async function equipInventoryItem(
       return mapInventoryRow(lockedItem);
     }
 
+    const equippingWeapon = slot !== 'armor';
+    const equippingTwoHandedPrimary =
+      slot === 'primary' &&
+      findWeapon(lockedItem.catalogItemId ?? item.catalogItemId)?.burden ===
+        'two-handed';
+
     if (slot === 'armor') {
       if (room.combat) {
         throw new EquipmentServiceError(409, ARMOR_COMBAT_ERROR);
       }
-    } else if (
+    } else if (slot === 'secondary') {
+      const [primary] = await tx
+        .select()
+        .from(inventoryItems)
+        .where(
+          and(
+            eq(inventoryItems.characterId, character.id),
+            eq(inventoryItems.equippedSlot, 'primary'),
+          ),
+        )
+        .limit(1);
+      const primaryWeapon = primary?.catalogItemId
+        ? findWeapon(primary.catalogItemId)
+        : undefined;
+      if (primaryWeapon?.burden === 'two-handed') {
+        throw new EquipmentServiceError(
+          409,
+          twoHandedPrimaryBlockMessage(primary?.name ?? primaryWeapon.name),
+        );
+      }
+    }
+    if (
+      equippingWeapon &&
       room.combat &&
       character.stressCurrent >= character.stressMax
     ) {
@@ -476,6 +517,18 @@ export async function equipInventoryItem(
           eq(inventoryItems.equippedSlot, slot),
         ),
       );
+
+    if (equippingTwoHandedPrimary) {
+      await tx
+        .update(inventoryItems)
+        .set({ equippedSlot: null, updatedAt: now })
+        .where(
+          and(
+            eq(inventoryItems.characterId, character.id),
+            eq(inventoryItems.equippedSlot, 'secondary'),
+          ),
+        );
+    }
 
     const [updatedItem] = await tx
       .update(inventoryItems)

@@ -383,6 +383,7 @@ async function main(): Promise<void> {
       EquipmentServiceError,
       PANICKING_ERROR,
       equipInventoryItem,
+      twoHandedPrimaryBlockMessage,
       initializePendingCharacterEquipment,
       syncEquippedCharacterState,
       unequipInventoryItem,
@@ -550,8 +551,8 @@ async function main(): Promise<void> {
         403,
       );
 
-      // A two-handed primary can be equipped alongside a secondary weapon;
-      // both stay equipped and the secondary slot displays the burden override.
+      // Equipping a two-handed primary succeeds and auto-unequips the secondary
+      // weapon so the inventory highlight is removed.
       const equippedLongsword = await equipInventoryItem(
         room,
         longsword.id,
@@ -560,22 +561,29 @@ async function main(): Promise<void> {
       assert.equal(equippedLongsword.equippedSlot, 'primary');
       const afterLongsword = await getCampaignCharacter(campaign.id, bard.id);
       assert.equal(afterLongsword?.equippedItems.primaryWeapon?.itemId, longsword.id);
-      assert.equal(afterLongsword?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);
+      assert.equal(afterLongsword?.equippedItems.secondaryWeapon, null);
       assert.equal(afterLongsword?.stress.current, 0, 'No stress when combat inactive');
-      const rapierRow = (await inventoryForCharacter(bard.id)).find(
-        (row) => row.id === rapier.id,
-      );
+      const rowsAfterLongsword = await inventoryForCharacter(bard.id);
+      const rapierRow = rowsAfterLongsword.find((row) => row.id === rapier.id);
       assert.equal(rapierRow?.equippedSlot, null);
+      const daggerRow = rowsAfterLongsword.find((row) => row.id === smallDagger.id);
+      assert.equal(
+        daggerRow?.equippedSlot,
+        null,
+        'Secondary weapon loses equipped state and inventory highlight',
+      );
       assert.equal(hasTwoHandedPrimaryBurden(afterLongsword!.equippedItems), true);
 
-      // Equipping an already-equipped secondary remains a no-op.
-      await equipInventoryItem(room, smallDagger.id, aliceActor);
-      const bothEquipped = await getCampaignCharacter(campaign.id, bard.id);
-      assert.equal(bothEquipped?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);
+      await expectEquipmentError(
+        () => equipInventoryItem(room, smallDagger.id, aliceActor),
+        409,
+        twoHandedPrimaryBlockMessage('Longsword'),
+      );
 
-      // Restore one-handed primary + secondary, then verify weapon stat effects.
+      // Restore one-handed primary then re-equip secondary.
       await unequipInventoryItem(room, longsword.id, aliceActor);
       await equipInventoryItem(room, rapier.id, aliceActor);
+      await equipInventoryItem(room, smallDagger.id, aliceActor);
       const restoredOneHanded = await getCampaignCharacter(campaign.id, bard.id);
       assert.equal(restoredOneHanded?.equippedItems.primaryWeapon?.itemId, rapier.id);
       assert.equal(restoredOneHanded?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);
@@ -809,23 +817,27 @@ async function main(): Promise<void> {
       const druidAfterBow = await getCampaignCharacter(campaign.id, druid.id);
       assert.equal(druidAfterBow?.equippedItems.primaryWeapon?.itemId, shortbow.id);
       assert.equal(
-        druidAfterBow?.equippedItems.secondaryWeapon?.itemId,
-        druidShield.itemId,
-        'Secondary weapon stays equipped when a two-handed primary is equipped',
+        druidAfterBow?.equippedItems.secondaryWeapon,
+        null,
+        'Secondary weapon is auto-unequipped when a two-handed primary is equipped',
+      );
+      const druidRowsAfterBow = await inventoryForCharacter(druid.id);
+      assert.equal(
+        druidRowsAfterBow.find((row) => row.id === druidShield.itemId)
+          ?.equippedSlot,
+        null,
+        'Round Shield inventory highlight is removed',
       );
       assert.equal(
         druidAfterBow?.armor.max,
         3,
-        'Burdened Round Shield Protective bonus is suppressed',
+        'Auto-unequipped Round Shield no longer contributes Protective',
       );
       await unequipInventoryItem(room, shortbow.id, gm);
       const druidAfterBowRemoved = await getCampaignCharacter(campaign.id, druid.id);
       assert.equal(druidAfterBowRemoved?.equippedItems.primaryWeapon, null);
-      assert.equal(
-        druidAfterBowRemoved?.equippedItems.secondaryWeapon?.itemId,
-        druidShield.itemId,
-      );
-      assert.equal(druidAfterBowRemoved?.armor.max, 4);
+      assert.equal(druidAfterBowRemoved?.equippedItems.secondaryWeapon, null);
+      assert.equal(druidAfterBowRemoved?.armor.max, 3);
 
       // Editing a character preserves inventory equipment instead of resetting
       // to the new class's suggested equipment.
