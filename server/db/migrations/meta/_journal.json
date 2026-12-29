@@ -50,6 +50,13 @@
       "when": 1798501729890,
       "tag": "0006_inventory_items",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798513775695,
+      "tag": "0007_combat_and_dynamic_equipment",
+      "breakpoints": true
     }
   ]
 }

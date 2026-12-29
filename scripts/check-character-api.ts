@@ -186,10 +186,14 @@ async function checkCrudAndValidation(): Promise<void> {
     assert.equal(updated.source, 'gm');
     assert.equal(updated.selectable, true);
     assert.equal(updated.imageUrl, null);
-    assert.equal(updated.evasion, 8);
-    assert.deepEqual(updated.damageThresholds, { major: 8, severe: 16 });
+    // Equipped inventory equipment stays with the character across class edits.
+    assert.equal(updated.evasion, 10);
+    assert.deepEqual(updated.damageThresholds, { major: 6, severe: 12 });
     assert.deepEqual(updated.hp, { current: 7, max: 7 });
-    assert.equal(updated.armor.name, 'Chainmail Armor');
+    assert.equal(updated.armor.name, 'Gambeson Armor');
+    assert.equal(updated.equippedItems.primaryWeapon?.catalogItemId, 'weapon:rapier');
+    assert.equal(updated.equippedItems.secondaryWeapon?.catalogItemId, 'weapon:small-dagger');
+    assert.equal(updated.equippedItems.armor?.catalogItemId, 'armor:gambeson');
 
     const hpEdited = await updateCharacterVitals(campaign.id, created.id, 'hp', 4);
     assert.ok(hpEdited);
@@ -213,7 +217,7 @@ async function checkCrudAndValidation(): Promise<void> {
     );
     assert.ok(armorEdited);
     assert.equal(armorEdited.armor.current, 2);
-    assert.equal(armorEdited.armor.max, 4);
+    assert.equal(armorEdited.armor.max, 3);
 
     const preserved = await updateCampaignCharacter(
       campaign.id,
@@ -229,7 +233,7 @@ async function checkCrudAndValidation(): Promise<void> {
     assert.deepEqual(preserved.stress, { current: 5, max: 6 });
     assert.deepEqual(preserved.hope, { current: 1, max: 6 });
     assert.equal(preserved.armor.current, 2);
-    assert.equal(preserved.armor.max, 4);
+    assert.equal(preserved.armor.max, 3);
 
     for (const [stat, current] of [
       ['mana', 1],

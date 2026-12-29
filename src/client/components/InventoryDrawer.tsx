@@ -390,6 +390,36 @@ export function InventoryDrawer({
     }
   }
 
+  async function changeEquipped(
+    item: InventoryItem,
+    equip: boolean,
+  ): Promise<void> {
+    const key = `equip:${item.id}`;
+    if (busyKey) return;
+    setBusyKey(key);
+    setActionError(null);
+    setPendingDeleteId(null);
+    try {
+      await roomRequest(
+        `/api/rooms/${room.id}/inventory/items/${item.id}/${equip ? 'equip' : 'unequip'}`,
+        { method: 'POST' },
+      );
+      refresh();
+    } catch (error) {
+      setActionError(
+        messageFromError(
+          error,
+          equip
+            ? 'Could not equip that item.'
+            : 'Could not unequip that item.',
+        ),
+      );
+      refresh();
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   async function deleteItem(item: InventoryItem): Promise<void> {
     if (pendingDeleteId !== item.id) {
       setPendingDeleteId(item.id);
@@ -747,18 +777,35 @@ export function InventoryDrawer({
                 {items.map((item, index) => {
                   const transferBusy = busyKey === `transfer:${item.id}`;
                   const deleteBusy = busyKey === `delete:${item.id}`;
+                  const equipBusy = busyKey === `equip:${item.id}`;
                   const rowBusy = busyKey !== null;
+                  const isEquipped = item.equippedSlot !== null;
                   const canDelete =
                     role === 'gm' ||
                     (!isPartyView && Boolean(selfCharacterId));
+                  const equippedLockTitle = isEquipped
+                    ? 'Unequip this item before transferring or deleting it.'
+                    : undefined;
                   return (
-                    <li className="inventory-item" key={item.id}>
+                    <li
+                      className={
+                        isEquipped
+                          ? 'inventory-item is-equipped'
+                          : 'inventory-item'
+                      }
+                      key={item.id}
+                    >
                       <span className="inventory-item-index">{index + 1}</span>
                       <div className="inventory-item-body">
                         <div className="inventory-item-head">
                           <strong className="inventory-item-name">
                             {item.name}
                           </strong>
+                          {isEquipped ? (
+                            <span className="inventory-item-tag is-equipped">
+                              Equipped
+                            </span>
+                          ) : null}
                           {item.catalogItemId ? (
                             <span className="inventory-item-tag">Catalog</span>
                           ) : null}
@@ -767,13 +814,33 @@ export function InventoryDrawer({
                           {item.description}
                         </p>
                         <div className="inventory-item-actions">
+                          {!isPartyView && item.catalogItemId ? (
+                            <button
+                              className="button small inventory-action"
+                              type="button"
+                              disabled={rowBusy}
+                              onClick={() =>
+                                void changeEquipped(item, !isEquipped)
+                              }
+                            >
+                              {equipBusy
+                                ? isEquipped
+                                  ? 'Unequipping...'
+                                  : 'Equipping...'
+                                : isEquipped
+                                  ? 'Unequip'
+                                  : 'Equip'}
+                            </button>
+                          ) : null}
+
                           {role === 'gm' && isPartyView ? (
                             gmCharacters.length > 0 ? (
                               <select
                                 className="inventory-transfer-select"
                                 aria-label={`Transfer ${item.name} to character`}
                                 value=""
-                                disabled={rowBusy}
+                                disabled={rowBusy || isEquipped}
+                                title={equippedLockTitle}
                                 onChange={(event) => {
                                   const destination =
                                     event.currentTarget.value;
@@ -808,7 +875,8 @@ export function InventoryDrawer({
                             <button
                               className="button small inventory-action"
                               type="button"
-                              disabled={rowBusy}
+                              disabled={rowBusy || isEquipped}
+                              title={equippedLockTitle}
                               onClick={() => void transferItem(item, null)}
                             >
                               {transferBusy ? 'Moving...' : 'Move to Party'}
@@ -818,7 +886,8 @@ export function InventoryDrawer({
                               <button
                                 className="button small inventory-action"
                                 type="button"
-                                disabled={rowBusy}
+                                disabled={rowBusy || isEquipped}
+                                title={equippedLockTitle}
                                 onClick={() =>
                                   void transferItem(item, selfCharacterId)
                                 }
@@ -832,7 +901,8 @@ export function InventoryDrawer({
                             <button
                               className="button small inventory-action"
                               type="button"
-                              disabled={rowBusy}
+                              disabled={rowBusy || isEquipped}
+                              title={equippedLockTitle}
                               onClick={() => void transferItem(item, null)}
                             >
                               {transferBusy ? 'Moving...' : 'Move to Party'}
@@ -856,7 +926,8 @@ export function InventoryDrawer({
                                 <button
                                   className="button danger small inventory-action"
                                   type="button"
-                                  disabled={rowBusy}
+                                  disabled={rowBusy || isEquipped}
+                                  title={equippedLockTitle}
                                   onClick={() => void deleteItem(item)}
                                 >
                                   {deleteBusy
@@ -876,7 +947,8 @@ export function InventoryDrawer({
                               <button
                                 className="button ghost small inventory-action"
                                 type="button"
-                                disabled={rowBusy}
+                                disabled={rowBusy || isEquipped}
+                                title={equippedLockTitle}
                                 onClick={() => void deleteItem(item)}
                               >
                                 Delete

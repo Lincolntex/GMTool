@@ -102,6 +102,7 @@ export interface PublicRoom {
   activeSceneIndex: number;
   gridVisible: boolean;
   spotlight: SpotlightMode;
+  combat: boolean;
   tokens: TokenInfo[];
   participants: PublicParticipant[];
   gmConnected: boolean;

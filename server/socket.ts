@@ -12,6 +12,7 @@ import {
   publicParticipants,
   publicTokens,
   renameToken,
+  setCombatActive,
   setGridVisible,
   setSpotlightMode,
   setTokenHidden,
@@ -67,6 +68,10 @@ interface GridTogglePayload {
 
 interface SpotlightSetPayload {
   spotlight?: unknown;
+}
+
+interface CombatSetPayload {
+  active?: unknown;
 }
 
 type Ack = (response: SocketAck) => void;
@@ -352,6 +357,27 @@ export function registerSocketHandlers(io: Server): void {
 
         await setSpotlightMode(room, spotlight as SpotlightMode);
         io.to(room.id).emit('spotlight:changed', { spotlight });
+        return { ok: true };
+      });
+    });
+
+    socket.on('combat:set', (payload: CombatSetPayload, ack?: Ack) => {
+      handleAck(ack, 'Could not change combat state.', async () => {
+        const room = currentRoom(socket);
+        if (!room) {
+          return { ok: false, error: 'Session not found or already ended.' };
+        }
+        if (socket.data.role !== 'gm') {
+          return { ok: false, error: 'Only the GM can change combat state.' };
+        }
+
+        const active: unknown = payload?.active;
+        if (typeof active !== 'boolean') {
+          return { ok: false, error: 'Invalid combat state.' };
+        }
+
+        await setCombatActive(room, active);
+        io.to(room.id).emit('combat:changed', { active });
         return { ok: true };
       });
     });

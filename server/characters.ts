@@ -5,6 +5,7 @@ import {
   isValidCharacterImageUrl,
   validateCharacterInput,
 } from '../src/shared/daggerheart/derive';
+import { emptyEquippedItems } from '../src/shared/daggerheart/equipment';
 import { proficiencyForLevel } from '../src/shared/daggerheart/catalog';
 import type {
   CampaignCharacter,
@@ -14,10 +15,20 @@ import type {
   CharacterRuleset,
   CharacterSource,
   CharacterVitalKey,
+  EquippedItems,
   PublicCharacterSummary,
 } from '../src/shared/daggerheart/types';
+import { suggestedInventoryItems } from '../src/shared/inventory';
 import { db } from './db/client';
-import { campaignCharacters, campaigns } from './db/schema';
+import {
+  campaignCharacters,
+  campaigns,
+  inventoryItems,
+} from './db/schema';
+import {
+  loadEquippedItemsForCampaign,
+  loadEquippedItemsForCharacter,
+} from './equipment';
 
 export const MAX_CHARACTERS_PER_CAMPAIGN = 100;
 
@@ -28,6 +39,7 @@ export type CampaignCharacterSummary = PublicCharacterSummary & {
   damageThresholds: CharacterDamageThresholds;
   proficiency: number;
   equipment: CharacterEquipment;
+  equippedItems: EquippedItems;
 };
 
 export class CharacterServiceError extends Error {
@@ -42,6 +54,7 @@ export class CharacterServiceError extends Error {
 
 function mapCharacter(
   row: typeof campaignCharacters.$inferSelect,
+  equippedItems: EquippedItems,
 ): CampaignCharacter {
   return {
     id: row.id,
@@ -67,10 +80,11 @@ function mapCharacter(
     armor: {
       current: row.armorCurrent,
       max: row.armorMax,
-      name: row.armorName,
+      name: row.armorName || 'No armor equipped',
     },
     experiences: row.experiences,
     equipment: row.equipment,
+    equippedItems,
     domainCardIds: row.domainCardIds,
     imageUrl: row.imageUrl,
     source: row.source,
@@ -82,6 +96,7 @@ function mapCharacter(
 
 function mapSummary(
   row: typeof campaignCharacters.$inferSelect,
+  equippedItems: EquippedItems,
 ): CampaignCharacterSummary {
   return {
     id: row.id,
@@ -101,6 +116,7 @@ function mapSummary(
     },
     proficiency: proficiencyForLevel(row.level),
     equipment: row.equipment,
+    equippedItems,
   };
 }
 
@@ -157,8 +173,9 @@ async function findCharacterRow(
 function characterValues(
   campaignId: string,
   input: CharacterInput,
+  equippedOverride?: EquippedItems,
 ) {
-  const sheet = deriveCharacterSheet(input);
+  const sheet = deriveCharacterSheet(input, equippedOverride);
 
   return {
     campaignId,
@@ -200,8 +217,11 @@ export async function listCampaignCharacters(
     .from(campaignCharacters)
     .where(eq(campaignCharacters.campaignId, campaignId))
     .orderBy(asc(campaignCharacters.createdAt), asc(campaignCharacters.name));
+  const equippedByCharacter = await loadEquippedItemsForCampaign(campaignId);
 
-  return rows.map(mapSummary);
+  return rows.map((row) =>
+    mapSummary(row, equippedByCharacter.get(row.id) ?? emptyEquippedItems()),
+  );
 }
 
 export async function getCampaignCharacter(
@@ -209,7 +229,9 @@ export async function getCampaignCharacter(
   characterId: string,
 ): Promise<CampaignCharacter | null> {
   const row = await findCharacterRow(campaignId, characterId);
-  return row ? mapCharacter(row) : null;
+  if (!row) return null;
+  const equippedItems = await loadEquippedItemsForCharacter(characterId);
+  return mapCharacter(row, equippedItems);
 }
 
 export async function createCampaignCharacter(
@@ -254,6 +276,7 @@ export async function createCampaignCharacter(
         ...values,
         source,
         selectable,
+        equipmentInitialized: true,
         createdAt: now,
         updatedAt: now,
       })
@@ -261,6 +284,22 @@ export async function createCampaignCharacter(
 
     if (!row) {
       throw new Error('Character could not be loaded after creation.');
+    }
+
+    const starterItems = suggestedInventoryItems(row.equipment);
+    if (starterItems.length > 0) {
+      await tx.insert(inventoryItems).values(
+        starterItems.map((item) => ({
+          campaignId,
+          characterId: row.id,
+          name: item.name,
+          description: item.description,
+          catalogItemId: item.catalogItemId,
+          equippedSlot: item.slot,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      );
     }
 
     await tx
@@ -271,7 +310,8 @@ export async function createCampaignCharacter(
     return row;
   });
 
-  return mapCharacter(created);
+  const equippedItems = await loadEquippedItemsForCharacter(created.id);
+  return mapCharacter(created, equippedItems);
 }
 
 function preservedVitalCurrent(
@@ -294,7 +334,8 @@ export async function updateCampaignCharacter(
   if (!existing) return null;
 
   const normalized = validateCharacterInput(input);
-  const values = characterValues(campaignId, normalized);
+  const existingEquipped = await loadEquippedItemsForCharacter(characterId);
+  const values = characterValues(campaignId, normalized, existingEquipped);
   // Unrelated character edits must not erase in-play vital tracker changes.
   // When a change alters the maximum (class or armor), start that vital fresh.
   values.hpCurrent = preservedVitalCurrent(
@@ -329,6 +370,7 @@ export async function updateCampaignCharacter(
       .set({
         ...values,
         selectable: options.selectable ?? existing.selectable,
+        equipmentInitialized: existing.equipmentInitialized,
         updatedAt: now,
       })
       .where(
@@ -349,7 +391,7 @@ export async function updateCampaignCharacter(
     return row;
   });
 
-  return updated ? mapCharacter(updated) : null;
+  return updated ? mapCharacter(updated, existingEquipped) : null;
 }
 
 const VITAL_KEYS: CharacterVitalKey[] = ['hp', 'stress', 'hope', 'armor'];
@@ -418,7 +460,9 @@ export async function updateCharacterVitals(
     return row;
   });
 
-  return updated ? mapCharacter(updated) : null;
+  if (!updated) return null;
+  const equippedItems = await loadEquippedItemsForCharacter(characterId);
+  return mapCharacter(updated, equippedItems);
 }
 
 /**
@@ -467,7 +511,9 @@ export async function setCampaignCharacterImage(
     return row;
   });
 
-  return updated ? mapCharacter(updated) : null;
+  if (!updated) return null;
+  const equippedItems = await loadEquippedItemsForCharacter(characterId);
+  return mapCharacter(updated, equippedItems);
 }
 
 export async function deleteCampaignCharacter(
@@ -476,6 +522,7 @@ export async function deleteCampaignCharacter(
 ): Promise<CampaignCharacter | null> {
   const existing = await findCharacterRow(campaignId, characterId);
   if (!existing) return null;
+  const equippedItems = await loadEquippedItemsForCharacter(characterId);
 
   const now = new Date();
   const deleted = await db.transaction(async (tx) => {
@@ -499,5 +546,5 @@ export async function deleteCampaignCharacter(
     return row;
   });
 
-  return deleted ? mapCharacter(deleted) : null;
+  return deleted ? mapCharacter(deleted, equippedItems) : null;
 }

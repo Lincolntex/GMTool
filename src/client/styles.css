@@ -5403,3 +5403,100 @@ details[open] > summary .ruleset-caret {
     width: 100%;
   }
 }
+
+/* Combat toggle, equipment highlights, and modifier icons. */
+
+.combat-control .spotlight-segment.is-combat-active.is-active {
+  background: rgba(227, 107, 107, 0.2);
+  color: #ffb7b7;
+}
+
+.combat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.combat-badge.is-active {
+  border-color: rgba(227, 107, 107, 0.55);
+  background: rgba(227, 107, 107, 0.14);
+  color: #ffb7b7;
+}
+
+.inventory-item.is-equipped {
+  border-color: rgba(245, 215, 110, 0.55);
+  background: rgba(216, 173, 87, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(245, 215, 110, 0.12);
+}
+
+.inventory-item-tag.is-equipped {
+  border-color: rgba(120, 211, 159, 0.45);
+  background: rgba(120, 211, 159, 0.1);
+  color: #b9f0cf;
+}
+
+.inventory-item-actions .button:disabled {
+  opacity: 0.4;
+}
+
+.modifier-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+.modifier-icon.is-buff {
+  color: var(--ok);
+}
+
+.modifier-icon.is-debuff {
+  color: var(--danger);
+}
+
+.modifier-icon.is-neutral {
+  color: var(--accent-strong);
+}
+
+.stat-modifier-icons,
+.equipment-feature-icons {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+
+.damage-thresholds-label,
+.vital-label,
+.vital-track-label,
+.trait-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.equipment-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.equipment-feature-icons {
+  margin-top: 1px;
+}
+
+.trait-label {
+  flex-wrap: wrap;
+}

@@ -8,8 +8,10 @@ import {
   type InventoryItem,
   type InventorySnapshot,
 } from '../src/shared/inventory';
+import type { EquipmentSlot } from '../src/shared/daggerheart/types';
 import { db } from './db/client';
 import { campaignCharacters, inventoryItems } from './db/schema';
+import { EQUIPPED_DELETE_ERROR, EQUIPPED_TRANSFER_ERROR } from './equipment';
 import type { Room } from './rooms';
 
 export interface InventoryActor {
@@ -36,6 +38,7 @@ function mapItem(row: typeof inventoryItems.$inferSelect): InventoryItem {
     name: row.name,
     description: row.description,
     catalogItemId: row.catalogItemId,
+    equippedSlot: (row.equippedSlot as EquipmentSlot | null) ?? null,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
   };
@@ -365,6 +368,9 @@ export async function deleteInventoryItem(
       );
     }
   }
+  if (item.equippedSlot) {
+    throw new InventoryServiceError(409, EQUIPPED_DELETE_ERROR);
+  }
 
   const [row] = await db
     .delete(inventoryItems)
@@ -372,6 +378,7 @@ export async function deleteInventoryItem(
       and(
         eq(inventoryItems.id, itemId),
         eq(inventoryItems.campaignId, campaignId),
+        isNull(inventoryItems.equippedSlot),
       ),
     )
     .returning();
@@ -379,7 +386,7 @@ export async function deleteInventoryItem(
   if (!row) {
     throw new InventoryServiceError(
       409,
-      'That item was already removed. The inventory has been refreshed.',
+      'That item was already removed or equipped. The inventory has been refreshed.',
     );
   }
   return mapItem(row);
@@ -434,6 +441,10 @@ export async function transferInventoryItem(
     );
   }
 
+  if (item.equippedSlot) {
+    throw new InventoryServiceError(409, EQUIPPED_TRANSFER_ERROR);
+  }
+
   if (item.characterId === destinationId) {
     throw new InventoryServiceError(
       409,
@@ -482,6 +493,7 @@ export async function transferInventoryItem(
         eq(inventoryItems.id, itemId),
         eq(inventoryItems.campaignId, campaignId),
         sourceCondition,
+        isNull(inventoryItems.equippedSlot),
       ),
     )
     .returning();
@@ -489,7 +501,7 @@ export async function transferInventoryItem(
   if (!row) {
     throw new InventoryServiceError(
       409,
-      'That item was already moved or removed. The inventory has been refreshed.',
+      'That item was already moved, removed, or equipped. The inventory has been refreshed.',
     );
   }
   return mapItem(row);

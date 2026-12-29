@@ -62,7 +62,7 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
   'class:druid': {
     evasion: 10,
     hp: 6,
-    armor: 3,
+    armor: 4,
     armorName: 'Leather Armor',
     majorThreshold: 7,
     severeThreshold: 14,
@@ -106,7 +106,7 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
   'class:seraph': {
     evasion: 8,
     hp: 7,
-    armor: 4,
+    armor: 5,
     armorName: 'Chainmail Armor',
     majorThreshold: 8,
     severeThreshold: 16,

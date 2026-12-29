@@ -47,6 +47,13 @@ import {
   type InventoryActor,
 } from './inventory';
 import {
+  EquipmentServiceError,
+  equipInventoryItem,
+  initializePendingCharacterEquipment,
+  syncEquippedCharacterState,
+  unequipInventoryItem,
+} from './equipment';
+import {
   copyCampaign,
   createCampaign,
   deleteCampaign,
@@ -779,7 +786,56 @@ app.put(
       req.body,
       { gm: true, characterId: null },
     );
+    if (item.equippedSlot && item.characterId) {
+      await syncEquippedCharacterState(item.characterId);
+      io.to(room.id).emit('characters:changed', {
+        characterId: item.characterId,
+        reason: 'equipment-updated',
+      });
+    }
     broadcastInventoryChanged(room, 'updated');
+    res.json({ item });
+  }),
+);
+
+app.post(
+  '/api/rooms/:id/inventory/items/:itemId/equip',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const item = await equipInventoryItem(
+      room,
+      req.params.itemId,
+      inventoryActorFromContext(participant, gmReader),
+    );
+    broadcastInventoryChanged(room, 'equipped');
+    if (item.characterId) {
+      io.to(room.id).emit('characters:changed', {
+        characterId: item.characterId,
+        reason: 'equipment-updated',
+      });
+    }
+    res.json({ item });
+  }),
+);
+
+app.post(
+  '/api/rooms/:id/inventory/items/:itemId/unequip',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const item = await unequipInventoryItem(
+      room,
+      req.params.itemId,
+      inventoryActorFromContext(participant, gmReader),
+    );
+    broadcastInventoryChanged(room, 'unequipped');
+    if (item.characterId) {
+      io.to(room.id).emit('characters:changed', {
+        characterId: item.characterId,
+        reason: 'equipment-updated',
+      });
+    }
     res.json({ item });
   }),
 );
@@ -1045,6 +1101,10 @@ app.use(
       res.status(error.status).json({ error: error.message });
       return;
     }
+    if (error instanceof EquipmentServiceError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     if (error instanceof multer.MulterError) {
       res.status(400).json({ error: error.message });
       return;
@@ -1060,6 +1120,7 @@ app.use(
 async function start(): Promise<void> {
   validateDaggerheartCatalog();
   await runMigrations();
+  await initializePendingCharacterEquipment();
   await hydrateActiveRoom();
 
   httpServer.listen(PORT, () => {
