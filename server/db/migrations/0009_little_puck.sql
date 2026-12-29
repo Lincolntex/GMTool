@@ -1,0 +1,1 @@
+ALTER TABLE "rooms" ADD COLUMN "rest" boolean DEFAULT false NOT NULL;

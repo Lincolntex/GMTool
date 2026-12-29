@@ -257,6 +257,7 @@ export const rooms = pgTable(
     gridVisible: boolean('grid_visible').notNull().default(false),
     spotlight: spotlightModeEnum('spotlight').notNull().default('players'),
     combat: boolean('combat').notNull().default(false),
+    rest: boolean('rest').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

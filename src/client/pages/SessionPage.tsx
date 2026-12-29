@@ -7,6 +7,7 @@ import {
 } from '../components/SceneStage';
 import { SessionDrawers } from '../components/SessionDrawers';
 import { CombatBadge } from '../components/CombatControl';
+import { RestBadge } from '../components/RestControl';
 import { SpotlightBadge } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { clearParticipantToken, getParticipantToken } from '../lib/storage';
@@ -231,6 +232,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
           <div className="session-header-actions">
             <SpotlightBadge spotlight={room.spotlight} />
             <CombatBadge combat={room.combat} />
+            <RestBadge rest={room.rest} />
           </div>
         </header>
 

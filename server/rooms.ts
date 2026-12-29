@@ -50,6 +50,7 @@ export interface Room {
   gridVisible: boolean;
   spotlight: SpotlightMode;
   combat: boolean;
+  rest: boolean;
   participants: Map<string, ServerParticipant>;
   pointers: Map<string, PointerInfo>;
   gmSocketId: string | null;
@@ -294,6 +295,7 @@ async function loadRoomAggregate(
     gridVisible: row.gridVisible,
     spotlight: row.spotlight,
     combat: row.combat,
+    rest: row.rest,
     participants,
     pointers: new Map(),
     gmSocketId: null,
@@ -371,6 +373,7 @@ export async function createRoom(input: {
       gridVisible: false,
       spotlight: 'players',
       combat: false,
+      rest: false,
       createdAt: now,
       endedAt: null,
     });
@@ -1230,6 +1233,20 @@ export async function setCombatActive(
   }
 }
 
+export async function setRestActive(
+  room: Room,
+  rest: boolean,
+): Promise<void> {
+  const previous = room.rest;
+  room.rest = rest;
+  try {
+    await db.update(rooms).set({ rest }).where(eq(rooms.id, room.id));
+  } catch (error) {
+    room.rest = previous;
+    throw error;
+  }
+}
+
 export function publicRoom(room: Room): PublicRoom {
   const scene = activeScene(room);
   const sceneInfo: SceneInfo = {
@@ -1251,6 +1268,7 @@ export function publicRoom(room: Room): PublicRoom {
     gridVisible: room.gridVisible,
     spotlight: room.spotlight,
     combat: room.combat,
+    rest: room.rest,
     tokens: publicTokens(room),
     participants: publicParticipants(room),
     gmConnected: Boolean(room.gmSocketId),

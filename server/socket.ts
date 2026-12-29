@@ -14,6 +14,7 @@ import {
   renameToken,
   setCombatActive,
   setGridVisible,
+  setRestActive,
   setSpotlightMode,
   setTokenHidden,
   unplaceToken,
@@ -71,6 +72,10 @@ interface SpotlightSetPayload {
 }
 
 interface CombatSetPayload {
+  active?: unknown;
+}
+
+interface RestSetPayload {
   active?: unknown;
 }
 
@@ -378,6 +383,27 @@ export function registerSocketHandlers(io: Server): void {
 
         await setCombatActive(room, active);
         io.to(room.id).emit('combat:changed', { active });
+        return { ok: true };
+      });
+    });
+
+    socket.on('rest:set', (payload: RestSetPayload, ack?: Ack) => {
+      handleAck(ack, 'Could not change rest state.', async () => {
+        const room = currentRoom(socket);
+        if (!room) {
+          return { ok: false, error: 'Session not found or already ended.' };
+        }
+        if (socket.data.role !== 'gm') {
+          return { ok: false, error: 'Only the GM can change rest state.' };
+        }
+
+        const active: unknown = payload?.active;
+        if (typeof active !== 'boolean') {
+          return { ok: false, error: 'Invalid rest state.' };
+        }
+
+        await setRestActive(room, active);
+        io.to(room.id).emit('rest:changed', { active });
         return { ok: true };
       });
     });
