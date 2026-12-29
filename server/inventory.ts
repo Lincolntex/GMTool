@@ -1,0 +1,496 @@
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import {
+  INVENTORY_DESCRIPTION_MAX,
+  INVENTORY_NAME_MAX,
+  findInventoryCatalogEntry,
+  sortInventoryItems,
+  type InventoryCharacterTab,
+  type InventoryItem,
+  type InventorySnapshot,
+} from '../src/shared/inventory';
+import { db } from './db/client';
+import { campaignCharacters, inventoryItems } from './db/schema';
+import type { Room } from './rooms';
+
+export interface InventoryActor {
+  gm: boolean;
+  /** The actor's selected character, or null when no character is selected. */
+  characterId: string | null;
+}
+
+export class InventoryServiceError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'InventoryServiceError';
+    this.status = status;
+  }
+}
+
+function mapItem(row: typeof inventoryItems.$inferSelect): InventoryItem {
+  return {
+    id: row.id,
+    campaignId: row.campaignId,
+    characterId: row.characterId,
+    name: row.name,
+    description: row.description,
+    catalogItemId: row.catalogItemId,
+    createdAt: row.createdAt.getTime(),
+    updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function cleanName(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new InventoryServiceError(422, 'Item name is required.');
+  }
+  const name = value.trim();
+  if (!name) {
+    throw new InventoryServiceError(422, 'Item name is required.');
+  }
+  if (name.length > INVENTORY_NAME_MAX) {
+    throw new InventoryServiceError(
+      422,
+      `Item name must be ${INVENTORY_NAME_MAX} characters or fewer.`,
+    );
+  }
+  return name;
+}
+
+function cleanDescription(value: unknown): string {
+  if (typeof value !== 'string') {
+    throw new InventoryServiceError(422, 'Item description is required.');
+  }
+  const description = value.trim();
+  if (!description) {
+    throw new InventoryServiceError(422, 'Item description is required.');
+  }
+  if (description.length > INVENTORY_DESCRIPTION_MAX) {
+    throw new InventoryServiceError(
+      422,
+      `Item description must be ${INVENTORY_DESCRIPTION_MAX} characters or fewer.`,
+    );
+  }
+  return description;
+}
+
+function cleanCatalogItemId(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || !findInventoryCatalogEntry(value)) {
+    throw new InventoryServiceError(422, 'Unknown catalog item.');
+  }
+  return value;
+}
+
+function requireCampaignId(room: Room): string {
+  if (!room.campaignId) {
+    throw new InventoryServiceError(
+      400,
+      'This session is not linked to a campaign.',
+    );
+  }
+  return room.campaignId;
+}
+
+function requireGmActor(actor: InventoryActor, action: string): void {
+  if (!actor.gm) {
+    throw new InventoryServiceError(403, `Only the GM can ${action}.`);
+  }
+}
+
+async function findCharacterInCampaign(
+  campaignId: string,
+  characterId: string,
+): Promise<{ id: string; name: string; imageUrl: string | null } | null> {
+  const [row] = await db
+    .select({
+      id: campaignCharacters.id,
+      name: campaignCharacters.name,
+      imageUrl: campaignCharacters.imageUrl,
+    })
+    .from(campaignCharacters)
+    .where(
+      and(
+        eq(campaignCharacters.id, characterId),
+        eq(campaignCharacters.campaignId, campaignId),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+async function requireCharacterInCampaign(
+  campaignId: string,
+  characterId: string,
+): Promise<{ id: string; name: string; imageUrl: string | null }> {
+  const character = await findCharacterInCampaign(campaignId, characterId);
+  if (!character) {
+    throw new InventoryServiceError(404, 'Character not found.');
+  }
+  return character;
+}
+
+async function findItemInCampaign(
+  campaignId: string,
+  itemId: string,
+): Promise<InventoryItem | null> {
+  const [row] = await db
+    .select()
+    .from(inventoryItems)
+    .where(
+      and(
+        eq(inventoryItems.id, itemId),
+        eq(inventoryItems.campaignId, campaignId),
+      ),
+    )
+    .limit(1);
+  return row ? mapItem(row) : null;
+}
+
+export async function listRoomInventory(
+  room: Room,
+  actor: InventoryActor,
+): Promise<InventorySnapshot> {
+  const campaignId = room.campaignId;
+  if (!campaignId) {
+    return {
+      party: [],
+      characters: [],
+      selfCharacterId: actor.gm ? null : actor.characterId,
+      isGm: actor.gm,
+    };
+  }
+
+  const itemRows = await db
+    .select()
+    .from(inventoryItems)
+    .where(eq(inventoryItems.campaignId, campaignId))
+    .orderBy(asc(inventoryItems.name), asc(inventoryItems.createdAt));
+  const items = itemRows.map(mapItem);
+  const party = sortInventoryItems(
+    items.filter((item) => item.characterId === null),
+  );
+
+  if (!actor.gm) {
+    if (!actor.characterId) {
+      return { party, characters: [], selfCharacterId: null, isGm: false };
+    }
+
+    const character = await findCharacterInCampaign(
+      campaignId,
+      actor.characterId,
+    );
+    if (!character) {
+      return { party, characters: [], selfCharacterId: null, isGm: false };
+    }
+
+    const assignments = new Map<
+      string,
+      { participantId: string; participantName: string }
+    >();
+    for (const participant of room.participants.values()) {
+      if (participant.character) {
+        assignments.set(participant.character.id, {
+          participantId: participant.id,
+          participantName: participant.name,
+        });
+      }
+    }
+
+    const tab: InventoryCharacterTab = {
+      ...character,
+      assignedTo: assignments.get(character.id) ?? null,
+      items: sortInventoryItems(
+        items.filter((item) => item.characterId === character.id),
+      ),
+    };
+    return {
+      party,
+      characters: [tab],
+      selfCharacterId: character.id,
+      isGm: false,
+    };
+  }
+
+  const characterRows = await db
+    .select({
+      id: campaignCharacters.id,
+      name: campaignCharacters.name,
+      imageUrl: campaignCharacters.imageUrl,
+    })
+    .from(campaignCharacters)
+    .where(eq(campaignCharacters.campaignId, campaignId))
+    .orderBy(asc(campaignCharacters.createdAt), asc(campaignCharacters.name));
+
+  const assignments = new Map<
+    string,
+    { participantId: string; participantName: string }
+  >();
+  for (const participant of room.participants.values()) {
+    if (participant.character) {
+      assignments.set(participant.character.id, {
+        participantId: participant.id,
+        participantName: participant.name,
+      });
+    }
+  }
+
+  return {
+    party,
+    characters: characterRows.map((character) => ({
+      ...character,
+      assignedTo: assignments.get(character.id) ?? null,
+      items: sortInventoryItems(
+        items.filter((item) => item.characterId === character.id),
+      ),
+    })),
+    selfCharacterId: null,
+    isGm: true,
+  };
+}
+
+export async function createInventoryItem(
+  room: Room,
+  input: unknown,
+  actor: InventoryActor,
+): Promise<InventoryItem> {
+  requireGmActor(actor, 'add inventory items');
+  const campaignId = requireCampaignId(room);
+  if (!isRecord(input)) {
+    throw new InventoryServiceError(422, 'Invalid inventory item.');
+  }
+
+  const rawCharacterId = input.characterId;
+  let characterId: string | null = null;
+  if (rawCharacterId !== null && rawCharacterId !== undefined) {
+    if (typeof rawCharacterId !== 'string' || !rawCharacterId) {
+      throw new InventoryServiceError(422, 'Invalid inventory target.');
+    }
+    await requireCharacterInCampaign(campaignId, rawCharacterId);
+    characterId = rawCharacterId;
+  }
+
+  const name = cleanName(input.name);
+  const description = cleanDescription(input.description);
+  const catalogItemId = cleanCatalogItemId(input.catalogItemId);
+  const now = new Date();
+
+  const [row] = await db
+    .insert(inventoryItems)
+    .values({
+      campaignId,
+      characterId,
+      name,
+      description,
+      catalogItemId,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  if (!row) {
+    throw new InventoryServiceError(
+      500,
+      'Could not create the inventory item.',
+    );
+  }
+  return mapItem(row);
+}
+
+export async function updateInventoryItem(
+  room: Room,
+  itemId: string,
+  input: unknown,
+  actor: InventoryActor,
+): Promise<InventoryItem> {
+  requireGmActor(actor, 'edit inventory items');
+  const campaignId = requireCampaignId(room);
+  if (!isRecord(input)) {
+    throw new InventoryServiceError(422, 'Invalid inventory item.');
+  }
+
+  const name = cleanName(input.name);
+  const description = cleanDescription(input.description);
+
+  const [row] = await db
+    .update(inventoryItems)
+    .set({ name, description, updatedAt: new Date() })
+    .where(
+      and(
+        eq(inventoryItems.id, itemId),
+        eq(inventoryItems.campaignId, campaignId),
+      ),
+    )
+    .returning();
+
+  if (!row) {
+    throw new InventoryServiceError(
+      404,
+      'Item not found. The inventory may have changed.',
+    );
+  }
+  return mapItem(row);
+}
+
+export async function deleteInventoryItem(
+  room: Room,
+  itemId: string,
+  actor: InventoryActor,
+): Promise<InventoryItem> {
+  const campaignId = requireCampaignId(room);
+  const item = await findItemInCampaign(campaignId, itemId);
+  if (!item) {
+    throw new InventoryServiceError(
+      404,
+      'Item not found. The inventory may have changed.',
+    );
+  }
+
+  if (!actor.gm) {
+    if (item.characterId === null) {
+      throw new InventoryServiceError(
+        403,
+        'Only the GM can delete items from Party inventory.',
+      );
+    }
+    if (!actor.characterId || item.characterId !== actor.characterId) {
+      throw new InventoryServiceError(
+        403,
+        'You can only delete items from your own character inventory.',
+      );
+    }
+  }
+
+  const [row] = await db
+    .delete(inventoryItems)
+    .where(
+      and(
+        eq(inventoryItems.id, itemId),
+        eq(inventoryItems.campaignId, campaignId),
+      ),
+    )
+    .returning();
+
+  if (!row) {
+    throw new InventoryServiceError(
+      409,
+      'That item was already removed. The inventory has been refreshed.',
+    );
+  }
+  return mapItem(row);
+}
+
+export async function transferInventoryItem(
+  room: Room,
+  itemId: string,
+  input: unknown,
+  actor: InventoryActor,
+): Promise<InventoryItem> {
+  const campaignId = requireCampaignId(room);
+  if (!isRecord(input) || !Object.hasOwn(input, 'characterId')) {
+    throw new InventoryServiceError(422, 'Choose where to transfer the item.');
+  }
+
+  const rawDestination = input.characterId;
+  let destinationId: string | null;
+  if (rawDestination === null) {
+    destinationId = null;
+  } else if (typeof rawDestination === 'string' && rawDestination) {
+    destinationId = rawDestination;
+  } else {
+    throw new InventoryServiceError(422, 'Choose where to transfer the item.');
+  }
+
+  if (destinationId !== null) {
+    // Players may only target their own selected character. This check runs
+    // before revealing whether a random character id exists.
+    if (!actor.gm) {
+      if (!actor.characterId) {
+        throw new InventoryServiceError(
+          403,
+          'Select a character before transferring items.',
+        );
+      }
+      if (destinationId !== actor.characterId) {
+        throw new InventoryServiceError(
+          403,
+          'You can only transfer items to your own character.',
+        );
+      }
+    }
+    await requireCharacterInCampaign(campaignId, destinationId);
+  }
+
+  const item = await findItemInCampaign(campaignId, itemId);
+  if (!item) {
+    throw new InventoryServiceError(
+      404,
+      'Item not found. It may have been moved or deleted; the inventory has been refreshed.',
+    );
+  }
+
+  if (item.characterId === destinationId) {
+    throw new InventoryServiceError(
+      409,
+      destinationId === null
+        ? 'Item is already in Party inventory.'
+        : 'Item is already in that inventory.',
+    );
+  }
+
+  if (!actor.gm) {
+    if (!actor.characterId) {
+      throw new InventoryServiceError(
+        403,
+        'Select a character before transferring items.',
+      );
+    }
+    if (item.characterId !== null && item.characterId !== actor.characterId) {
+      throw new InventoryServiceError(
+        403,
+        'You can only transfer items between Party inventory and your own character.',
+      );
+    }
+  }
+
+  if (
+    item.characterId !== null &&
+    destinationId !== null &&
+    item.characterId !== destinationId
+  ) {
+    throw new InventoryServiceError(
+      409,
+      'Transfer the item to Party inventory before moving it to another character.',
+    );
+  }
+
+  const sourceCondition =
+    item.characterId === null
+      ? isNull(inventoryItems.characterId)
+      : eq(inventoryItems.characterId, item.characterId);
+
+  const [row] = await db
+    .update(inventoryItems)
+    .set({ characterId: destinationId, updatedAt: new Date() })
+    .where(
+      and(
+        eq(inventoryItems.id, itemId),
+        eq(inventoryItems.campaignId, campaignId),
+        sourceCondition,
+      ),
+    )
+    .returning();
+
+  if (!row) {
+    throw new InventoryServiceError(
+      409,
+      'That item was already moved or removed. The inventory has been refreshed.',
+    );
+  }
+  return mapItem(row);
+}

@@ -134,6 +134,7 @@ function SessionPanel({
     socket,
     selfId,
     charactersVersion,
+    inventoryVersion,
     request,
   } = useRoomSocket({
     roomId: gmRoom.id,
@@ -435,6 +436,7 @@ function SessionPanel({
           placingTokenId={placingTokenId}
           sceneBusy={sceneBusy}
           charactersVersion={charactersVersion}
+          inventoryVersion={inventoryVersion}
           connected={connected}
           onStartPlacement={setPlacingTokenId}
           onCreateToken={(kind, name) => void createToken(kind, name)}

@@ -182,6 +182,48 @@ export const campaignCharacters = pgTable(
   ],
 );
 
+export const inventoryItems = pgTable(
+  'inventory_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    characterId: uuid('character_id').references(
+      () => campaignCharacters.id,
+      { onDelete: 'cascade' },
+    ),
+    name: text('name').notNull(),
+    description: text('description').notNull(),
+    catalogItemId: text('catalog_item_id'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('inventory_items_campaign_idx').on(table.campaignId),
+    index('inventory_items_character_idx').on(
+      table.campaignId,
+      table.characterId,
+    ),
+    check(
+      'inventory_items_name_check',
+      sql`char_length(${table.name}) between 1 and 80`,
+    ),
+    check(
+      'inventory_items_description_check',
+      sql`char_length(${table.description}) between 1 and 2000`,
+    ),
+    check(
+      'inventory_items_catalog_item_check',
+      sql`${table.catalogItemId} is null or ${table.catalogItemId} ~ '^(weapon|armor):[a-z0-9-]+$'`,
+    ),
+  ],
+);
+
 export const rooms = pgTable(
   'rooms',
   {

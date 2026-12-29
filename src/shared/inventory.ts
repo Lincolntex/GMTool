@@ -1,0 +1,187 @@
+import {
+  DAGGERHEART_CATALOG,
+  findArmor,
+  findWeapon,
+} from './daggerheart';
+import type {
+  CharacterRuleset,
+  DaggerheartArmor,
+  DaggerheartWeapon,
+  WeaponBurden,
+  WeaponDamageType,
+} from './daggerheart/types';
+
+export const INVENTORY_NAME_MAX = 80;
+export const INVENTORY_DESCRIPTION_MAX = 2000;
+
+export interface InventoryItem {
+  id: string;
+  campaignId: string;
+  /** null means the shared Party inventory. */
+  characterId: string | null;
+  name: string;
+  description: string;
+  catalogItemId: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface InventoryCharacterTab {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  assignedTo: { participantId: string; participantName: string } | null;
+  items: InventoryItem[];
+}
+
+export interface InventorySnapshot {
+  party: InventoryItem[];
+  characters: InventoryCharacterTab[];
+  selfCharacterId: string | null;
+  isGm: boolean;
+}
+
+export type InventoryCatalogKind = 'weapon' | 'armor';
+
+export interface InventoryCatalogEntry {
+  id: string;
+  kind: InventoryCatalogKind;
+  name: string;
+  ruleset: CharacterRuleset;
+  typeLabel: string;
+  summary: string;
+}
+
+export interface InventoryCatalogDefaults {
+  name: string;
+  description: string;
+}
+
+const RULESET_LABELS: Record<CharacterRuleset, string> = {
+  core: 'Core',
+  'hope-and-fear': 'Hope & Fear',
+};
+
+const TRAIT_LABELS = {
+  agility: 'Agility',
+  strength: 'Strength',
+  finesse: 'Finesse',
+  instinct: 'Instinct',
+  presence: 'Presence',
+  knowledge: 'Knowledge',
+} as const;
+
+const DAMAGE_TYPE_LABELS: Record<WeaponDamageType, string> = {
+  physical: 'Physical',
+  magic: 'Magic',
+  'physical-or-magic': 'Physical / Magic',
+};
+
+const BURDEN_LABELS: Record<WeaponBurden, string> = {
+  'one-handed': 'One-Handed',
+  'two-handed': 'Two-Handed',
+};
+
+function formatEvasionModifier(modifier: number): string {
+  return modifier > 0 ? `+${modifier}` : String(modifier);
+}
+
+function weaponDescription(weapon: DaggerheartWeapon): string {
+  const lines = [
+    `Trait: ${TRAIT_LABELS[weapon.trait]}`,
+    `Range: ${weapon.range}`,
+    `Damage: ${weapon.damage}`,
+    `Type: ${DAMAGE_TYPE_LABELS[weapon.damageType]}`,
+    `Burden: ${BURDEN_LABELS[weapon.burden]}`,
+  ];
+  if (weapon.feature) lines.push(`Feature: ${weapon.feature}`);
+  return lines.join('\n');
+}
+
+function armorDescription(armor: DaggerheartArmor): string {
+  const lines = [
+    `Armor Score: ${armor.baseScore}`,
+    `Major Threshold: ${armor.majorThreshold}`,
+    `Severe Threshold: ${armor.severeThreshold}`,
+    `Evasion: ${formatEvasionModifier(armor.evasionModifier)}`,
+  ];
+  if (armor.feature) lines.push(`Feature: ${armor.feature}`);
+  return lines.join('\n');
+}
+
+function weaponTypeLabel(weapon: DaggerheartWeapon): string {
+  const category = weapon.category === 'primary' ? 'Primary' : 'Secondary';
+  return `${category} weapon · ${RULESET_LABELS[weapon.ruleset]}`;
+}
+
+function armorTypeLabel(armor: DaggerheartArmor): string {
+  return `Armor · ${RULESET_LABELS[armor.ruleset]}`;
+}
+
+const CATALOG_ENTRIES: InventoryCatalogEntry[] = [
+  ...DAGGERHEART_CATALOG.weapons.map((weapon) => ({
+    id: weapon.id,
+    kind: 'weapon' as const,
+    name: weapon.name,
+    ruleset: weapon.ruleset,
+    typeLabel: weaponTypeLabel(weapon),
+    summary: weapon.feature ?? `${weapon.range} ${weapon.damage}`,
+  })),
+  ...DAGGERHEART_CATALOG.armor.map((armor) => ({
+    id: armor.id,
+    kind: 'armor' as const,
+    name: armor.name,
+    ruleset: armor.ruleset,
+    typeLabel: armorTypeLabel(armor),
+    summary: armor.feature ?? `Armor score ${armor.baseScore}`,
+  })),
+].sort((left, right) => compareAlphabetically(left.name, right.name));
+
+const CATALOG_ENTRY_BY_ID = new Map(
+  CATALOG_ENTRIES.map((entry) => [entry.id, entry]),
+);
+
+export function compareAlphabetically(left: string, right: string): number {
+  return (
+    left.localeCompare(right, undefined, { sensitivity: 'base' }) ||
+    left.localeCompare(right)
+  );
+}
+
+/** Alphabetical inventory ordering used everywhere V1 lists items. */
+export function sortInventoryItems(items: InventoryItem[]): InventoryItem[] {
+  return [...items].sort(
+    (left, right) =>
+      compareAlphabetically(left.name, right.name) ||
+      left.createdAt - right.createdAt ||
+      left.id.localeCompare(right.id),
+  );
+}
+
+export function listInventoryCatalogEntries(): InventoryCatalogEntry[] {
+  return CATALOG_ENTRIES;
+}
+
+export function findInventoryCatalogEntry(
+  id: string,
+): InventoryCatalogEntry | undefined {
+  return CATALOG_ENTRY_BY_ID.get(id);
+}
+
+/**
+ * Default name and description for a predefined catalog item. These values are
+ * only copied into a new inventory item; editing an item never changes them.
+ */
+export function inventoryCatalogDefaults(
+  catalogItemId: string,
+): InventoryCatalogDefaults | null {
+  const weapon = findWeapon(catalogItemId);
+  if (weapon) {
+    return { name: weapon.name, description: weaponDescription(weapon) };
+  }
+  const armor = findArmor(catalogItemId);
+  if (armor) {
+    return { name: armor.name, description: armorDescription(armor) };
+  }
+  return null;
+}

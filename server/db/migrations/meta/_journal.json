@@ -43,6 +43,13 @@
       "when": 1798224000000,
       "tag": "0005_character_damage_thresholds",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798501729890,
+      "tag": "0006_inventory_items",
+      "breakpoints": true
     }
   ]
 }

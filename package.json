@@ -20,6 +20,7 @@
     "check:character-schema": "tsx scripts/check-character-schema.ts",
     "check:character-api": "tsx scripts/check-character-api.ts",
     "check:character-assignment": "tsx scripts/check-character-assignment.ts",
+    "check:inventory-api": "tsx scripts/check-inventory-api.ts",
     "check:player-character-images": "tsx scripts/check-player-character-images.ts"
   },
   "dependencies": {

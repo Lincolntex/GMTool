@@ -17,6 +17,7 @@ import {
   campaignScenes,
   campaignTokens,
   campaigns,
+  inventoryItems,
 } from './db/schema';
 
 const PRESETS: PresetId[] = ['snow', 'grass', 'sand', 'mountain', 'ocean'];
@@ -364,6 +365,11 @@ export async function copyCampaign(id: string): Promise<Campaign | null> {
     .from(campaignCharacters)
     .where(eq(campaignCharacters.campaignId, id));
 
+  const inventoryRows = await db
+    .select()
+    .from(inventoryItems)
+    .where(eq(inventoryItems.campaignId, id));
+
   const copyId = crypto.randomUUID();
   const now = new Date();
   const scenes = source.scenes.map((scene) => ({
@@ -386,16 +392,46 @@ export async function copyCampaign(id: string): Promise<Campaign | null> {
     });
     await insertSceneTree(tx, copyId, scenes);
 
+    const copiedCharacterIds = new Map<string, string>();
     if (characterRows.length > 0) {
       await tx.insert(campaignCharacters).values(
-        characterRows.map((character) => ({
-          ...character,
-          id: crypto.randomUUID(),
-          campaignId: copyId,
-          createdAt: now,
-          updatedAt: now,
-        })),
+        characterRows.map((character) => {
+          const copiedId = crypto.randomUUID();
+          copiedCharacterIds.set(character.id, copiedId);
+          return {
+            ...character,
+            id: copiedId,
+            campaignId: copyId,
+            createdAt: now,
+            updatedAt: now,
+          };
+        }),
       );
+    }
+
+    if (inventoryRows.length > 0) {
+      const copiedInventory = inventoryRows.flatMap((item) => {
+        const copiedCharacterId =
+          item.characterId === null
+            ? null
+            : copiedCharacterIds.get(item.characterId);
+        if (copiedCharacterId === undefined) return [];
+        return [
+          {
+            id: crypto.randomUUID(),
+            campaignId: copyId,
+            characterId: copiedCharacterId,
+            name: item.name,
+            description: item.description,
+            catalogItemId: item.catalogItemId,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ];
+      });
+      if (copiedInventory.length > 0) {
+        await tx.insert(inventoryItems).values(copiedInventory);
+      }
     }
   });
 
