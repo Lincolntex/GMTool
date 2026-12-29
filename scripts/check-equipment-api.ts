@@ -383,7 +383,6 @@ async function main(): Promise<void> {
       EquipmentServiceError,
       PANICKING_ERROR,
       equipInventoryItem,
-      twoHandedPrimaryBlockMessage,
       initializePendingCharacterEquipment,
       syncEquippedCharacterState,
       unequipInventoryItem,
@@ -574,16 +573,30 @@ async function main(): Promise<void> {
       );
       assert.equal(hasTwoHandedPrimaryBurden(afterLongsword!.equippedItems), true);
 
-      await expectEquipmentError(
-        () => equipInventoryItem(room, smallDagger.id, aliceActor),
-        409,
-        twoHandedPrimaryBlockMessage('Longsword'),
+      // Equipping a secondary weapon while a two-handed primary is equipped
+      // auto-unequips the two-handed primary instead of blocking.
+      const equippedDagger = await equipInventoryItem(
+        room,
+        smallDagger.id,
+        aliceActor,
       );
+      assert.equal(equippedDagger.equippedSlot, 'secondary');
+      const afterDaggerEquip = await getCampaignCharacter(campaign.id, bard.id);
+      assert.equal(afterDaggerEquip?.equippedItems.primaryWeapon, null);
+      assert.equal(
+        afterDaggerEquip?.equippedItems.secondaryWeapon?.itemId,
+        smallDagger.id,
+      );
+      const rowsAfterDagger = await inventoryForCharacter(bard.id);
+      assert.equal(
+        rowsAfterDagger.find((row) => row.id === longsword.id)?.equippedSlot,
+        null,
+        'Two-handed primary loses equipped state when secondary is equipped',
+      );
+      assert.equal(hasTwoHandedPrimaryBurden(afterDaggerEquip!.equippedItems), false);
 
-      // Restore one-handed primary then re-equip secondary.
-      await unequipInventoryItem(room, longsword.id, aliceActor);
+      // Restore one-handed primary alongside the equipped secondary.
       await equipInventoryItem(room, rapier.id, aliceActor);
-      await equipInventoryItem(room, smallDagger.id, aliceActor);
       const restoredOneHanded = await getCampaignCharacter(campaign.id, bard.id);
       assert.equal(restoredOneHanded?.equippedItems.primaryWeapon?.itemId, rapier.id);
       assert.equal(restoredOneHanded?.equippedItems.secondaryWeapon?.itemId, smallDagger.id);

@@ -31,9 +31,6 @@ export const PANICKING_ERROR =
   'Panicking! Stress: Clear stress points';
 export const ARMOR_COMBAT_ERROR =
   'Armor cannot be equipped while Combat is active.';
-export function twoHandedPrimaryBlockMessage(primaryName: string): string {
-  return `Burden: ${primaryName} occupies both hands. Unequip it before equipping a secondary weapon.`;
-}
 export const EQUIPPED_TRANSFER_ERROR =
   'Unequip this item before transferring it.';
 export const EQUIPPED_DELETE_ERROR =
@@ -477,26 +474,6 @@ export async function equipInventoryItem(
       if (room.combat) {
         throw new EquipmentServiceError(409, ARMOR_COMBAT_ERROR);
       }
-    } else if (slot === 'secondary') {
-      const [primary] = await tx
-        .select()
-        .from(inventoryItems)
-        .where(
-          and(
-            eq(inventoryItems.characterId, character.id),
-            eq(inventoryItems.equippedSlot, 'primary'),
-          ),
-        )
-        .limit(1);
-      const primaryWeapon = primary?.catalogItemId
-        ? findWeapon(primary.catalogItemId)
-        : undefined;
-      if (primaryWeapon?.burden === 'two-handed') {
-        throw new EquipmentServiceError(
-          409,
-          twoHandedPrimaryBlockMessage(primary?.name ?? primaryWeapon.name),
-        );
-      }
     }
     if (
       equippingWeapon &&
@@ -508,6 +485,26 @@ export async function equipInventoryItem(
       throw new EquipmentServiceError(409, PANICKING_ERROR);
     }
 
+    // Equipping a secondary weapon auto-unequips a two-handed primary...
+    const equippingSecondaryAgainstTwoHandedPrimary =
+      slot === 'secondary' &&
+      (
+        await tx
+          .select({ catalogItemId: inventoryItems.catalogItemId })
+          .from(inventoryItems)
+          .where(
+            and(
+              eq(inventoryItems.characterId, character.id),
+              eq(inventoryItems.equippedSlot, 'primary'),
+            ),
+          )
+          .limit(1)
+      ).some(
+        (primary) =>
+          primary.catalogItemId !== null &&
+          findWeapon(primary.catalogItemId)?.burden === 'two-handed',
+      );
+
     await tx
       .update(inventoryItems)
       .set({ equippedSlot: null, updatedAt: now })
@@ -517,6 +514,19 @@ export async function equipInventoryItem(
           eq(inventoryItems.equippedSlot, slot),
         ),
       );
+
+    // ...and equipping a two-handed primary auto-unequips a secondary weapon.
+    if (equippingSecondaryAgainstTwoHandedPrimary) {
+      await tx
+        .update(inventoryItems)
+        .set({ equippedSlot: null, updatedAt: now })
+        .where(
+          and(
+            eq(inventoryItems.characterId, character.id),
+            eq(inventoryItems.equippedSlot, 'primary'),
+          ),
+        );
+    }
 
     if (equippingTwoHandedPrimary) {
       await tx
