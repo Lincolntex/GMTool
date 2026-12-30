@@ -36,6 +36,10 @@ export type EquipmentSlot = 'primary' | 'secondary' | 'armor';
 
 export type EquipmentKind = 'weapon' | 'armor';
 
+export type EquipmentTier = 1 | 2 | 3 | 4;
+
+export type CharacterTier = 1 | 2 | 3 | 4;
+
 export type WeaponDamageDie = 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20';
 
 export type WeaponRange =
@@ -47,6 +51,7 @@ export type WeaponRange =
 
 export interface CustomWeaponDefinition {
   kind: 'weapon';
+  tier: EquipmentTier;
   category: WeaponCategory;
   trait: CharacterTrait;
   range: WeaponRange;
@@ -62,6 +67,7 @@ export interface CustomWeaponDefinition {
 
 export interface CustomArmorDefinition {
   kind: 'armor';
+  tier: EquipmentTier;
   armorScore: number;
   majorThreshold: number;
   severeThreshold: number;
@@ -108,6 +114,67 @@ export interface CharacterDamageThresholds {
   severe: number;
 }
 
+export type AdvancementKind =
+  | 'traits'
+  | 'hp'
+  | 'stress'
+  | 'experiences'
+  | 'domain'
+  | 'evasion'
+  | 'subclass'
+  | 'proficiency'
+  | 'multiclass';
+
+export type SubclassRank = 'foundation' | 'specialization' | 'mastery';
+
+export interface CharacterMulticlass {
+  classId: string;
+  domainId: string;
+  subclassId: string;
+}
+
+export interface AdvancementChoice {
+  kind: AdvancementKind;
+  cost: 1 | 2;
+  /** The tier slot (2–4) this advancement marks on the character guide. */
+  tier: 2 | 3 | 4;
+  traits?: [CharacterTrait, CharacterTrait];
+  experienceNames?: [string, string];
+  cardId?: string;
+  cardLocation?: 'loadout' | 'vault';
+  multiclass?: {
+    classId: string;
+    domainId: string;
+    subclassId: string;
+  };
+}
+
+export interface LevelUpCardExchange {
+  removedCardId: string;
+  addedCardId: string;
+}
+
+export interface LevelUpRecord {
+  level: number;
+  completedAt: number;
+  completedBy: 'player' | 'gm';
+  newExperienceName?: string | null;
+  advancements: AdvancementChoice[];
+  acquiredCardId: string;
+  acquiredCardLocation: 'loadout' | 'vault';
+  movedToVaultCardIds: string[];
+  exchange?: LevelUpCardExchange | null;
+}
+
+export interface CharacterProgression {
+  version: 1;
+  traitMarks: CharacterTrait[];
+  records: LevelUpRecord[];
+  subclassRank: SubclassRank;
+  multiclass: CharacterMulticlass | null;
+  pendingLevelUps: number[];
+}
+
 /** Fields the creator and server accept when creating or editing a character. */
 export interface CharacterInput {
   name: string;
@@ -120,6 +187,11 @@ export interface CharacterInput {
   traits: CharacterTraits;
   experiences: CharacterExperience[];
   domainCardIds: string[];
+  equipment?: CharacterEquipment;
+  domainLoadoutIds?: string[];
+  domainVaultIds?: string[];
+  progression?: CharacterProgression;
+  proficiency?: number;
   imageUrl: string | null;
 }
 
@@ -127,6 +199,7 @@ export interface CharacterInput {
 export interface CharacterSheetSnapshot {
   ruleset: CharacterRuleset;
   level: number;
+  tier: CharacterTier;
   evasion: number;
   damageThresholds: CharacterDamageThresholds;
   proficiency: number;
@@ -139,6 +212,10 @@ export interface CharacterSheetSnapshot {
   equipment: CharacterEquipment;
   equippedItems?: EquippedItems;
   domainCardIds: string[];
+  domainLoadoutIds: string[];
+  domainVaultIds: string[];
+  progression: CharacterProgression;
+  pendingLevelUps: number[];
 }
 
 /** Numbers and feature labels derived from the catalog and the character's choices. */
@@ -176,12 +253,14 @@ export interface PublicCharacterSummary {
 }
 
 export interface CharacterListItem extends PublicCharacterSummary {
+  level: number;
+  proficiency: number;
+  pendingLevelUps: number[];
   assignedTo: { participantId: string; participantName: string } | null;
 }
 
 export interface GmCharacterListItem extends CharacterListItem {
   selectable: boolean;
-  level: number;
   evasion: number;
   damageThresholds: CharacterDamageThresholds;
   proficiency: number;
@@ -199,6 +278,11 @@ export interface DaggerheartSubclass {
   classId: string;
   name: string;
   summary: string;
+  ruleset: CharacterRuleset;
+  spellcastTrait: CharacterTrait | null;
+  foundationFeatures: DaggerheartFeature[];
+  specializationFeatures: DaggerheartFeature[];
+  masteryFeatures: DaggerheartFeature[];
 }
 
 export interface DaggerheartClass {
@@ -262,6 +346,7 @@ export interface DaggerheartWeapon {
   id: string;
   name: string;
   ruleset: CharacterRuleset;
+  tier: EquipmentTier;
   category: WeaponCategory;
   trait: CharacterTrait;
   range: string;
@@ -275,6 +360,7 @@ export interface DaggerheartArmor {
   id: string;
   name: string;
   ruleset: CharacterRuleset;
+  tier: EquipmentTier;
   baseScore: number;
   majorThreshold: number;
   severeThreshold: number;

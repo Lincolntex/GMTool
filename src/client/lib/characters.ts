@@ -4,14 +4,18 @@ import {
   CharacterValidationError,
   DAGGERHEART_CATALOG,
   PHASE_ONE_CATALOG,
+  cloneProgression,
+  createDefaultProgression,
   deriveCharacterSheet,
   isValidTraitSpread,
   validateCharacterInput,
 } from '../../shared/daggerheart';
 import type {
   CampaignCharacter,
+  CharacterEquipment,
   CharacterExperience,
   CharacterInput,
+  CharacterProgression,
   CharacterTraits,
   DaggerheartAncestry,
   DaggerheartClass,
@@ -27,9 +31,15 @@ export interface CharacterDraft {
   subclassId: string;
   ancestryId: string;
   communityId: string;
+  level: number;
+  proficiency: number;
   traits: CharacterTraits;
   experiences: CharacterExperience[];
+  equipment: CharacterEquipment;
   domainCardIds: string[];
+  domainLoadoutIds: string[];
+  domainVaultIds: string[];
+  progression: CharacterProgression;
   imageUrl: string | null;
   selectable: boolean;
 }
@@ -93,6 +103,7 @@ export function createEmptyCharacterDraft(): CharacterDraft {
     throw new Error('The phase-one character catalog is incomplete.');
   }
 
+  const domainCardIds = defaultDomainCards(classRecord.id);
   return {
     name: '',
     pronouns: '',
@@ -100,26 +111,24 @@ export function createEmptyCharacterDraft(): CharacterDraft {
     subclassId: classRecord.subclassIds[0],
     ancestryId: ancestry.id,
     communityId: community.id,
+    level: 1,
+    proficiency: 1,
     traits: { ...classRecord.suggestedTraits },
     experiences: [
       { name: '', modifier: 2 },
       { name: '', modifier: 2 },
     ],
-    domainCardIds: defaultDomainCards(classRecord.id),
+    equipment: { ...classRecord.suggestedEquipment },
+    domainCardIds,
+    domainLoadoutIds: [...domainCardIds],
+    domainVaultIds: [],
+    progression: createDefaultProgression(),
     imageUrl: null,
     selectable: true,
   };
 }
 
 export function characterToDraft(character: CampaignCharacter): CharacterDraft {
-  const experiences = character.experiences.slice(0, 2).map((entry) => ({
-    name: entry.name,
-    modifier: 2,
-  }));
-  while (experiences.length < 2) {
-    experiences.push({ name: '', modifier: 2 });
-  }
-
   return {
     name: character.name,
     pronouns: character.pronouns ?? '',
@@ -127,21 +136,30 @@ export function characterToDraft(character: CampaignCharacter): CharacterDraft {
     subclassId: character.subclassId,
     ancestryId: character.ancestryId,
     communityId: character.communityId,
+    level: character.level,
+    proficiency: character.proficiency,
     traits: editableTraits(character),
-    experiences,
+    experiences: character.experiences.map((entry) => ({ ...entry })),
+    equipment: { ...character.equipment },
     domainCardIds: [...character.domainCardIds],
+    domainLoadoutIds: [...character.domainLoadoutIds],
+    domainVaultIds: [...character.domainVaultIds],
+    progression: cloneProgression(character.progression),
     imageUrl: character.imageUrl,
     selectable: character.selectable,
   };
 }
 
 /**
- * Traits loaded for editing must be swap-able into the required spread. A
- * legacy character saved before the rule is reset to its class suggestion so
- * the GM can correct and save it; the swap UI can only permute a valid spread.
+ * Traits loaded for editing must be swap-able into the required level-1
+ * spread. Higher-level characters keep their advancement-adjusted traits.
  */
 function editableTraits(character: CampaignCharacter): CharacterTraits {
-  if (isValidTraitSpread(character.traits)) {
+  if (
+    character.level > 1 ||
+    character.progression.records.length > 0 ||
+    isValidTraitSpread(character.traits)
+  ) {
     return { ...character.traits };
   }
 
@@ -167,13 +185,18 @@ export function draftToInput(draft: CharacterDraft): CharacterInput {
     subclassId: draft.subclassId,
     ancestryId: draft.ancestryId,
     communityId: draft.communityId,
-    level: 1,
+    level: draft.level,
+    proficiency: draft.proficiency,
     traits: { ...draft.traits },
     experiences: draft.experiences.map((entry) => ({
       name: entry.name.trim(),
-      modifier: 2,
+      modifier: entry.modifier,
     })),
     domainCardIds: [...draft.domainCardIds],
+    equipment: { ...draft.equipment },
+    domainLoadoutIds: [...draft.domainLoadoutIds],
+    domainVaultIds: [...draft.domainVaultIds],
+    progression: cloneProgression(draft.progression),
     imageUrl: draft.imageUrl,
   };
 }
@@ -188,19 +211,32 @@ export function characterToInput(character: CampaignCharacter): CharacterInput {
     ancestryId: character.ancestryId,
     communityId: character.communityId,
     level: character.level,
+    proficiency: character.proficiency,
     traits: { ...character.traits },
     experiences: character.experiences.map((entry) => ({
       name: entry.name,
       modifier: entry.modifier,
     })),
     domainCardIds: [...character.domainCardIds],
+    equipment: { ...character.equipment },
+    domainLoadoutIds: [...character.domainLoadoutIds],
+    domainVaultIds: [...character.domainVaultIds],
+    progression: cloneProgression(character.progression),
     imageUrl: character.imageUrl,
   };
 }
 
-export function validateDraft(draft: CharacterDraft): DraftValidation {
+export function validateDraft(
+  draft: CharacterDraft,
+  options: { allowAdvanced?: boolean } = {},
+): DraftValidation {
   try {
-    const input = validateCharacterInput(draftToInput(draft));
+    const input = validateCharacterInput(
+      draftToInput(draft),
+      undefined,
+      undefined,
+      options,
+    );
     return {
       errors: [],
       input,

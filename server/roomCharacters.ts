@@ -40,6 +40,9 @@ export async function listRoomCharacters(
     communityId: character.communityId,
     imageUrl: character.imageUrl,
     source: character.source,
+    level: character.level,
+    proficiency: character.proficiency,
+    pendingLevelUps: character.pendingLevelUps ?? [],
     assignedTo: assignments.get(character.id) ?? null,
   }));
 }

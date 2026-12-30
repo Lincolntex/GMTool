@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DAGGERHEART_CATALOG,
+  MAX_DOMAIN_LOADOUT,
   deriveCharacterSheet,
   deriveEquipmentEffects,
+  tierForLevel,
 } from '../../shared/daggerheart';
 import type {
   CampaignCharacter,
@@ -27,10 +29,15 @@ import { StatModifierIcons } from './ModifierIcon';
 
 interface CharacterSheetProps {
   character: CampaignCharacter;
+  restActive?: boolean;
   onOpenDomainCards?: () => void;
   onUpdateVital?: (
     stat: CharacterVitalKey,
     current: number,
+  ) => Promise<void>;
+  onMoveDomainCard?: (
+    cardId: string,
+    direction: 'to-loadout' | 'to-vault',
   ) => Promise<void>;
 }
 
@@ -224,8 +231,10 @@ function VitalTrack({
  */
 export function CharacterSheet({
   character,
+  restActive = false,
   onOpenDomainCards,
   onUpdateVital,
+  onMoveDomainCard,
 }: CharacterSheetProps) {
   const derived = useMemo(() => {
     try {
@@ -243,11 +252,15 @@ export function CharacterSheet({
     Partial<Record<CharacterVitalKey, number>>
   >({});
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [domainError, setDomainError] = useState<string | null>(null);
+  const [domainBusyId, setDomainBusyId] = useState<string | null>(null);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     setPendingVitals({});
     setUpdateError(null);
+    setDomainError(null);
+    setDomainBusyId(null);
   }, [character.id]);
 
   useEffect(() => {
@@ -290,9 +303,36 @@ export function CharacterSheet({
       });
   }
 
-  const domainCards = character.domainCardIds
-    .map((id) => DAGGERHEART_CATALOG.cards.find((card) => card.id === id))
+  const loadoutIds = character.domainLoadoutIds ?? character.domainCardIds;
+  const vaultIds = character.domainVaultIds ?? [];
+  const findCard = (id: string) =>
+    DAGGERHEART_CATALOG.cards.find((card) => card.id === id);
+  const loadoutCards = loadoutIds
+    .map(findCard)
     .filter((card): card is DaggerheartDomainCard => Boolean(card));
+  const vaultCards = vaultIds
+    .map(findCard)
+    .filter((card): card is DaggerheartDomainCard => Boolean(card));
+
+  async function handleMoveDomainCard(
+    cardId: string,
+    direction: 'to-loadout' | 'to-vault',
+  ): Promise<void> {
+    if (!onMoveDomainCard) return;
+    setDomainError(null);
+    setDomainBusyId(cardId);
+    try {
+      await onMoveDomainCard(cardId, direction);
+    } catch (error) {
+      setDomainError(
+        error instanceof Error
+          ? error.message
+          : 'Could not move that domain card.',
+      );
+    } finally {
+      setDomainBusyId(null);
+    }
+  }
 
   const classRecord = characterClass(character);
   const subclass = characterSubclass(character);
@@ -314,7 +354,7 @@ export function CharacterSheet({
           <h3 className="drawer-character-name">{character.name}</h3>
           <p className="character-sheet-subline">
             {character.pronouns ? `${character.pronouns} · ` : ''}
-            Level {character.level}
+            Level {character.level} · Tier {tierForLevel(character.level)}
             {classRecord ? ` · ${classRecord.name}` : ''}
             {identity.length > 0 ? ` · ${identity.join(' · ')}` : ''}
           </p>
@@ -384,6 +424,21 @@ export function CharacterSheet({
             return (
               <div className="trait" key={trait}>
                 <span className="trait-label">
+                  {(() => {
+                    const marked =
+                      character.progression.traitMarks.includes(trait);
+                    return (
+                      <span
+                        className={
+                          marked
+                            ? 'trait-mark-dot is-marked'
+                            : 'trait-mark-dot'
+                        }
+                        aria-label={marked ? 'Marked' : 'Unmarked'}
+                        title={marked ? 'Marked' : 'Unmarked'}
+                      />
+                    );
+                  })()}
                   {TRAIT_LABELS[trait]}{' '}
                   <StatModifierIcons
                     effects={equipmentEffects}
@@ -445,7 +500,9 @@ export function CharacterSheet({
 
       <section className="sheet-section">
         <div className="sheet-heading-row">
-          <h4 className="sheet-heading">Domain cards</h4>
+          <h4 className="sheet-heading">
+            Domain cards · Loadout {loadoutCards.length}/{MAX_DOMAIN_LOADOUT}
+          </h4>
           {onOpenDomainCards ? (
             <button
               className="button ghost small"
@@ -456,19 +513,99 @@ export function CharacterSheet({
             </button>
           ) : null}
         </div>
-        {domainCards.length === 0 ? (
+        {restActive && onMoveDomainCard ? (
+          <p className="notice success small">
+            Rest active: moving domain cards between loadout and vault is free.
+          </p>
+        ) : null}
+        {loadoutCards.length === 0 && vaultCards.length === 0 ? (
           <p className="muted small">No domain cards selected.</p>
         ) : (
-          <ul className="sheet-list">
-            {domainCards.map((card) => (
-              <li key={card.id}>
-                <span>{card.name}</span>
-                <span className="sheet-list-meta">
-                  {card.recallCost} recall
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <h5 className="sheet-subheading">Loadout</h5>
+            {loadoutCards.length === 0 ? (
+              <p className="muted small">No cards in loadout.</p>
+            ) : (
+              <ul className="sheet-list domain-card-sheet-list">
+                {loadoutCards.map((card) => (
+                  <li key={card.id}>
+                    <span>
+                      {card.name}{' '}
+                      <small className="muted">
+                        level {card.level} · {card.recallCost} recall
+                      </small>
+                    </span>
+                    {onMoveDomainCard ? (
+                      <button
+                        className="button ghost small"
+                        type="button"
+                        disabled={domainBusyId === card.id}
+                        onClick={() =>
+                          void handleMoveDomainCard(card.id, 'to-vault')
+                        }
+                      >
+                        To vault
+                      </button>
+                    ) : (
+                      <span className="sheet-list-meta">
+                        {card.recallCost} recall
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {domainError ? (
+              <p className="notice error small" role="alert">
+                {domainError}
+              </p>
+            ) : null}
+            {vaultCards.length > 0 ? (
+              <>
+                <h5 className="sheet-subheading">Vault</h5>
+                <ul className="sheet-list domain-card-sheet-list">
+                  {vaultCards.map((card) => {
+                    const full =
+                      loadoutCards.length >= MAX_DOMAIN_LOADOUT;
+                    const recallText = restActive
+                      ? 'Recall free'
+                      : `Recall (${card.recallCost} Stress)`;
+                    return (
+                      <li key={card.id}>
+                        <span>
+                          {card.name}{' '}
+                          <small className="muted">
+                            level {card.level} · {card.recallCost} recall
+                          </small>
+                        </span>
+                        {onMoveDomainCard ? (
+                          <button
+                            className="button ghost small"
+                            type="button"
+                            disabled={domainBusyId === card.id || full}
+                            title={
+                              full
+                                ? 'Loadout is full. Move a card to your vault first.'
+                                : undefined
+                            }
+                            onClick={() =>
+                              void handleMoveDomainCard(card.id, 'to-loadout')
+                            }
+                          >
+                            {recallText}
+                          </button>
+                        ) : (
+                          <span className="sheet-list-meta">
+                            {card.recallCost} recall
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : null}
+          </>
         )}
       </section>
     </div>

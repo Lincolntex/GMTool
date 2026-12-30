@@ -8,10 +8,13 @@ import {
 import { SessionDrawers } from '../components/SessionDrawers';
 import { CombatBadge } from '../components/CombatControl';
 import { RestBadge } from '../components/RestControl';
+import { LevelUpDialog } from '../components/LevelUpDialog';
 import { SpotlightBadge } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { clearParticipantToken, getParticipantToken } from '../lib/storage';
+import { useRoomCharacter } from '../lib/roomCharacter';
 import type { TokenInfo } from '../../shared/types';
+import type { CampaignCharacter } from '../../shared/daggerheart/types';
 
 export function SessionPage() {
   const { roomId = '' } = useParams();
@@ -61,7 +64,29 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
   const [localError, setLocalError] = useState<string | null>(null);
   const [localPing, setLocalPing] = useState<LocalTokenPing | null>(null);
   const [pingAnnouncement, setPingAnnouncement] = useState('');
+  const [levelUpOverride, setLevelUpOverride] =
+    useState<CampaignCharacter | null>(null);
   const pingTimer = useRef<number | null>(null);
+  const selfParticipant =
+    room?.participants.find((participant) => participant.id === selfId) ?? null;
+  const selfCharacterId = selfParticipant?.character?.id ?? null;
+  const selfRoomSheet = useRoomCharacter(
+    roomId,
+    selfCharacterId,
+    'player',
+    charactersVersion,
+    Boolean(selfCharacterId),
+  );
+  const activeSelfCharacter =
+    levelUpOverride &&
+    levelUpOverride.id === selfCharacterId &&
+    levelUpOverride.updatedAt >= (selfRoomSheet.character?.updatedAt ?? 0)
+      ? levelUpOverride
+      : selfRoomSheet.character;
+  const pendingLevelUp = Boolean(
+    activeSelfCharacter &&
+      activeSelfCharacter.progression.pendingLevelUps.length > 0,
+  );
 
   useEffect(() => {
     setPlacingTokenId(null);
@@ -71,6 +96,10 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
   useEffect(() => {
     if (room?.spotlight === 'gm') setPlacingTokenId(null);
   }, [room?.spotlight]);
+
+  useEffect(() => {
+    setLevelUpOverride(null);
+  }, [selfCharacterId]);
 
   useEffect(() => {
     return () => {
@@ -265,6 +294,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
           <SessionDrawers
             role="player"
             room={room}
+            socket={socket}
             selfId={selfId}
             placingTokenId={placingTokenId}
             sceneBusy={false}
@@ -281,6 +311,18 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
           />
         </div>
       </div>
+      {pendingLevelUp && activeSelfCharacter ? (
+        <LevelUpDialog
+          key={`${activeSelfCharacter.id}-${activeSelfCharacter.progression.pendingLevelUps[0] ?? 0}`}
+          character={activeSelfCharacter}
+          roomId={room.id}
+          role="player"
+          participantToken={token}
+          socket={socket}
+          mandatory
+          onCompleted={(updated) => setLevelUpOverride(updated)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -256,6 +256,7 @@ function checkSharedDerivations(): void {
   // Custom weapon + armor derivation applies features and clamps sheet stats.
   const customArmorDefinition: CustomArmorDefinition = {
     kind: 'armor',
+    tier: 1,
     armorScore: 2,
     majorThreshold: -5,
     severeThreshold: 3,
@@ -312,6 +313,7 @@ function checkSharedDerivations(): void {
 
   const customWeaponDefinition: CustomWeaponDefinition = {
     kind: 'weapon',
+    tier: 1,
     category: 'primary',
     trait: 'strength',
     range: 'Melee',
@@ -1080,6 +1082,7 @@ async function main(): Promise<void> {
       // numeric validation, and dynamic equipping.
       const customWeaponInput: CustomWeaponDefinition = {
         kind: 'weapon',
+        tier: 1,
         category: 'primary',
         trait: 'strength',
         range: 'Melee',
@@ -1092,6 +1095,7 @@ async function main(): Promise<void> {
       };
       const customArmorInput: CustomArmorDefinition = {
         kind: 'armor',
+        tier: 1,
         armorScore: 2,
         majorThreshold: -5,
         severeThreshold: 3,

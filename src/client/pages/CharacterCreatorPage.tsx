@@ -170,17 +170,20 @@ function CharacterCreator({
     const classRecord = enabledClasses().find((entry) => entry.id === classId);
     if (!classRecord) return;
 
-    setDraft((previous) =>
-      previous
-        ? {
-            ...previous,
-            classId: classRecord.id,
-            subclassId: classRecord.subclassIds[0],
-            traits: { ...classRecord.suggestedTraits },
-            domainCardIds: defaultDomainCards(classRecord.id),
-          }
-        : previous,
-    );
+    setDraft((previous) => {
+      if (!previous) return previous;
+      const domainCardIds = defaultDomainCards(classRecord.id);
+      return {
+        ...previous,
+        classId: classRecord.id,
+        subclassId: classRecord.subclassIds[0],
+        traits: { ...classRecord.suggestedTraits },
+        equipment: { ...classRecord.suggestedEquipment },
+        domainCardIds,
+        domainLoadoutIds: [...domainCardIds],
+        domainVaultIds: [],
+      };
+    });
     setServerErrors([]);
   }
 
@@ -218,15 +221,23 @@ function CharacterCreator({
     setDraft((previous) => {
       if (!previous) return previous;
       if (previous.domainCardIds.includes(cardId)) {
+        const domainCardIds = previous.domainCardIds.filter(
+          (id) => id !== cardId,
+        );
         return {
           ...previous,
-          domainCardIds: previous.domainCardIds.filter((id) => id !== cardId),
+          domainCardIds,
+          domainLoadoutIds: [...domainCardIds],
+          domainVaultIds: [],
         };
       }
       if (previous.domainCardIds.length >= 2) return previous;
+      const domainCardIds = [...previous.domainCardIds, cardId];
       return {
         ...previous,
-        domainCardIds: [...previous.domainCardIds, cardId],
+        domainCardIds,
+        domainLoadoutIds: [...domainCardIds],
+        domainVaultIds: [],
       };
     });
     setServerErrors([]);
@@ -385,6 +396,7 @@ function CharacterCreator({
                 onSwapTraits={swapTraits}
                 onExperienceChange={changeExperience}
                 onToggleDomainCard={toggleDomainCard}
+                showEquipmentSelector
                 imageSlot={imageSlot}
               />
             ) : null}

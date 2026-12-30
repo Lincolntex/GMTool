@@ -14,6 +14,7 @@ import type {
   DaggerheartArmor,
   DaggerheartWeapon,
   EquipmentSlot,
+  EquipmentTier,
   WeaponBurden,
   WeaponDamageType,
 } from './daggerheart/types';
@@ -71,6 +72,7 @@ export interface InventoryCatalogEntry {
   kind: InventoryCatalogKind;
   name: string;
   ruleset: CharacterRuleset;
+  tier: EquipmentTier;
   typeLabel: string;
   summary: string;
 }
@@ -111,6 +113,7 @@ function formatEvasionModifier(modifier: number): string {
 
 function weaponDescription(weapon: DaggerheartWeapon): string {
   const lines = [
+    `Tier: ${weapon.tier}`,
     `Trait: ${TRAIT_LABELS[weapon.trait]}`,
     `Range: ${weapon.range}`,
     `Damage: ${weapon.damage}`,
@@ -123,6 +126,7 @@ function weaponDescription(weapon: DaggerheartWeapon): string {
 
 function armorDescription(armor: DaggerheartArmor): string {
   const lines = [
+    `Tier: ${armor.tier}`,
     `Armor Score: ${armor.baseScore}`,
     `Major Threshold: ${armor.majorThreshold}`,
     `Severe Threshold: ${armor.severeThreshold}`,
@@ -134,11 +138,11 @@ function armorDescription(armor: DaggerheartArmor): string {
 
 function weaponTypeLabel(weapon: DaggerheartWeapon): string {
   const category = weapon.category === 'primary' ? 'Primary' : 'Secondary';
-  return `${category} weapon · ${RULESET_LABELS[weapon.ruleset]}`;
+  return `${category} weapon · Tier ${weapon.tier} · ${RULESET_LABELS[weapon.ruleset]}`;
 }
 
 function armorTypeLabel(armor: DaggerheartArmor): string {
-  return `Armor · ${RULESET_LABELS[armor.ruleset]}`;
+  return `Armor · Tier ${armor.tier} · ${RULESET_LABELS[armor.ruleset]}`;
 }
 
 const CATALOG_ENTRIES: InventoryCatalogEntry[] = [
@@ -147,6 +151,7 @@ const CATALOG_ENTRIES: InventoryCatalogEntry[] = [
     kind: 'weapon' as const,
     name: weapon.name,
     ruleset: weapon.ruleset,
+    tier: weapon.tier,
     typeLabel: weaponTypeLabel(weapon),
     summary: weapon.feature ?? `${weapon.range} ${weapon.damage}`,
   })),
@@ -155,6 +160,7 @@ const CATALOG_ENTRIES: InventoryCatalogEntry[] = [
     kind: 'armor' as const,
     name: armor.name,
     ruleset: armor.ruleset,
+    tier: armor.tier,
     typeLabel: armorTypeLabel(armor),
     summary: armor.feature ?? `Armor score ${armor.baseScore}`,
   })),

@@ -11,6 +11,7 @@ import {
   CUSTOM_EQUIPMENT_DESCRIPTION_MAX,
   EQUIPMENT_STAT_MAX,
   EQUIPMENT_STAT_MIN,
+  EQUIPMENT_TIERS,
   WEAPON_DAMAGE_DICE,
   WEAPON_RANGES,
   customEquipmentFromCatalogItem,
@@ -23,7 +24,10 @@ import {
   type WeaponDamageType,
   type WeaponRange,
 } from '../../shared/daggerheart';
-import type { CharacterTrait } from '../../shared/daggerheart/types';
+import type {
+  CharacterTrait,
+  EquipmentTier,
+} from '../../shared/daggerheart/types';
 import {
   INVENTORY_DESCRIPTION_MAX,
   INVENTORY_NAME_MAX,
@@ -55,6 +59,7 @@ type StructuredTab = 'weapon' | 'armor';
 type FormTab = 'item' | StructuredTab;
 
 interface WeaponFormFields {
+  tier: EquipmentTier;
   category: WeaponCategory;
   trait: CharacterTrait;
   range: WeaponRange;
@@ -67,6 +72,7 @@ interface WeaponFormFields {
 }
 
 interface ArmorFormFields {
+  tier: EquipmentTier;
   armorScore: string;
   majorThreshold: string;
   severeThreshold: string;
@@ -149,6 +155,7 @@ const DAMAGE_TYPE_OPTIONS: Array<{ value: WeaponDamageType; label: string }> = [
 
 function defaultWeaponFields(): WeaponFormFields {
   return {
+    tier: 1,
     category: 'primary',
     trait: 'agility',
     range: 'Melee',
@@ -163,6 +170,7 @@ function defaultWeaponFields(): WeaponFormFields {
 
 function defaultArmorFields(): ArmorFormFields {
   return {
+    tier: 1,
     armorScore: '0',
     majorThreshold: '0',
     severeThreshold: '0',
@@ -180,6 +188,7 @@ function weaponFormFromDefinition(
   definition: Extract<CustomEquipmentDefinition, { kind: 'weapon' }>,
 ): WeaponFormFields {
   return {
+    tier: definition.tier ?? 1,
     category: definition.category,
     trait: definition.trait,
     range: definition.range,
@@ -196,6 +205,7 @@ function armorFormFromDefinition(
   definition: Extract<CustomEquipmentDefinition, { kind: 'armor' }>,
 ): ArmorFormFields {
   return {
+    tier: definition.tier ?? 1,
     armorScore: String(definition.armorScore),
     majorThreshold: String(definition.majorThreshold),
     severeThreshold: String(definition.severeThreshold),
@@ -242,6 +252,7 @@ function buildWeaponDefinition(
   return {
     definition: {
       kind: 'weapon',
+      tier: fields.tier,
       category: fields.category,
       trait: fields.trait,
       range: fields.range,
@@ -281,6 +292,7 @@ function buildArmorDefinition(
   return {
     definition: {
       kind: 'armor',
+      tier: fields.tier,
       armorScore: armorScore.value,
       majorThreshold: majorThreshold.value,
       severeThreshold: severeThreshold.value,
@@ -345,6 +357,9 @@ export function InventoryDrawer({
   const [formBusy, setFormBusy] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogQuery, setCatalogQuery] = useState('');
+  const [catalogTierFilter, setCatalogTierFilter] = useState<
+    'all' | EquipmentTier
+  >('all');
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -475,13 +490,19 @@ export function InventoryDrawer({
 
   const catalogResults = useMemo(() => {
     const query = catalogQuery.trim().toLowerCase();
-    if (!query) return CATALOG_ENTRIES;
-    return CATALOG_ENTRIES.filter((entry) =>
-      `${entry.name} ${entry.typeLabel} ${entry.summary}`
+    return CATALOG_ENTRIES.filter((entry) => {
+      if (
+        catalogTierFilter !== 'all' &&
+        entry.tier !== catalogTierFilter
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return `${entry.name} ${entry.typeLabel} ${entry.summary}`
         .toLowerCase()
-        .includes(query),
-    );
-  }, [catalogQuery]);
+        .includes(query);
+    });
+  }, [catalogQuery, catalogTierFilter]);
 
   function roomRequest<T>(
     path: string,
@@ -1032,16 +1053,39 @@ export function InventoryDrawer({
 
             {catalogOpen && role === 'gm' ? (
               <div className="inventory-catalog">
-                <label className="inventory-field">
-                  <span>Search catalog</span>
-                  <input
-                    type="search"
-                    value={catalogQuery}
-                    onChange={(event) => setCatalogQuery(event.target.value)}
-                    placeholder="Search weapons and armor"
-                    autoFocus
-                  />
-                </label>
+                <div className="inventory-catalog-filters">
+                  <label className="inventory-field">
+                    <span>Search catalog</span>
+                    <input
+                      type="search"
+                      value={catalogQuery}
+                      onChange={(event) => setCatalogQuery(event.target.value)}
+                      placeholder="Search weapons and armor"
+                      autoFocus
+                    />
+                  </label>
+                  <label className="inventory-field">
+                    <span>Tier filter</span>
+                    <select
+                      value={catalogTierFilter}
+                      onChange={(event) =>
+                        setCatalogTierFilter(
+                          event.target.value === 'all'
+                            ? 'all'
+                            : (Number(event.target.value) as EquipmentTier),
+                        )
+                      }
+                      name="inventory-catalog-tier"
+                    >
+                      <option value="all">All tiers</option>
+                      {EQUIPMENT_TIERS.map((tier) => (
+                        <option key={tier} value={tier}>
+                          Tier {tier}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 {catalogResults.length === 0 ? (
                   <p className="muted small inventory-catalog-empty">
                     No catalog items match that search.
@@ -1172,6 +1216,24 @@ export function InventoryDrawer({
                 ) : form.tab === 'weapon' ? (
                   <>
                     <div className="inventory-form-grid">
+                      <label className="inventory-field">
+                        <span>Tier</span>
+                        <select
+                          value={form.weapon.tier}
+                          onChange={(event) =>
+                            updateWeaponField(
+                              'tier',
+                              Number(event.target.value) as EquipmentTier,
+                            )
+                          }
+                        >
+                          {EQUIPMENT_TIERS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              Tier {tier}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                       <label className="inventory-field">
                         <span>Category</span>
                         <select
@@ -1330,6 +1392,24 @@ export function InventoryDrawer({
                 ) : (
                   <>
                     <div className="inventory-form-grid">
+                      <label className="inventory-field">
+                        <span>Tier</span>
+                        <select
+                          value={form.armor.tier}
+                          onChange={(event) =>
+                            updateArmorField(
+                              'tier',
+                              Number(event.target.value) as EquipmentTier,
+                            )
+                          }
+                        >
+                          {EQUIPMENT_TIERS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              Tier {tier}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                       <label className="inventory-field">
                         <span>Armor Score</span>
                         <input

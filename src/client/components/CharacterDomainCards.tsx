@@ -1,4 +1,8 @@
-import { DAGGERHEART_CATALOG } from '../../shared/daggerheart';
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  DAGGERHEART_CATALOG,
+  MAX_DOMAIN_LOADOUT,
+} from '../../shared/daggerheart';
 import type {
   CampaignCharacter,
   DaggerheartDomainCard,
@@ -6,18 +10,81 @@ import type {
 
 interface CharacterDomainCardsProps {
   character: CampaignCharacter;
+  restActive?: boolean;
+  onMoveDomainCard?: (
+    cardId: string,
+    direction: 'to-loadout' | 'to-vault',
+  ) => Promise<void>;
 }
 
-/**
- * The two selected domain cards, grouped by domain, with the level, recall cost,
- * and summary from the starter catalog.
- */
-export function CharacterDomainCards({ character }: CharacterDomainCardsProps) {
-  const cards = character.domainCardIds
-    .map((id) => DAGGERHEART_CATALOG.cards.find((card) => card.id === id))
+function DomainCardTile({
+  card,
+  action,
+}: {
+  card: DaggerheartDomainCard;
+  action?: ReactNode;
+}) {
+  const domain = DAGGERHEART_CATALOG.domains.find(
+    (entry) => entry.id === card.domainId,
+  );
+  return (
+    <article className="domain-card-tile">
+      <header className="domain-card-head">
+        <strong>{card.name}</strong>
+        <span className="badge">{card.recallCost} recall</span>
+      </header>
+      <span className="domain-card-meta">
+        {domain?.name} · {card.type} · level {card.level}
+      </span>
+      <p className="muted small domain-card-rules">{card.rulesText}</p>
+      {action ? <div className="domain-card-actions">{action}</div> : null}
+    </article>
+  );
+}
+
+export function CharacterDomainCards({
+  character,
+  restActive = false,
+  onMoveDomainCard,
+}: CharacterDomainCardsProps) {
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setError(null);
+    setBusyId(null);
+  }, [character.id]);
+
+  const cardById = (id: string) =>
+    DAGGERHEART_CATALOG.cards.find((card) => card.id === id);
+  const loadoutCards = character.domainLoadoutIds
+    .map(cardById)
+    .filter((card): card is DaggerheartDomainCard => Boolean(card));
+  const vaultCards = character.domainVaultIds
+    .map(cardById)
     .filter((card): card is DaggerheartDomainCard => Boolean(card));
 
-  if (cards.length === 0) {
+  async function move(
+    cardId: string,
+    direction: 'to-loadout' | 'to-vault',
+  ): Promise<void> {
+    if (!onMoveDomainCard) return;
+    setError(null);
+    setBusyId(cardId);
+    try {
+      await onMoveDomainCard(cardId, direction);
+    } catch (moveError) {
+      setError(
+        moveError instanceof Error
+          ? moveError.message
+          : 'Could not move that domain card.',
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (loadoutCards.length === 0 && vaultCards.length === 0) {
     return (
       <p className="muted small">
         No domain cards selected for this character.
@@ -25,34 +92,83 @@ export function CharacterDomainCards({ character }: CharacterDomainCardsProps) {
     );
   }
 
-  const grouped = DAGGERHEART_CATALOG.domains
-    .map((domain) => ({
-      domain,
-      cards: cards.filter((card) => card.domainId === domain.id),
-    }))
-    .filter((group) => group.cards.length > 0);
+  const groups = [
+    {
+      key: 'loadout',
+      title: `Loadout (${loadoutCards.length}/${MAX_DOMAIN_LOADOUT})`,
+      cards: loadoutCards,
+      action: (card: DaggerheartDomainCard) =>
+        onMoveDomainCard ? (
+          <button
+            className="button ghost small"
+            type="button"
+            disabled={busyId === card.id}
+            onClick={() => void move(card.id, 'to-vault')}
+          >
+            Move to vault (free)
+          </button>
+        ) : null,
+    },
+    {
+      key: 'vault',
+      title: 'Vault',
+      cards: vaultCards,
+      action: (card: DaggerheartDomainCard) => {
+        if (!onMoveDomainCard) return null;
+        const full = loadoutCards.length >= MAX_DOMAIN_LOADOUT;
+        return (
+          <button
+            className="button ghost small"
+            type="button"
+            disabled={busyId === card.id || full}
+            title={
+              full
+                ? 'Loadout is full. Move a card to your vault first.'
+                : undefined
+            }
+            onClick={() => void move(card.id, 'to-loadout')}
+          >
+            {restActive
+              ? 'Recall to loadout (free during rest)'
+              : `Recall to loadout (${card.recallCost} Stress)`}
+          </button>
+        );
+      },
+    },
+  ];
 
   return (
-    <div className="domain-card-groups">
-      {grouped.map(({ domain, cards: domainCards }) => (
-        <section className="domain-card-group" key={domain.id}>
-          <h4 className="sheet-heading">{domain.name}</h4>
-          <div className="domain-card-list">
-            {domainCards.map((card) => (
-              <article className="domain-card-tile" key={card.id}>
-                <header className="domain-card-head">
-                  <strong>{card.name}</strong>
-                  <span className="badge">{card.recallCost} recall</span>
-                </header>
-                <span className="domain-card-meta">
-                  {domain.name} · {card.type} · level {card.level}
-                </span>
-                <p className="muted small domain-card-rules">
-                  {card.rulesText}
-                </p>
-              </article>
-            ))}
-          </div>
+    <div className="domain-card-manager">
+      {restActive && onMoveDomainCard ? (
+        <p className="notice success small">
+          Rest active: moving domain cards between loadout and vault is free.
+        </p>
+      ) : null}
+      {groups.map((group) => (
+        <section className="domain-card-group" key={group.key}>
+          {group.key === 'vault' && error ? (
+            <p className="notice error small" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <h4 className="sheet-heading">{group.title}</h4>
+          {group.cards.length === 0 ? (
+            <p className="muted small">
+              {group.key === 'vault'
+                ? 'No cards in your vault.'
+                : 'No cards in your loadout.'}
+            </p>
+          ) : (
+            <div className="domain-card-list">
+              {group.cards.map((card) => (
+                <DomainCardTile
+                  key={card.id}
+                  card={card}
+                  action={group.action(card)}
+                />
+              ))}
+            </div>
+          )}
         </section>
       ))}
     </div>

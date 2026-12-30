@@ -136,9 +136,10 @@ async function main(): Promise<void> {
     );
     assert.equal(
       entries.length,
-      58,
-      'The current Core + Hope & Fear catalog has 58 weapon/armor entries.',
+      372,
+      'The SRD 2.0 catalog has 303 weapons and 69 armor entries across tiers 1-4.',
     );
+    assert.ok(entries.every((entry) => entry.tier >= 1 && entry.tier <= 4));
     assert.ok(entries.some((entry) => entry.kind === 'weapon'));
     assert.ok(entries.some((entry) => entry.kind === 'armor'));
     assert.ok(entries.some((entry) => entry.ruleset === 'core'));

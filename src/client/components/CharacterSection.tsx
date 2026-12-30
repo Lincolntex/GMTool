@@ -214,6 +214,12 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
                     >
                       {item.selectable ? 'Selectable' : 'Not selectable'}
                     </span>
+                    <span className="badge">Level {item.level}</span>
+                    {item.pendingLevelUps.length > 0 ? (
+                      <span className="badge level-up-badge">
+                        Level up needed
+                      </span>
+                    ) : null}
                   </div>
                   <p className="character-row-meta">
                     {characterSummaryLine(item)}

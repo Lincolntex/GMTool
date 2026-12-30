@@ -230,6 +230,30 @@ export function validateDaggerheartCatalog(
     if (!catalog.classes.some((entry) => entry.id === subclass.classId)) {
       addIssue(path, `Unknown class id: ${subclass.classId}`);
     }
+    if (subclass.ruleset !== 'core' && subclass.ruleset !== 'hope-and-fear') {
+      addIssue(path, 'Subclass ruleset is invalid.');
+    }
+    if (
+      subclass.spellcastTrait !== null &&
+      !CHARACTER_TRAIT_KEYS.includes(subclass.spellcastTrait)
+    ) {
+      addIssue(path, 'Subclass spellcast trait is invalid.');
+    }
+    for (const [phase, features] of [
+      ['foundation', subclass.foundationFeatures],
+      ['specialization', subclass.specializationFeatures],
+      ['mastery', subclass.masteryFeatures],
+    ] as const) {
+      if (!Array.isArray(features) || features.length === 0) {
+        addIssue(path, `Subclass ${phase} features are required.`);
+        continue;
+      }
+      for (const feature of features) {
+        if (!isNonEmptyString(feature.name) || !isNonEmptyString(feature.summary)) {
+          addIssue(path, `Subclass ${phase} features need a name and summary.`);
+        }
+      }
+    }
   }
 
   for (const ancestry of catalog.ancestries) {
@@ -312,6 +336,9 @@ export function validateDaggerheartCatalog(
     if (!isNonEmptyString(weapon.name)) {
       addIssue(path, 'Weapon name is required.');
     }
+    if (![1, 2, 3, 4].includes(weapon.tier)) {
+      addIssue(path, 'Weapon tier must be 1, 2, 3, or 4.');
+    }
     if (weapon.category !== 'primary' && weapon.category !== 'secondary') {
       addIssue(path, 'Weapon category must be primary or secondary.');
     }
@@ -340,6 +367,9 @@ export function validateDaggerheartCatalog(
     const path = `armor[${armor.id}]`;
     if (!isNonEmptyString(armor.name)) {
       addIssue(path, 'Armor name is required.');
+    }
+    if (![1, 2, 3, 4].includes(armor.tier)) {
+      addIssue(path, 'Armor tier must be 1, 2, 3, or 4.');
     }
     if (!Number.isInteger(armor.baseScore) || armor.baseScore < 0) {
       addIssue(path, 'Armor base score must be a non-negative integer.');

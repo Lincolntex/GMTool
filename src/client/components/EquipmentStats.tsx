@@ -169,6 +169,7 @@ function WeaponEquipmentItem({
       {weapon ? (
         <>
           <div className="equipment-stat-row">
+            <EquipmentChip label="Tier" value={weapon.tier} />
             <EquipmentChip
               label="Trait"
               value={TRAIT_LABELS[weapon.trait]}
@@ -212,6 +213,7 @@ function ArmorEquipmentItem({
       {armor ? (
         <>
           <div className="equipment-stat-row">
+            <EquipmentChip label="Tier" value={armor.tier} />
             <EquipmentChip label="Armor score" value={armor.baseScore} />
             <EquipmentChip label="Major base" value={armor.majorThreshold} />
             <EquipmentChip label="Severe base" value={armor.severeThreshold} />
