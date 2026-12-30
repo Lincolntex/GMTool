@@ -46,11 +46,18 @@ export interface EquipmentFeatureModifier {
   amount: number;
 }
 
+export interface EquipmentDynamicModifier {
+  stat: EquipmentModifierStat;
+  /** Trait value source. `'spellcast'` uses the character's Spellcast trait. */
+  trait: CharacterTrait | 'spellcast';
+}
+
 export interface EquipmentFeatureInfo {
   name: string;
   description: string;
   icon: EquipmentModifierIcon | null;
   modifiers: EquipmentFeatureModifier[];
+  dynamicModifiers: EquipmentDynamicModifier[];
   automated: boolean;
   hasManualEffects: boolean;
   applicableTo: EquipmentKind[];
@@ -61,6 +68,7 @@ interface EquipmentFeatureDefinition {
   icon: EquipmentModifierIcon | null;
   applicableTo: readonly EquipmentKind[];
   modifiers: EquipmentFeatureModifier[];
+  dynamicModifiers?: readonly EquipmentDynamicModifier[];
   automated: boolean;
   hasManualEffects?: boolean;
 }
@@ -148,6 +156,43 @@ const FEATURE_DEFINITIONS: Record<string, EquipmentFeatureDefinition> = {
     applicableTo: WEAPON_AND_ARMOR,
     automated: true,
     modifiers: [{ stat: 'finesse', amount: -1 }],
+  },
+  Brave: {
+    description: '-1 to Evasion; +3 to Severe damage threshold',
+    icon: 'shield',
+    applicableTo: WEAPON_ONLY,
+    automated: true,
+    modifiers: [
+      { stat: 'evasion', amount: -1 },
+      { stat: 'severeThreshold', amount: 3 },
+    ],
+  },
+  Destructive: {
+    description:
+      '-1 to Agility; on a successful attack, all adversaries within Very Close range must mark a Stress.',
+    icon: 'weight',
+    applicableTo: WEAPON_ONLY,
+    automated: true,
+    hasManualEffects: true,
+    modifiers: [{ stat: 'agility', amount: -1 }],
+  },
+  Incendiary: {
+    description:
+      '-1 to Agility; on a successful attack, all creatures within Very Close range of the target must mark a Hit Point.',
+    icon: 'weight',
+    applicableTo: WEAPON_ONLY,
+    automated: true,
+    hasManualEffects: true,
+    modifiers: [{ stat: 'agility', amount: -1 }],
+  },
+  'Double Duty': {
+    description:
+      '+1 to Armor Score; +1 to primary weapon damage within Melee range',
+    icon: 'shield',
+    applicableTo: WEAPON_ONLY,
+    automated: true,
+    hasManualEffects: true,
+    modifiers: [{ stat: 'armorScore', amount: 1 }],
   },
   Returning: {
     description:
@@ -305,6 +350,43 @@ const FEATURE_DEFINITIONS: Record<string, EquipmentFeatureDefinition> = {
       { stat: 'agility', amount: -1 },
     ],
   },
+  Difficult: {
+    description: '-1 to all character traits and Evasion',
+    icon: 'weight',
+    applicableTo: ARMOR_ONLY,
+    automated: true,
+    modifiers: [
+      { stat: 'agility', amount: -1 },
+      { stat: 'strength', amount: -1 },
+      { stat: 'finesse', amount: -1 },
+      { stat: 'instinct', amount: -1 },
+      { stat: 'presence', amount: -1 },
+      { stat: 'knowledge', amount: -1 },
+      { stat: 'evasion', amount: -1 },
+    ],
+  },
+  Gilded: {
+    description: '+1 to Presence',
+    icon: 'star',
+    applicableTo: ARMOR_ONLY,
+    automated: true,
+    modifiers: [{ stat: 'presence', amount: 1 }],
+  },
+  Vigilant: {
+    description: '+2 to Evasion',
+    icon: 'feather',
+    applicableTo: ARMOR_ONLY,
+    automated: true,
+    modifiers: [{ stat: 'evasion', amount: 2 }],
+  },
+  'Wall-Crawling': {
+    description: '+1 Evasion; you can walk on walls as easily as on the ground.',
+    icon: 'feather',
+    applicableTo: ARMOR_ONLY,
+    automated: true,
+    hasManualEffects: true,
+    modifiers: [{ stat: 'evasion', amount: 1 }],
+  },
   Bulky: {
     description: '-1 to Evasion; when you take Severe damage, you must mark a Stress.',
     icon: 'weight',
@@ -317,8 +399,20 @@ const FEATURE_DEFINITIONS: Record<string, EquipmentFeatureDefinition> = {
     description: 'Add your Spellcast trait to your damage thresholds.',
     icon: 'star',
     applicableTo: ARMOR_ONLY,
-    automated: false,
+    automated: true,
     modifiers: [],
+    dynamicModifiers: [
+      { stat: 'majorThreshold', trait: 'spellcast' },
+      { stat: 'severeThreshold', trait: 'spellcast' },
+    ],
+  },
+  Magnificent: {
+    description: 'Gain a bonus to your Armor Score equal to your Presence.',
+    icon: 'star',
+    applicableTo: ARMOR_ONLY,
+    automated: true,
+    modifiers: [],
+    dynamicModifiers: [{ stat: 'armorScore', trait: 'presence' }],
   },
   Lined: {
     description: 'Mark a Stress to negate Minor damage.',
@@ -329,15 +423,30 @@ const FEATURE_DEFINITIONS: Record<string, EquipmentFeatureDefinition> = {
   },
 };
 
+export type EquipmentEffectSource =
+  | 'equipment'
+  | 'ancestry'
+  | 'subclass'
+  | 'domain';
+
 export interface AppliedEquipmentModifier extends EquipmentFeatureModifier {
   feature: string;
   icon: EquipmentModifierIcon | null;
   automated: boolean;
   hasManualEffects: boolean;
-  slot: EquipmentSlot;
+  slot?: EquipmentSlot;
   itemId: string;
   itemName: string;
   catalogItemId: string | null;
+  source?: EquipmentEffectSource;
+}
+
+export interface EquipmentEffectsContext {
+  baseTraits?: CharacterTraits;
+  /** Final traits after all trait modifiers, used for trait-based features. */
+  effectiveTraits?: CharacterTraits;
+  spellcastTrait?: CharacterTrait | null;
+  tier?: number;
 }
 
 export interface EquipmentEffects {
@@ -423,6 +532,7 @@ export function equipmentFeatureInfo(
       description: parsed.description,
       icon: null,
       modifiers: [],
+      dynamicModifiers: [],
       automated: false,
       hasManualEffects: true,
       applicableTo: [],
@@ -433,6 +543,9 @@ export function equipmentFeatureInfo(
     description: parsed.description || definition.description,
     icon: definition.icon,
     modifiers: definition.modifiers.map((modifier) => ({ ...modifier })),
+    dynamicModifiers: (definition.dynamicModifiers ?? []).map((modifier) => ({
+      ...modifier,
+    })),
     automated: definition.automated,
     hasManualEffects: definition.hasManualEffects ?? false,
     applicableTo: [...definition.applicableTo],
@@ -449,6 +562,9 @@ export function listEquipmentFeaturesForKind(
       description: definition.description,
       icon: definition.icon,
       modifiers: definition.modifiers.map((modifier) => ({ ...modifier })),
+      dynamicModifiers: (definition.dynamicModifiers ?? []).map((modifier) => ({
+        ...modifier,
+      })),
       automated: definition.automated,
       hasManualEffects: definition.hasManualEffects ?? false,
       applicableTo: [...definition.applicableTo],
@@ -908,15 +1024,47 @@ export function armorCatalogForSlot(
   return armorDefinitionForEquipped(item);
 }
 
+function addEffectAmount(
+  effects: EquipmentEffects,
+  stat: EquipmentModifierStat,
+  amount: number,
+): void {
+  switch (stat) {
+    case 'evasion':
+      effects.evasion += amount;
+      break;
+    case 'armorScore':
+      effects.armorScore += amount;
+      break;
+    case 'majorThreshold':
+      effects.majorThreshold += amount;
+      break;
+    case 'severeThreshold':
+      effects.severeThreshold += amount;
+      break;
+    default:
+      effects.traits[stat] = (effects.traits[stat] ?? 0) + amount;
+      break;
+  }
+}
+
+interface SlotFeature {
+  slot: EquipmentSlot;
+  item: EquippedItemInfo;
+  info: EquipmentFeatureInfo;
+}
+
 function applySlotModifiers(
   slot: EquipmentSlot,
   item: EquippedItemInfo | null,
   feature: string | null,
   effects: EquipmentEffects,
+  slotFeatures: SlotFeature[],
 ): void {
   if (!item) return;
   const info = equipmentFeatureInfo(feature);
   if (!info) return;
+  slotFeatures.push({ slot, item, info });
   for (const modifier of info.modifiers) {
     const applied: AppliedEquipmentModifier = {
       ...modifier,
@@ -928,26 +1076,67 @@ function applySlotModifiers(
       itemId: item.itemId,
       itemName: item.name,
       catalogItemId: item.catalogItemId,
+      source: 'equipment',
     };
     effects.applications.push(applied);
     if (!info.automated) continue;
-    switch (modifier.stat) {
-      case 'evasion':
-        effects.evasion += modifier.amount;
-        break;
-      case 'armorScore':
-        effects.armorScore += modifier.amount;
-        break;
-      case 'majorThreshold':
-        effects.majorThreshold += modifier.amount;
-        break;
-      case 'severeThreshold':
-        effects.severeThreshold += modifier.amount;
-        break;
-      default:
-        effects.traits[modifier.stat] =
-          (effects.traits[modifier.stat] ?? 0) + modifier.amount;
-        break;
+    addEffectAmount(effects, modifier.stat, modifier.amount);
+  }
+}
+
+function traitsWithModifiers(
+  baseTraits: CharacterTraits | undefined,
+  modifiers: Partial<Record<CharacterTrait, number>>,
+): CharacterTraits {
+  const traits: CharacterTraits = {
+    agility: 0,
+    strength: 0,
+    finesse: 0,
+    instinct: 0,
+    presence: 0,
+    knowledge: 0,
+    ...(baseTraits ?? {}),
+  };
+  for (const trait of CHARACTER_TRAIT_KEYS) {
+    traits[trait] += modifiers[trait] ?? 0;
+  }
+  return traits;
+}
+
+function applyDynamicModifiers(
+  slotFeatures: SlotFeature[],
+  effects: EquipmentEffects,
+  context: EquipmentEffectsContext | undefined,
+): void {
+  if (!context) return;
+  const effectiveTraits: CharacterTraits = context.effectiveTraits
+    ? { ...context.effectiveTraits }
+    : traitsWithModifiers(context.baseTraits, effects.traits);
+
+  for (const { slot, item, info } of slotFeatures) {
+    for (const dynamic of info.dynamicModifiers) {
+      const amount =
+        dynamic.trait === 'spellcast'
+          ? context.spellcastTrait
+            ? effectiveTraits[context.spellcastTrait]
+            : 0
+          : effectiveTraits[dynamic.trait];
+      if (!info.automated || amount === 0) continue;
+      addEffectAmount(effects, dynamic.stat, amount);
+      const applied: AppliedEquipmentModifier = {
+        stat: dynamic.stat,
+        amount,
+        feature: info.name,
+        icon: info.icon,
+        automated: info.automated,
+        hasManualEffects: info.hasManualEffects,
+        slot,
+        itemId: item.itemId,
+        itemName: item.name,
+        catalogItemId: item.catalogItemId,
+        source: 'equipment',
+      };
+      effects.applications.push(applied);
     }
   }
 }
@@ -968,7 +1157,10 @@ export function hasTwoHandedPrimaryBurden(
   return primaryWeapon?.burden === 'two-handed';
 }
 
-export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffects {
+export function deriveEquipmentEffects(
+  equipped: EquippedItems,
+  context?: EquipmentEffectsContext,
+): EquipmentEffects {
   const effects: EquipmentEffects = {
     evasion: 0,
     armorScore: 0,
@@ -977,6 +1169,7 @@ export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffect
     traits: {},
     applications: [],
   };
+  const slotFeatures: SlotFeature[] = [];
 
   const primaryWeapon = weaponDefinitionForSlot(
     equipped.primaryWeapon,
@@ -993,6 +1186,7 @@ export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffect
     equipped.primaryWeapon,
     primaryWeapon?.feature ?? null,
     effects,
+    slotFeatures,
   );
   if (!burdenedByTwoHandedPrimary) {
     applySlotModifiers(
@@ -1000,6 +1194,7 @@ export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffect
       equipped.secondaryWeapon,
       secondaryWeapon?.feature ?? null,
       effects,
+      slotFeatures,
     );
   }
   applySlotModifiers(
@@ -1007,8 +1202,10 @@ export function deriveEquipmentEffects(equipped: EquippedItems): EquipmentEffect
     equipped.armor,
     armor?.feature ?? null,
     effects,
+    slotFeatures,
   );
 
+  applyDynamicModifiers(slotFeatures, effects, context);
   return effects;
 }
 
@@ -1018,8 +1215,16 @@ export function deriveEquippedCharacterStats(params: {
   baseTraits: CharacterTraits;
   equipped: EquippedItems;
   evasionBonus?: number;
+  spellcastTrait?: CharacterTrait | null;
+  effectiveTraits?: CharacterTraits;
+  tier?: number;
 }): DerivedEquippedStats {
-  const effects = deriveEquipmentEffects(params.equipped);
+  const effects = deriveEquipmentEffects(params.equipped, {
+    baseTraits: params.baseTraits,
+    effectiveTraits: params.effectiveTraits,
+    spellcastTrait: params.spellcastTrait,
+    tier: params.tier,
+  });
   const armor = armorDefinitionForEquipped(params.equipped.armor);
   const armorScore = Math.max(
     0,
@@ -1032,9 +1237,16 @@ export function deriveEquippedCharacterStats(params: {
     ? armor.severeThreshold + params.level + effects.severeThreshold
     : 2 * params.level + effects.severeThreshold;
 
-  const effectiveTraits: CharacterTraits = { ...params.baseTraits };
-  for (const trait of CHARACTER_TRAIT_KEYS) {
-    effectiveTraits[trait] += effects.traits[trait] ?? 0;
+  const effectiveTraits = traitsWithModifiers(
+    params.baseTraits,
+    params.effectiveTraits
+      ? {}
+      : effects.traits,
+  );
+  if (params.effectiveTraits) {
+    for (const trait of CHARACTER_TRAIT_KEYS) {
+      effectiveTraits[trait] = params.effectiveTraits[trait];
+    }
   }
 
   const baseArmorEvasion = armor ? armorBaseEvasionModifier(armor) : 0;

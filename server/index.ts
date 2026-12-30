@@ -50,6 +50,7 @@ import {
   EquipmentServiceError,
   equipInventoryItem,
   initializePendingCharacterEquipment,
+  resyncAllCharacterDerivedStats,
   syncEquippedCharacterState,
   unequipInventoryItem,
 } from './equipment';
@@ -1268,6 +1269,7 @@ async function start(): Promise<void> {
   validateDaggerheartCatalog();
   await runMigrations();
   await initializePendingCharacterEquipment();
+  await resyncAllCharacterDerivedStats();
   await hydrateActiveRoom();
 
   httpServer.listen(PORT, () => {

@@ -238,14 +238,16 @@ export function CharacterSheet({
 }: CharacterSheetProps) {
   const derived = useMemo(() => {
     try {
-      return deriveCharacterSheet(characterToInput(character));
+      return deriveCharacterSheet(characterToInput(character), undefined, {
+        stressCurrent: character.stress.current,
+      });
     } catch {
       return null;
     }
   }, [character]);
   const equipmentEffects = useMemo(
-    () => deriveEquipmentEffects(character.equippedItems),
-    [character.equippedItems],
+    () => derived?.effects ?? deriveEquipmentEffects(character.equippedItems),
+    [derived, character.equippedItems],
   );
 
   const [pendingVitals, setPendingVitals] = useState<
@@ -420,6 +422,7 @@ export function CharacterSheet({
         <div className="trait-grid">
           {CHARACTER_TRAIT_ORDER.map((trait) => {
             const effectiveTrait =
+              derived?.effectiveTraits[trait] ??
               character.traits[trait] + (equipmentEffects.traits[trait] ?? 0);
             return (
               <div className="trait" key={trait}>
@@ -453,6 +456,20 @@ export function CharacterSheet({
             );
           })}
         </div>
+        <p className="muted small sheet-spellcast">
+          <strong>Spellcast trait:</strong>{' '}
+          {derived?.spellcastTrait ? (
+            <>
+              {TRAIT_LABELS[derived.spellcastTrait]} (
+              {(derived.effectiveTraits[derived.spellcastTrait] ?? 0) >= 0
+                ? '+'
+                : ''}
+              {derived.effectiveTraits[derived.spellcastTrait] ?? 0})
+            </>
+          ) : (
+            'None'
+          )}
+        </p>
       </section>
 
       <section className="sheet-section">

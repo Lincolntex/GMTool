@@ -52,7 +52,7 @@ function makeLevelOneInput(classId: string, name = 'Level Check'): CharacterInpu
       pronouns: 'they/them',
       classId: cls.id,
       subclassId: cls.subclassIds[0],
-      ancestryId: 'ancestry:human',
+      ancestryId: 'ancestry:clank',
       communityId: 'community:highborne',
       level: 1,
       traits: { ...cls.suggestedTraits },

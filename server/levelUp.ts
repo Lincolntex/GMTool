@@ -3,6 +3,10 @@ import { deriveCharacterSheet } from '../src/shared/daggerheart/derive';
 import { findCard } from '../src/shared/daggerheart/catalog';
 import { loadEquippedItemsForCharacter } from './equipment';
 import {
+  deriveCharacterSheetFromRow,
+  derivedColumnsFromSheet,
+} from './characterDerive';
+import {
   MAX_DOMAIN_LOADOUT,
   MAX_LEVEL,
   PANICKING_ERROR,
@@ -161,7 +165,9 @@ async function persistLevelUpResult(
     imageUrl: row.imageUrl,
   };
   const equipped = await loadEquippedItemsForCharacter(row.id, tx);
-  const sheet = deriveCharacterSheet(input, equipped);
+  const sheet = deriveCharacterSheet(input, equipped, {
+    stressCurrent: row.stressCurrent,
+  });
   const hpMax = sheet.hp.max;
   const stressMax = sheet.stress.max;
 
@@ -317,13 +323,29 @@ export async function moveCharacterDomainCard(
       loadout = [...loadout, cardId];
     }
 
+    const allCards = Array.from(new Set([...loadout, ...vault]));
+    const nextRow = {
+      ...row,
+      domainLoadoutIds: loadout,
+      domainVaultIds: vault,
+      domainCardIds: allCards,
+      stressCurrent,
+    };
+    const equipped = await loadEquippedItemsForCharacter(row.id, tx);
+    const sheet = deriveCharacterSheetFromRow(nextRow, equipped, {
+      stressCurrent,
+    });
+    const columns = derivedColumnsFromSheet(sheet);
     await tx
       .update(campaignCharacters)
       .set({
         domainLoadoutIds: loadout,
         domainVaultIds: vault,
-        domainCardIds: Array.from(new Set([...loadout, ...vault])),
-        stressCurrent,
+        domainCardIds: allCards,
+        stressCurrent: sheet.stress.current,
+        ...columns,
+        hpCurrent: Math.min(row.hpCurrent, columns.hpMax),
+        armorCurrent: Math.min(row.armorCurrent, columns.armorMax),
         updatedAt: now,
       })
       .where(eq(campaignCharacters.id, row.id));

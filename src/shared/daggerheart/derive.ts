@@ -7,10 +7,11 @@ import {
   findSubclass,
 } from './catalog';
 import {
-  deriveEquippedCharacterStats,
   equipmentNamesFromEquipped,
   suggestedEquippedItems,
+  type EquipmentEffects,
 } from './equipment';
+import { deriveCharacterSheetStats } from './effects';
 import {
   MAX_DOMAIN_LOADOUT,
   MAX_EXPERIENCES,
@@ -669,10 +670,17 @@ export function validateCharacterInput(
  * level-up progression are applied automatically. Situational ancestry,
  * community, subclass, and card rules remain text prompts for the table.
  */
+export interface DerivedCharacterSheetDetails extends DerivedCharacterSheet {
+  effects: EquipmentEffects;
+  effectiveTraits: CharacterTraits;
+  spellcastTrait: CharacterTrait | null;
+}
+
 export function deriveCharacterSheet(
   input: CharacterInput,
   equippedOverride?: EquippedItems,
-): DerivedCharacterSheet {
+  options: { stressCurrent?: number } = {},
+): DerivedCharacterSheetDetails {
   const classRecord = findClass(input.classId);
   if (!classRecord) {
     throw new Error(`Unknown class id: ${input.classId}`);
@@ -707,12 +715,27 @@ export function deriveCharacterSheet(
   const equipped =
     equippedOverride ?? suggestedEquippedItems(suggestedEquipment);
   const bonuses = progressionStatBonuses(progression, input.level);
-  const equippedStats = deriveEquippedCharacterStats({
+  const proficiency = Math.min(
+    MAX_PROFICIENCY,
+    Math.max(
+      1,
+      input.proficiency ??
+        derivedProficiencyFromProgression(input.level, progression),
+    ),
+  );
+  const sheetStats = deriveCharacterSheetStats({
     startingEvasion: classRecord.startingEvasion,
     level: input.level,
+    proficiency,
     baseTraits: input.traits,
     equipped,
     evasionBonus: bonuses.evasionBonus,
+    subclassId: input.subclassId,
+    ancestryId: input.ancestryId,
+    subclassRank: progression.subclassRank,
+    multiclassSubclassId: progression.multiclass?.subclassId ?? null,
+    domainLoadoutIds,
+    stressCurrent: options.stressCurrent,
   });
   const armorName = equipped.armor?.name ?? 'No armor equipped';
 
@@ -786,33 +809,35 @@ export function deriveCharacterSheet(
     })),
   );
 
-  const hpMax = Math.min(MAX_HP, classRecord.startingHp + bonuses.hpBonus);
-  const stressMax = Math.min(MAX_STRESS, 6 + bonuses.stressBonus);
-  const proficiency = Math.min(
-    MAX_PROFICIENCY,
-    Math.max(
-      1,
-      input.proficiency ??
-        derivedProficiencyFromProgression(input.level, progression),
-    ),
+  const hpMax = Math.min(
+    MAX_HP,
+    classRecord.startingHp + bonuses.hpBonus + sheetStats.hpBonus,
+  );
+  const stressMax = Math.min(
+    MAX_STRESS,
+    6 + bonuses.stressBonus + sheetStats.stressBonus,
+  );
+  const stressCurrent = Math.min(
+    stressMax,
+    Math.max(0, options.stressCurrent ?? 0),
   );
 
   return {
     ruleset: classRecord.ruleset,
     level: input.level,
     tier: tierForLevel(input.level),
-    evasion: equippedStats.evasion,
-    damageThresholds: equippedStats.damageThresholds,
+    evasion: sheetStats.evasion,
+    damageThresholds: sheetStats.damageThresholds,
     proficiency,
     hp: { current: hpMax, max: hpMax },
-    stress: { current: 0, max: stressMax },
+    stress: { current: stressCurrent, max: stressMax },
     hope: {
       current: 2,
       max: MAX_HOPE,
     },
     armor: {
-      current: equippedStats.armorScore,
-      max: equippedStats.armorScore,
+      current: sheetStats.armorScore,
+      max: sheetStats.armorScore,
       name: armorName,
     },
     traits: { ...input.traits },
@@ -826,6 +851,9 @@ export function deriveCharacterSheet(
     progression,
     pendingLevelUps: [...progression.pendingLevelUps],
     features,
+    effects: sheetStats.effects,
+    effectiveTraits: sheetStats.effectiveTraits,
+    spellcastTrait: sheetStats.spellcastTrait,
   };
 }
 

@@ -33,6 +33,10 @@ import {
   loadEquippedItemsForCampaign,
   loadEquippedItemsForCharacter,
 } from './equipment';
+import {
+  deriveCharacterSheetFromRow,
+  derivedColumnsFromSheet,
+} from './characterDerive';
 
 export const MAX_CHARACTERS_PER_CAMPAIGN = 100;
 
@@ -206,8 +210,9 @@ function characterValues(
   campaignId: string,
   input: CharacterInput,
   equippedOverride?: EquippedItems,
+  options: { stressCurrent?: number } = {},
 ) {
-  const sheet = deriveCharacterSheet(input, equippedOverride);
+  const sheet = deriveCharacterSheet(input, equippedOverride, options);
 
   return {
     campaignId,
@@ -382,7 +387,16 @@ export async function updateCampaignCharacter(
   );
   normalized.progression = nextProgression;
   const existingEquipped = await loadEquippedItemsForCharacter(characterId);
-  const values = characterValues(campaignId, normalized, existingEquipped);
+  const provisional = deriveCharacterSheet(normalized, existingEquipped);
+  const preservedStress = preservedVitalCurrent(
+    existing.stressCurrent,
+    existing.stressMax,
+    provisional.stress.max,
+    0,
+  );
+  const values = characterValues(campaignId, normalized, existingEquipped, {
+    stressCurrent: preservedStress,
+  });
   // Unrelated character edits must not erase in-play vital tracker changes.
   // When a change alters the maximum (class or armor), start that vital fresh.
   values.hpCurrent = preservedVitalCurrent(
@@ -473,6 +487,7 @@ export async function updateCharacterVitals(
   }
 
   const now = new Date();
+  let equippedItems = emptyEquippedItems();
   const updated = await db.transaction(async (tx) => {
     const vitalValues =
       vital === 'hp'
@@ -483,10 +498,17 @@ export async function updateCharacterVitals(
             ? { hopeCurrent: value }
             : { armorCurrent: value };
 
+    equippedItems = await loadEquippedItemsForCharacter(characterId, tx);
+    const nextRow = { ...existing, ...vitalValues };
+    const sheet = deriveCharacterSheetFromRow(nextRow, equippedItems, {
+      stressCurrent: nextRow.stressCurrent,
+    });
+
     const [row] = await tx
       .update(campaignCharacters)
       .set({
         ...vitalValues,
+        ...derivedColumnsFromSheet(sheet),
         updatedAt: now,
       })
       .where(
@@ -508,7 +530,6 @@ export async function updateCharacterVitals(
   });
 
   if (!updated) return null;
-  const equippedItems = await loadEquippedItemsForCharacter(characterId);
   return mapCharacter(updated, equippedItems);
 }
 
