@@ -15,6 +15,7 @@ import type {
   DaggerheartArmor,
   DaggerheartWeapon,
   EquipmentKind,
+  EquipmentTier,
   EquipmentSlot,
   EquippedItemInfo,
   EquippedItems,
@@ -76,6 +77,8 @@ export const WEAPON_DAMAGE_DICE: readonly WeaponDamageDie[] = [
   'd12',
   'd20',
 ];
+
+export const EQUIPMENT_TIERS: readonly EquipmentTier[] = [1, 2, 3, 4];
 
 export const WEAPON_RANGES: readonly WeaponRange[] = [
   'Melee',
@@ -527,6 +530,16 @@ function parseOptionalDescription(
   return description;
 }
 
+function parseEquipmentTier(value: unknown, errors: string[]): EquipmentTier {
+  if (value === undefined || value === null || value === '') return 1;
+  const tier = typeof value === 'number' ? value : Number(value);
+  if (!EQUIPMENT_TIERS.includes(tier as EquipmentTier)) {
+    errors.push('Equipment tier must be 1, 2, 3, or 4.');
+    return 1;
+  }
+  return tier as EquipmentTier;
+}
+
 export interface CustomEquipmentParseResult {
   definition: CustomEquipmentDefinition | null;
   errors: string[];
@@ -555,6 +568,7 @@ export function parseCustomEquipmentInput(
   const featureResult = normalizeEquipmentFeatureForKind(kind, raw.feature);
   if (!featureResult.ok) errors.push(featureResult.error);
   const description = parseOptionalDescription(raw.description, errors);
+  const tier = parseEquipmentTier(raw.tier, errors);
 
   if (kind === 'weapon') {
     const category = raw.category;
@@ -609,6 +623,7 @@ export function parseCustomEquipmentInput(
 
     const definition: CustomWeaponDefinition = {
       kind: 'weapon',
+      tier,
       category: category as WeaponCategory,
       trait: trait as CharacterTrait,
       range: range as WeaponRange,
@@ -647,6 +662,7 @@ export function parseCustomEquipmentInput(
 
   const definition: CustomArmorDefinition = {
     kind: 'armor',
+    tier,
     armorScore,
     majorThreshold,
     severeThreshold,
@@ -671,6 +687,7 @@ export function describeCustomEquipment(
 ): string {
   if (definition.kind === 'weapon') {
     const lines = [
+      `Tier: ${definition.tier ?? 1}`,
       `Category: ${definition.category === 'primary' ? 'Primary' : 'Secondary'}`,
       `Trait: ${TRAIT_LABELS[definition.trait]}`,
       `Range: ${definition.range}`,
@@ -684,6 +701,7 @@ export function describeCustomEquipment(
   }
 
   const lines = [
+    `Tier: ${definition.tier ?? 1}`,
     `Armor Score: ${definition.armorScore}`,
     `Major Threshold: ${definition.majorThreshold}`,
     `Severe Threshold: ${definition.severeThreshold}`,
@@ -768,6 +786,7 @@ export function customEquipmentFromCatalogItem(
   if (weapon) {
     return {
       kind: 'weapon',
+      tier: weapon.tier,
       category: weapon.category,
       trait: weapon.trait,
       range: weapon.range as WeaponRange,
@@ -786,6 +805,7 @@ export function customEquipmentFromCatalogItem(
   if (armor) {
     return {
       kind: 'armor',
+      tier: armor.tier,
       armorScore: armor.baseScore,
       majorThreshold: armor.majorThreshold,
       severeThreshold: armor.severeThreshold,
@@ -816,6 +836,7 @@ export function resolveWeaponDefinition(
       id: item.catalogItemId ?? 'custom:weapon',
       name: item.name ?? 'Custom weapon',
       ruleset: 'core',
+      tier: custom.tier ?? 1,
       category: custom.category,
       trait: custom.trait,
       range: custom.range,
@@ -839,6 +860,7 @@ export function resolveArmorDefinition(
       id: item.catalogItemId ?? 'custom:armor',
       name: item.name ?? 'Custom equipment',
       ruleset: 'core',
+      tier: custom.tier ?? 1,
       baseScore: custom.armorScore,
       majorThreshold: custom.majorThreshold,
       severeThreshold: custom.severeThreshold,
@@ -995,6 +1017,7 @@ export function deriveEquippedCharacterStats(params: {
   level: number;
   baseTraits: CharacterTraits;
   equipped: EquippedItems;
+  evasionBonus?: number;
 }): DerivedEquippedStats {
   const effects = deriveEquipmentEffects(params.equipped);
   const armor = armorDefinitionForEquipped(params.equipped.armor);
@@ -1019,7 +1042,10 @@ export function deriveEquippedCharacterStats(params: {
   return {
     evasion: Math.max(
       0,
-      params.startingEvasion + baseArmorEvasion + effects.evasion,
+      params.startingEvasion +
+        baseArmorEvasion +
+        effects.evasion +
+        (params.evasionBonus ?? 0),
     ),
     armorScore,
     damageThresholds: {

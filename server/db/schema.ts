@@ -19,6 +19,7 @@ import type {
 import type {
   CharacterEquipment,
   CharacterExperience,
+  CharacterProgression,
   CharacterTraits,
   CustomEquipmentDefinition,
 } from '../../src/shared/daggerheart/types';
@@ -132,6 +133,7 @@ export const campaignCharacters = pgTable(
     ancestryId: text('ancestry_id').notNull(),
     communityId: text('community_id').notNull(),
     level: integer('level').notNull().default(1),
+    proficiency: integer('proficiency').notNull().default(1),
     traits: jsonb('traits').$type<CharacterTraits>().notNull(),
     evasion: integer('evasion').notNull(),
     majorThreshold: integer('major_threshold').notNull().default(0),
@@ -148,6 +150,20 @@ export const campaignCharacters = pgTable(
     experiences: jsonb('experiences').$type<CharacterExperience[]>().notNull(),
     equipment: jsonb('equipment').$type<CharacterEquipment>().notNull(),
     domainCardIds: jsonb('domain_card_ids').$type<string[]>().notNull(),
+    domainLoadoutIds: jsonb('domain_loadout_ids')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    domainVaultIds: jsonb('domain_vault_ids')
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    progression: jsonb('progression')
+      .$type<CharacterProgression>()
+      .notNull()
+      .default(
+        sql`'{"version":1,"traitMarks":[],"records":[],"subclassRank":"foundation","multiclass":null,"pendingLevelUps":[]}'::jsonb`,
+      ),
     imageUrl: text('image_url'),
     source: characterSourceEnum('source').notNull(),
     selectable: boolean('selectable').notNull().default(true),
@@ -177,7 +193,11 @@ export const campaignCharacters = pgTable(
     ),
     check(
       'campaign_characters_level_check',
-      sql`${table.level} = 1`,
+      sql`${table.level} between 1 and 10`,
+    ),
+    check(
+      'campaign_characters_proficiency_check',
+      sql`${table.proficiency} between 1 and 6`,
     ),
     check(
       'campaign_characters_image_url_check',

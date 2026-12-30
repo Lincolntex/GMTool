@@ -8,9 +8,11 @@ import {
 import { SessionDrawers } from '../components/SessionDrawers';
 import { CombatBadge } from '../components/CombatControl';
 import { RestBadge } from '../components/RestControl';
+import { LevelUpDialog } from '../components/LevelUpDialog';
 import { SpotlightBadge } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { clearParticipantToken, getParticipantToken } from '../lib/storage';
+import { useRoomCharacter } from '../lib/roomCharacter';
 import type { TokenInfo } from '../../shared/types';
 
 export function SessionPage() {
@@ -61,7 +63,29 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
   const [localError, setLocalError] = useState<string | null>(null);
   const [localPing, setLocalPing] = useState<LocalTokenPing | null>(null);
   const [pingAnnouncement, setPingAnnouncement] = useState('');
+  const [levelUpOverride, setLevelUpOverride] =
+    useState<import('../../shared/daggerheart/types').CampaignCharacter | null>(
+      null,
+    );
   const pingTimer = useRef<number | null>(null);
+  const selfParticipant =
+    room?.participants.find((participant) => participant.id === selfId) ?? null;
+  const selfCharacterId = selfParticipant?.character?.id ?? null;
+  const selfRoomSheet = useRoomCharacter(
+    roomId,
+    selfCharacterId,
+    'player',
+    charactersVersion,
+    Boolean(selfCharacterId),
+  );
+  const activeSelfCharacter =
+    levelUpOverride && levelUpOverride.id === selfCharacterId
+      ? levelUpOverride
+      : selfRoomSheet.character;
+  const pendingLevelUp = Boolean(
+    activeSelfCharacter &&
+      activeSelfCharacter.progression.pendingLevelUps.length > 0,
+  );
 
   useEffect(() => {
     setPlacingTokenId(null);
@@ -71,6 +95,10 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
   useEffect(() => {
     if (room?.spotlight === 'gm') setPlacingTokenId(null);
   }, [room?.spotlight]);
+
+  useEffect(() => {
+    setLevelUpOverride(null);
+  }, [selfCharacterId]);
 
   useEffect(() => {
     return () => {
@@ -191,6 +219,34 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
       <main className="landing">
         <div className="card narrow centered">Connecting to the table…</div>
       </main>
+    );
+  }
+
+  if (pendingLevelUp && activeSelfCharacter) {
+    return (
+      <div className="app-shell session-shell">
+        <header className="topbar">
+          <Link to="/" className="brand">
+            Waystone <span>VTT</span>
+          </Link>
+          <div className="topbar-actions">
+            <span className="status-chip online">Level up required</span>
+            <button className="button ghost small" type="button" onClick={leave}>
+              Leave
+            </button>
+          </div>
+        </header>
+        <main className="level-up-gate-page">
+          <LevelUpDialog
+            character={activeSelfCharacter}
+            roomId={room.id}
+            role="player"
+            participantToken={token}
+            mandatory
+            onCompleted={(updated) => setLevelUpOverride(updated)}
+          />
+        </main>
+      </div>
     );
   }
 

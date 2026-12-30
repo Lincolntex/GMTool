@@ -365,7 +365,8 @@ function CharacterSelector({ roomId, token }: { roomId: string; token: string })
                         </span>
                       </div>
                       <p className="selector-card-meta">
-                        {characterSummaryLine(character)}
+                        {characterSummaryLine(character)} · Level{' '}
+                        {character.level}
                       </p>
                       <div className="selector-card-badges">
                         {status === 'selected' ? (
@@ -379,6 +380,11 @@ function CharacterSelector({ roomId, token }: { roomId: string; token: string })
                         {isLastPlayed ? (
                           <span className="badge last-played-badge">
                             Last played
+                          </span>
+                        ) : null}
+                        {character.pendingLevelUps.length > 0 ? (
+                          <span className="badge level-up-badge">
+                            Level up needed
                           </span>
                         ) : null}
                       </div>

@@ -6,7 +6,11 @@ import {
   validateCharacterInput,
 } from '../src/shared/daggerheart/derive';
 import { emptyEquippedItems } from '../src/shared/daggerheart/equipment';
-import { proficiencyForLevel } from '../src/shared/daggerheart/catalog';
+import {
+  cloneProgression,
+  createDefaultProgression,
+  tierForLevel,
+} from '../src/shared/daggerheart/progression';
 import type {
   CampaignCharacter,
   CharacterDamageThresholds,
@@ -35,9 +39,10 @@ export const MAX_CHARACTERS_PER_CAMPAIGN = 100;
 export type CampaignCharacterSummary = PublicCharacterSummary & {
   selectable: boolean;
   level: number;
+  proficiency: number;
+  pendingLevelUps: number[];
   evasion: number;
   damageThresholds: CharacterDamageThresholds;
-  proficiency: number;
   equipment: CharacterEquipment;
   equippedItems: EquippedItems;
 };
@@ -52,10 +57,30 @@ export class CharacterServiceError extends Error {
   }
 }
 
+function storedProgression(
+  row: typeof campaignCharacters.$inferSelect,
+): CampaignCharacter['progression'] {
+  const progression =
+    row.progression ?? createDefaultProgression();
+  return {
+    ...createDefaultProgression(),
+    ...progression,
+    traitMarks: progression.traitMarks ?? [],
+    records: progression.records ?? [],
+    pendingLevelUps: progression.pendingLevelUps ?? [],
+  };
+}
+
 function mapCharacter(
   row: typeof campaignCharacters.$inferSelect,
   equippedItems: EquippedItems,
 ): CampaignCharacter {
+  const progression = storedProgression(row);
+  const domainLoadoutIds = row.domainLoadoutIds ?? row.domainCardIds ?? [];
+  const domainVaultIds = row.domainVaultIds ?? [];
+  const domainCardIds = Array.from(
+    new Set([...domainLoadoutIds, ...domainVaultIds]),
+  );
   return {
     id: row.id,
     campaignId: row.campaignId,
@@ -67,13 +92,14 @@ function mapCharacter(
     ancestryId: row.ancestryId,
     communityId: row.communityId,
     level: row.level,
+    tier: tierForLevel(row.level),
     traits: row.traits,
     evasion: row.evasion,
     damageThresholds: {
       major: row.majorThreshold,
       severe: row.severeThreshold,
     },
-    proficiency: proficiencyForLevel(row.level),
+    proficiency: row.proficiency,
     hp: { current: row.hpCurrent, max: row.hpMax },
     stress: { current: row.stressCurrent, max: row.stressMax },
     hope: { current: row.hopeCurrent, max: row.hopeMax },
@@ -85,7 +111,11 @@ function mapCharacter(
     experiences: row.experiences,
     equipment: row.equipment,
     equippedItems,
-    domainCardIds: row.domainCardIds,
+    domainCardIds,
+    domainLoadoutIds,
+    domainVaultIds,
+    progression,
+    pendingLevelUps: [...progression.pendingLevelUps],
     imageUrl: row.imageUrl,
     source: row.source,
     selectable: row.selectable,
@@ -98,6 +128,7 @@ function mapSummary(
   row: typeof campaignCharacters.$inferSelect,
   equippedItems: EquippedItems,
 ): CampaignCharacterSummary {
+  const progression = storedProgression(row);
   return {
     id: row.id,
     name: row.name,
@@ -109,12 +140,13 @@ function mapSummary(
     source: row.source,
     selectable: row.selectable,
     level: row.level,
+    pendingLevelUps: [...progression.pendingLevelUps],
     evasion: row.evasion,
     damageThresholds: {
       major: row.majorThreshold,
       severe: row.severeThreshold,
     },
-    proficiency: proficiencyForLevel(row.level),
+    proficiency: row.proficiency,
     equipment: row.equipment,
     equippedItems,
   };
@@ -187,6 +219,7 @@ function characterValues(
     ancestryId: input.ancestryId,
     communityId: input.communityId,
     level: input.level,
+    proficiency: sheet.proficiency,
     traits: sheet.traits,
     evasion: sheet.evasion,
     majorThreshold: sheet.damageThresholds.major,
@@ -203,6 +236,9 @@ function characterValues(
     experiences: sheet.experiences,
     equipment: sheet.equipment,
     domainCardIds: sheet.domainCardIds,
+    domainLoadoutIds: sheet.domainLoadoutIds,
+    domainVaultIds: sheet.domainVaultIds,
+    progression: sheet.progression,
     imageUrl: input.imageUrl,
   };
 }
@@ -242,7 +278,9 @@ export async function createCampaignCharacter(
 ): Promise<CampaignCharacter> {
   await requireCampaign(campaignId);
 
-  const normalized = validateCharacterInput(input);
+  const normalized = validateCharacterInput(input, undefined, undefined, {
+    allowAdvanced: false,
+  });
   const values = characterValues(campaignId, normalized);
   const now = new Date();
 
@@ -333,7 +371,16 @@ export async function updateCampaignCharacter(
   const existing = await findCharacterRow(campaignId, characterId);
   if (!existing) return null;
 
-  const normalized = validateCharacterInput(input);
+  const normalized = validateCharacterInput(input, undefined, undefined, {
+    allowAdvanced: true,
+  });
+  const nextProgression = cloneProgression(
+    normalized.progression ?? createDefaultProgression(),
+  );
+  nextProgression.pendingLevelUps = nextProgression.pendingLevelUps.filter(
+    (level) => level > normalized.level,
+  );
+  normalized.progression = nextProgression;
   const existingEquipped = await loadEquippedItemsForCharacter(characterId);
   const values = characterValues(campaignId, normalized, existingEquipped);
   // Unrelated character edits must not erase in-play vital tracker changes.

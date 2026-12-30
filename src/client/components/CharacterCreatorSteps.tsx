@@ -271,7 +271,8 @@ export function CharacterDetailsStep({
     (entry) => entry.id === draft.communityId,
   );
   const domainCards = classDomainCards(draft.classId);
-  const experienceFields = [0, 1];
+  const experienceFields = draft.experiences.map((_, index) => index);
+  const levelOne = draft.level <= 1;
 
   function traitLabel(value: number): string {
     return value > 0 ? `+${value}` : String(value);
@@ -324,8 +325,9 @@ export function CharacterDetailsStep({
       <fieldset className="character-fieldset">
         <legend>Traits</legend>
         <p className="muted small">
-          Select a trait, then another trait to swap their values. One trait is
-          +2, two are +1, two are 0, and one is -1.
+          {levelOne
+            ? 'Select a trait, then another trait to swap their values. One trait is +2, two are +1, two are 0, and one is -1.'
+            : 'Select a trait, then another trait to swap their current values. Level-up trait bonuses are already included.'}
         </p>
         <div
           className="character-trait-grid"
@@ -379,52 +381,70 @@ export function CharacterDetailsStep({
               placeholder="e.g. Sailed the Shattered Coast"
               name={`experience-${index + 1}`}
             />
-            <span className="character-experience-modifier">+2</span>
+            <span className="character-experience-modifier">
+              {draft.experiences[index]?.modifier && draft.experiences[index].modifier >= 0
+                ? '+'
+                : ''}
+              {draft.experiences[index]?.modifier ?? 2}
+            </span>
           </label>
         ))}
       </fieldset>
 
       <fieldset className="character-fieldset">
         <legend>Domain cards</legend>
-        <p className="muted small">
-          Choose two level-1 cards from this class's domains.
-        </p>
-        <div className="character-card-grid">
-          {domainCards.map((card) => {
-            const selected = draft.domainCardIds.includes(card.id);
-            const full = draft.domainCardIds.length >= 2;
-            const domain = DAGGERHEART_CATALOG.domains.find(
-              (entry) => entry.id === card.domainId,
-            );
-            return (
-              <label
-                key={card.id}
-                className={
-                  selected
-                    ? 'character-choice character-domain-card selected'
-                    : 'character-choice character-domain-card'
-                }
-              >
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  disabled={!selected && full}
-                  onChange={() => onToggleDomainCard(card.id)}
-                  name="domain-card"
-                  value={card.id}
-                />
-                <span className="character-choice-title">
-                  {card.name}
-                  <span className="badge">{card.recallCost} recall</span>
-                </span>
-                <span className="character-choice-meta">
-                  {domain?.name} · {card.type} · level {card.level}
-                </span>
-                <span className="character-choice-summary">{card.summary}</span>
-              </label>
-            );
-          })}
-        </div>
+        {levelOne ? (
+          <>
+            <p className="muted small">
+              Choose two level-1 cards from this class&apos;s domains.
+            </p>
+            <div className="character-card-grid">
+              {domainCards.map((card) => {
+                const selected = draft.domainCardIds.includes(card.id);
+                const full = draft.domainCardIds.length >= 2;
+                const domain = DAGGERHEART_CATALOG.domains.find(
+                  (entry) => entry.id === card.domainId,
+                );
+                return (
+                  <label
+                    key={card.id}
+                    className={
+                      selected
+                        ? 'character-choice character-domain-card selected'
+                        : 'character-choice character-domain-card'
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      disabled={!selected && full}
+                      onChange={() => onToggleDomainCard(card.id)}
+                      name="domain-card"
+                      value={card.id}
+                    />
+                    <span className="character-choice-title">
+                      {card.name}
+                      <span className="badge">{card.recallCost} recall</span>
+                    </span>
+                    <span className="character-choice-meta">
+                      {domain?.name} · {card.type} · level {card.level}
+                    </span>
+                    <span className="character-choice-summary">
+                      {card.summary}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <p className="muted small">
+            {draft.domainCardIds.length} acquired domain card
+            {draft.domainCardIds.length === 1 ? '' : 's'} ·{' '}
+            {draft.domainLoadoutIds.length} in loadout. Domain cards are
+            managed in the live session or level-up flow.
+          </p>
+        )}
       </fieldset>
 
       <div className="character-review">
@@ -439,6 +459,7 @@ export function CharacterDetailsStep({
           ]
             .filter(Boolean)
             .join(' · ')}
+          {' · '}Level {draft.level}
         </p>
         {validation.sheet ? (
           <>

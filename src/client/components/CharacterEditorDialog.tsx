@@ -60,7 +60,10 @@ export function CharacterEditorDialog({
   const previousFocus = useRef<HTMLElement | null>(null);
 
   const dirty = JSON.stringify(draft) !== initialDraft.current;
-  const validation = useMemo(() => validateDraft(draft), [draft]);
+  const validation = useMemo(
+    () => validateDraft(draft, { allowAdvanced: Boolean(character) }),
+    [draft, character],
+  );
   const visibleErrors = [...serverErrors, ...(showErrors ? validation.errors : [])];
 
   useEffect(() => {
@@ -81,13 +84,18 @@ export function CharacterEditorDialog({
     const classRecord = enabledClasses().find((entry) => entry.id === classId);
     if (!classRecord) return;
 
-    setDraft((previous) => ({
-      ...previous,
-      classId: classRecord.id,
-      subclassId: classRecord.subclassIds[0],
-      traits: { ...classRecord.suggestedTraits },
-      domainCardIds: defaultDomainCards(classRecord.id),
-    }));
+    setDraft((previous) => {
+      const domainCardIds = defaultDomainCards(classRecord.id);
+      return {
+        ...previous,
+        classId: classRecord.id,
+        subclassId: classRecord.subclassIds[0],
+        traits: { ...classRecord.suggestedTraits },
+        domainCardIds,
+        domainLoadoutIds: [...domainCardIds],
+        domainVaultIds: [],
+      };
+    });
     setServerErrors([]);
   }
 
@@ -116,15 +124,23 @@ export function CharacterEditorDialog({
   function toggleDomainCard(cardId: string): void {
     setDraft((previous) => {
       if (previous.domainCardIds.includes(cardId)) {
+        const domainCardIds = previous.domainCardIds.filter(
+          (id) => id !== cardId,
+        );
         return {
           ...previous,
-          domainCardIds: previous.domainCardIds.filter((id) => id !== cardId),
+          domainCardIds,
+          domainLoadoutIds: [...domainCardIds],
+          domainVaultIds: [],
         };
       }
       if (previous.domainCardIds.length >= 2) return previous;
+      const domainCardIds = [...previous.domainCardIds, cardId];
       return {
         ...previous,
-        domainCardIds: [...previous.domainCardIds, cardId],
+        domainCardIds,
+        domainLoadoutIds: [...domainCardIds],
+        domainVaultIds: [],
       };
     });
     setServerErrors([]);
@@ -208,7 +224,9 @@ export function CharacterEditorDialog({
     }
 
     setShowErrors(true);
-    const result = validateDraft(draft);
+    const result = validateDraft(draft, {
+      allowAdvanced: Boolean(character),
+    });
     if (!result.input || result.errors.length > 0) {
       setServerErrors([]);
       return;
@@ -262,6 +280,43 @@ export function CharacterEditorDialog({
       </div>
     </div>
   );
+
+  const adminFields = character ? (
+    <div className="character-admin-fields">
+      <label className="field">
+        <span>Level</span>
+        <select
+          value={draft.level}
+          onChange={(event) =>
+            updateDraft({ level: Number(event.target.value) })
+          }
+          name="character-level"
+        >
+          {Array.from({ length: 10 }, (_, index) => index + 1).map((level) => (
+            <option key={level} value={level}>
+              Level {level}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Proficiency</span>
+        <select
+          value={draft.proficiency}
+          onChange={(event) =>
+            updateDraft({ proficiency: Number(event.target.value) })
+          }
+          name="character-proficiency"
+        >
+          {Array.from({ length: 6 }, (_, index) => index + 1).map((value) => (
+            <option key={value} value={value}>
+              ×{value}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  ) : null;
 
   const selectableToggle = (
     <label className="character-toggle">
@@ -348,7 +403,12 @@ export function CharacterEditorDialog({
               onExperienceChange={changeExperience}
               onToggleDomainCard={toggleDomainCard}
               imageSlot={imageSlot}
-              extra={selectableToggle}
+              extra={
+                <>
+                  {adminFields}
+                  {selectableToggle}
+                </>
+              }
             />
           ) : null}
 

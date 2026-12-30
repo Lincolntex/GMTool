@@ -9,6 +9,7 @@ import {
   Notebook,
   Triangle,
   User,
+  Users,
   WarningCircle,
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
@@ -50,6 +51,7 @@ import { CharacterImageField } from './CharacterImageField';
 import { CharacterSheet } from './CharacterSheet';
 import { CharacterTokenFace } from './CharacterTokenFace';
 import { DrawerResizeHandle } from './DrawerResizeHandle';
+import { GmPartyDrawer } from './GmPartyDrawer';
 import { InventoryDrawer } from './InventoryDrawer';
 import { SessionNavButton } from './SessionNavButton';
 import { SessionNotes } from './SessionNotes';
@@ -93,6 +95,7 @@ interface SessionDrawersProps {
 const GM_LEFT_TABS: SessionNavItem[] = [
   { id: 'scene', label: 'Scenes', icon: ImageIcon, shortcut: 'S' },
   { id: 'token', label: 'Token', icon: Triangle, shortcut: 'T' },
+  { id: 'party', label: 'Party', icon: Users, shortcut: 'P' },
   { id: 'requests', label: 'Requests', icon: WarningCircle, shortcut: 'R' },
 ];
 
@@ -656,6 +659,27 @@ export function SessionDrawers({
     await api(path, init);
   }
 
+  async function saveDomainCardMove(
+    characterId: string,
+    cardId: string,
+    direction: 'to-loadout' | 'to-vault',
+  ): Promise<void> {
+    const path = `/api/rooms/${room.id}/characters/${characterId}/domain-cards`;
+    const init: RequestInit = {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cardId, direction }),
+    };
+    if (role === 'player') {
+      if (!participantToken) {
+        throw new Error('Join the session before moving domain cards.');
+      }
+      await participantApi(participantToken, path, init);
+      return;
+    }
+    await api(path, init);
+  }
+
   return (
     <>
       {!popout ? (
@@ -1072,6 +1096,13 @@ export function SessionDrawers({
               </div>
             ) : null}
 
+            {leftId === 'party' && role === 'gm' ? (
+              <GmPartyDrawer
+                roomId={room.id}
+                charactersVersion={charactersVersion}
+              />
+            ) : null}
+
             {leftId === 'requests' && role === 'gm' ? (
               <div className="drawer-empty">
                 <span className="eyebrow">Requests</span>
@@ -1213,6 +1244,7 @@ export function SessionDrawers({
                     {selfSheet.character ? (
                       <CharacterSheet
                         character={selfSheet.character}
+                        restActive={room.rest}
                         onOpenDomainCards={() => setLeftId('domainCards')}
                         onUpdateVital={
                           role === 'player'
@@ -1223,6 +1255,13 @@ export function SessionDrawers({
                                   current,
                                 )
                             : undefined
+                        }
+                        onMoveDomainCard={(cardId, direction) =>
+                          saveDomainCardMove(
+                            selfSheet.character!.id,
+                            cardId,
+                            direction,
+                          )
                         }
                       />
                     ) : null}
@@ -1247,7 +1286,17 @@ export function SessionDrawers({
                       <p className="notice error">{selfSheet.error}</p>
                     ) : null}
                     {selfSheet.character ? (
-                      <CharacterDomainCards character={selfSheet.character} />
+                      <CharacterDomainCards
+                        character={selfSheet.character}
+                        restActive={room.rest}
+                        onMoveDomainCard={(cardId, direction) =>
+                          saveDomainCardMove(
+                            selfSheet.character!.id,
+                            cardId,
+                            direction,
+                          )
+                        }
+                      />
                     ) : null}
                   </>
                 ) : (
@@ -1366,6 +1415,7 @@ export function SessionDrawers({
                   {statsSheet.character ? (
                     <CharacterSheet
                       character={statsSheet.character}
+                      restActive={room.rest}
                       onUpdateVital={
                         role === 'gm'
                           ? (stat, current) =>
@@ -1375,6 +1425,13 @@ export function SessionDrawers({
                                 current,
                               )
                           : undefined
+                      }
+                      onMoveDomainCard={(cardId, direction) =>
+                        saveDomainCardMove(
+                          statsSheet.character!.id,
+                          cardId,
+                          direction,
+                        )
                       }
                     />
                   ) : statsSheet.loading ? null : (

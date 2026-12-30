@@ -8,8 +8,14 @@ import {
   findArmorByName,
   findClass,
   findWeaponByName,
+  resolveArmorDefinition,
   resolveWeaponDefinition,
 } from '../src/shared/daggerheart';
+import {
+  PANICKING_ERROR as PROGRESSION_PANICKING_ERROR,
+  progressionStatBonuses,
+  tierForLevel,
+} from '../src/shared/daggerheart/progression';
 import type {
   CharacterEquipment,
   EquippedItemInfo,
@@ -28,8 +34,7 @@ import {
 } from './db/schema';
 import type { Room } from './rooms';
 
-export const PANICKING_ERROR =
-  'Panicking! Stress: Clear stress points';
+export const PANICKING_ERROR = PROGRESSION_PANICKING_ERROR;
 export const ARMOR_COMBAT_ERROR =
   'Armor cannot be equipped while Combat is active.';
 export const EQUIPPED_TRANSFER_ERROR =
@@ -146,18 +151,24 @@ export async function loadEquippedItemsForCampaign(
 }
 
 export function deriveCharacterEquipmentColumns(
-  row: Pick<CharacterRow, 'classId' | 'level' | 'traits'>,
+  row: Pick<CharacterRow, 'classId' | 'level' | 'traits'> & {
+    progression?: CharacterRow['progression'];
+  },
   equipped: EquippedItems,
 ): EquippedCharacterDerivedColumns {
   const classRecord = findClass(row.classId);
   if (!classRecord) {
     throw new Error(`Unknown class id: ${row.classId}`);
   }
+  const evasionBonus = row.progression
+    ? progressionStatBonuses(row.progression, row.level).evasionBonus
+    : 0;
   const derived = deriveEquippedCharacterStats({
     startingEvasion: classRecord.startingEvasion,
     level: row.level,
     baseTraits: row.traits,
     equipped,
+    evasionBonus,
   });
 
   return {
@@ -189,6 +200,7 @@ async function resyncCharacterRow(
     | 'classId'
     | 'level'
     | 'traits'
+    | 'progression'
     | 'armorCurrent'
     | 'stressCurrent'
   >,
@@ -434,6 +446,19 @@ export async function equipInventoryItem(
       .for('update');
     if (!character) {
       throw new EquipmentServiceError(404, 'Character not found.');
+    }
+
+    const itemDefinition =
+      slot === 'armor'
+        ? resolveArmorDefinition(item)
+        : resolveWeaponDefinition(item);
+    const itemTier = itemDefinition?.tier ?? 1;
+    const characterTier = tierForLevel(character.level);
+    if (itemTier > characterTier) {
+      throw new EquipmentServiceError(
+        409,
+        `Tier ${itemTier} equipment cannot be equipped by a Tier ${characterTier} character.`,
+      );
     }
 
     const [lockedItem] = await tx

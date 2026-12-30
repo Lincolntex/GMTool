@@ -238,6 +238,13 @@ function checkCounts(): void {
   assert.equal(PHASE_ONE_CATALOG.domainIds.length, 10, 'Expected 10 enabled domains');
   assert.equal(PHASE_ONE_CATALOG.cardIds.length, 210, 'Expected 210 enabled cards');
   assert.equal(PHASE_ONE_CATALOG.armorIds.length, 4, 'Expected 4 enabled armor entries');
+  assert.equal(DAGGERHEART_CATALOG.weapons.length, 303, 'Expected 303 SRD weapons across tiers 1-4');
+  assert.equal(DAGGERHEART_CATALOG.armor.length, 69, 'Expected 69 SRD armor entries across tiers 1-4');
+  for (const subclass of DAGGERHEART_CATALOG.subclasses) {
+    assert.ok(subclass.foundationFeatures.length > 0, `${subclass.id} foundation`);
+    assert.ok(subclass.specializationFeatures.length > 0, `${subclass.id} specialization`);
+    assert.ok(subclass.masteryFeatures.length > 0, `${subclass.id} mastery`);
+  }
 
   const enabledSubclasses = PHASE_ONE_CATALOG.classIds.flatMap(
     (classId) => requiredClass(classId).subclassIds,
@@ -403,7 +410,7 @@ function checkInvalidInputs(): void {
     },
     'A character can have at most two experiences.',
   );
-  expectInvalid({ ...bard, level: 2 }, 'Level must be 1 in phase one.');
+  expectInvalid({ ...bard, level: 11 }, 'Level must be a whole number from 1 to 10.');
 
   const bardDomains = requiredClass('class:bard').domains;
   const levelTwoCard = DAGGERHEART_CATALOG.cards.find(

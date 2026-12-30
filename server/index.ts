@@ -73,6 +73,12 @@ import {
   updateCharacterVitals,
   type CampaignCharacterSummary,
 } from './characters';
+import {
+  LevelUpServiceError,
+  completeCharacterLevelUp,
+  moveCharacterDomainCard,
+  triggerPartyLevelUp,
+} from './levelUp';
 import { CharacterValidationError } from '../src/shared/daggerheart/derive';
 import type { GmCharacterListItem } from '../src/shared/types';
 import {
@@ -746,6 +752,133 @@ app.put(
   }),
 );
 
+app.post(
+  '/api/rooms/:id/level-up',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const room = activeRoomForGmRequest(req, res);
+    if (!room) return;
+    if (!room.campaignId) {
+      res.status(400).json({
+        error: 'This session is not linked to a campaign.',
+      });
+      return;
+    }
+    try {
+      const result = await triggerPartyLevelUp(room.campaignId);
+      io.to(room.id).emit('characters:changed', {
+        reason: 'party-level-up',
+      });
+      res.json({ updated: result.updated, characters: result.characters });
+    } catch (error) {
+      if (error instanceof LevelUpServiceError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
+app.post(
+  '/api/rooms/:id/characters/:characterId/level-up',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const character = await getRoomCharacter(room, req.params.characterId);
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    if (!gmReader && participant?.character?.id !== character.id) {
+      res.status(403).json({
+        error: "You can only complete your own character's level-up.",
+      });
+      return;
+    }
+    if (!room.campaignId) {
+      res.status(400).json({
+        error: 'This session is not linked to a campaign.',
+      });
+      return;
+    }
+    try {
+      const updated = await completeCharacterLevelUp(
+        room.campaignId,
+        character.id,
+        req.body,
+        gmReader ? 'gm' : 'player',
+      );
+      if (!updated) {
+        res.status(404).json({ error: 'Character not found.' });
+        return;
+      }
+      io.to(room.id).emit('characters:changed', {
+        characterId: updated.id,
+        reason: 'level-up-completed',
+      });
+      res.json({ character: updated });
+    } catch (error) {
+      if (error instanceof LevelUpServiceError) {
+        res.status(error.status).json({
+          error: error.message,
+          errors: error.errors,
+        });
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
+app.put(
+  '/api/rooms/:id/characters/:characterId/domain-cards',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const character = await getRoomCharacter(room, req.params.characterId);
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    if (!gmReader && participant?.character?.id !== character.id) {
+      res.status(403).json({
+        error: "You can only manage your own character's domain cards.",
+      });
+      return;
+    }
+    try {
+      const updated = await moveCharacterDomainCard(
+        room,
+        character.id,
+        req.body,
+        {
+          gm: gmReader,
+          characterId: participant?.character?.id ?? null,
+        },
+      );
+      if (!updated) {
+        res.status(404).json({ error: 'Character not found.' });
+        return;
+      }
+      io.to(room.id).emit('characters:changed', {
+        characterId: updated.id,
+        reason: 'domain-cards-updated',
+      });
+      res.json({ character: updated });
+    } catch (error) {
+      if (error instanceof LevelUpServiceError) {
+        res.status(error.status).json({
+          error: error.message,
+          errors: error.errors,
+        });
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
 app.get(
   '/api/rooms/:id/inventory',
   requireParticipantOrGm,
@@ -1103,6 +1236,13 @@ app.use(
     }
     if (error instanceof EquipmentServiceError) {
       res.status(error.status).json({ error: error.message });
+      return;
+    }
+    if (error instanceof LevelUpServiceError) {
+      res.status(error.status).json({
+        error: error.message,
+        errors: error.errors,
+      });
       return;
     }
     if (error instanceof multer.MulterError) {

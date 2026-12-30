@@ -5,17 +5,33 @@ import {
   findClass,
   findCommunity,
   findSubclass,
-  proficiencyForLevel,
 } from './catalog';
 import {
   deriveEquippedCharacterStats,
   equipmentNamesFromEquipped,
   suggestedEquippedItems,
 } from './equipment';
+import {
+  MAX_DOMAIN_LOADOUT,
+  MAX_EXPERIENCES,
+  MAX_HOPE,
+  MAX_HP,
+  MAX_LEVEL,
+  MAX_PROFICIENCY,
+  MAX_STRESS,
+  PANICKING_ERROR,
+  PROGRESSION_TRAIT_KEYS,
+  createDefaultProgression,
+  derivedProficiencyFromProgression,
+  normalizeProgressionValue,
+  progressionStatBonuses,
+  tierForLevel,
+} from './progression';
 import type {
   CharacterExperience,
   CharacterFeature,
   CharacterInput,
+  CharacterProgression,
   CharacterTrait,
   CharacterTraits,
   DaggerheartCatalog,
@@ -24,20 +40,15 @@ import type {
   PhaseOneCatalog,
 } from './types';
 
-export const CHARACTER_TRAIT_KEYS: readonly CharacterTrait[] = [
-  'agility',
-  'strength',
-  'finesse',
-  'instinct',
-  'presence',
-  'knowledge',
-];
+export const CHARACTER_TRAIT_KEYS: readonly CharacterTrait[] =
+  PROGRESSION_TRAIT_KEYS;
 
-/** The only trait distribution a saved character may have. */
+/** The only trait distribution a newly created level-1 character may have. */
 export const CHARACTER_TRAIT_SPREAD: readonly number[] = [2, 1, 1, 0, 0, -1];
 
 export const TRAIT_SPREAD_ERROR =
   'Assign one trait +2, two traits +1, two traits +0, and one trait -1.';
+
 
 export function isValidTraitSpread(traits: CharacterTraits): boolean {
   const values = CHARACTER_TRAIT_KEYS.map((trait) => traits[trait]).sort(
@@ -49,9 +60,6 @@ export function isValidTraitSpread(traits: CharacterTraits): boolean {
 const CHARACTER_IMAGE_URL_PATTERN =
   /^\/uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|webp)$/i;
 
-const PHASE_ONE_STRESS_MAX = 6;
-const PHASE_ONE_HOPE_MAX = 6;
-const PHASE_ONE_HOPE_START = 2;
 const PHASE_ONE_EXPERIENCE_MODIFIER = 2;
 
 export class CharacterValidationError extends Error {
@@ -85,7 +93,12 @@ function emptyTraits(): CharacterTraits {
   };
 }
 
-function normalizeTraits(value: unknown, errors: string[]): CharacterTraits {
+function normalizeTraits(
+  value: unknown,
+  level: number,
+  allowAdvanced: boolean,
+  errors: string[],
+): CharacterTraits {
   const traits = emptyTraits();
 
   if (!isRecord(value)) {
@@ -94,6 +107,9 @@ function normalizeTraits(value: unknown, errors: string[]): CharacterTraits {
   }
 
   let parsed = true;
+  const minimum = -1;
+  const strictCreation = !allowAdvanced && level === 1;
+  const maximum = strictCreation ? 2 : 5;
 
   for (const trait of CHARACTER_TRAIT_KEYS) {
     const amount = value[trait];
@@ -102,15 +118,17 @@ function normalizeTraits(value: unknown, errors: string[]): CharacterTraits {
       parsed = false;
       continue;
     }
-    if (amount < -1 || amount > 2) {
-      errors.push(`Trait ${trait} must be between -1 and +2.`);
+    if (amount < minimum || amount > maximum) {
+      errors.push(
+        `Trait ${trait} must be between ${minimum} and +${maximum}.`,
+      );
       parsed = false;
       continue;
     }
     traits[trait] = amount;
   }
 
-  if (parsed && !isValidTraitSpread(traits)) {
+  if (parsed && strictCreation && !isValidTraitSpread(traits)) {
     errors.push(TRAIT_SPREAD_ERROR);
   }
 
@@ -119,6 +137,8 @@ function normalizeTraits(value: unknown, errors: string[]): CharacterTraits {
 
 function normalizeExperiences(
   value: unknown,
+  level: number,
+  allowAdvanced: boolean,
   errors: string[],
 ): CharacterExperience[] {
   if (value === undefined) return [];
@@ -128,14 +148,22 @@ function normalizeExperiences(
     return [];
   }
 
-  if (value.length > 2) {
-    errors.push('A character can have at most two experiences.');
+  const strictCreation = !allowAdvanced && level === 1;
+  const maxExperiences = strictCreation ? 2 : MAX_EXPERIENCES;
+  if (value.length > maxExperiences) {
+    errors.push(
+      maxExperiences === 2
+        ? 'A character can have at most two experiences.'
+        : `A character can have at most ${maxExperiences} experiences.`,
+    );
   }
 
   const experiences: CharacterExperience[] = [];
   const seen = new Set<string>();
 
-  for (const [index, entry] of value.slice(0, 2).entries()) {
+  for (const [index, entry] of value
+    .slice(0, maxExperiences)
+    .entries()) {
     if (!isRecord(entry)) {
       errors.push(`Experience ${index + 1} must be an object.`);
       continue;
@@ -150,40 +178,186 @@ function normalizeExperiences(
       seen.add(name.toLowerCase());
     }
 
-    if (entry.modifier !== PHASE_ONE_EXPERIENCE_MODIFIER) {
-      errors.push('Experience modifiers are fixed at +2 in phase one.');
+    if (strictCreation) {
+      if (entry.modifier !== PHASE_ONE_EXPERIENCE_MODIFIER) {
+        errors.push('Experience modifiers are fixed at +2 for level-1 characters.');
+      }
+      experiences.push({ name, modifier: PHASE_ONE_EXPERIENCE_MODIFIER });
+    } else {
+      const modifier = entry.modifier;
+      if (
+        typeof modifier !== 'number' ||
+        !Number.isInteger(modifier) ||
+        modifier < 2 ||
+        modifier > 5
+      ) {
+        errors.push('Experience modifiers must be whole numbers from +2 to +5.');
+        experiences.push({ name, modifier: 2 });
+      } else {
+        experiences.push({ name, modifier });
+      }
     }
-
-    experiences.push({ name, modifier: PHASE_ONE_EXPERIENCE_MODIFIER });
   }
 
   return experiences;
 }
 
-function normalizeDomainCardIds(value: unknown, errors: string[]): string[] {
-  if (!Array.isArray(value)) {
+interface NormalizedDomainCards {
+  domainCardIds: string[];
+  domainLoadoutIds: string[];
+  domainVaultIds: string[];
+}
+
+function normalizeDomainCards(
+  value: Record<string, unknown>,
+  level: number,
+  allowAdvanced: boolean,
+  classRecord: DaggerheartCatalog['classes'][number] | undefined,
+  progression: CharacterProgression,
+  catalog: DaggerheartCatalog,
+  enabled: PhaseOneCatalog,
+  errors: string[],
+): NormalizedDomainCards {
+  let loadoutValue = value.domainLoadoutIds;
+  let vaultValue = value.domainVaultIds;
+  if (loadoutValue === undefined && vaultValue === undefined) {
+    loadoutValue = value.domainCardIds;
+    vaultValue = [];
+  }
+
+  if (!Array.isArray(loadoutValue)) {
     errors.push('Choose two domain cards.');
-    return [];
+    return { domainCardIds: [], domainLoadoutIds: [], domainVaultIds: [] };
+  }
+  if (!Array.isArray(vaultValue)) {
+    errors.push('Domain vault cards must be a list.');
+    return { domainCardIds: [], domainLoadoutIds: [], domainVaultIds: [] };
   }
 
-  const ids: string[] = [];
-  for (const entry of value) {
-    if (typeof entry !== 'string' || entry.trim() === '') {
-      errors.push('Domain card ids must be strings.');
+  const loadout: string[] = [];
+  const vault: string[] = [];
+  const all: string[] = [];
+
+  for (const [label, source, target] of [
+    ['Domain card ids', loadoutValue, loadout],
+    ['Vault card ids', vaultValue, vault],
+  ] as const) {
+    for (const entry of source) {
+      if (typeof entry !== 'string' || entry.trim() === '') {
+        errors.push(`${label} must be strings.`);
+        continue;
+      }
+      if (all.includes(entry)) {
+        errors.push('Choose two different domain cards.');
+        continue;
+      }
+      target.push(entry);
+      all.push(entry);
+    }
+  }
+
+  const strictCreation = !allowAdvanced && level === 1;
+  if (strictCreation) {
+    if (all.length !== 2) {
+      errors.push('Choose exactly two domain cards.');
+    }
+    if (vault.length > 0) {
+      errors.push('Level-1 characters start with both domain cards in their loadout.');
+    }
+  } else if (all.length < 2) {
+    errors.push('A character must have at least two domain cards.');
+  }
+  if (loadout.length > MAX_DOMAIN_LOADOUT) {
+    errors.push(`A loadout can have at most ${MAX_DOMAIN_LOADOUT} domain cards.`);
+  }
+
+  for (const cardId of all) {
+    const card = catalog.cards.find((entry) => entry.id === cardId);
+    if (!card) {
+      errors.push('Choose a valid domain card.');
       continue;
     }
-    if (ids.includes(entry)) {
-      errors.push('Choose two different domain cards.');
+    if (!enabled.cardIds.includes(card.id)) {
+      errors.push(`${card.name} is not available in phase one.`);
       continue;
     }
-    ids.push(entry);
+    if (strictCreation) {
+      if (card.level !== 1) {
+        errors.push(`${card.name} is not a level-1 card.`);
+      }
+    } else if (!allowAdvanced && card.level > level) {
+      errors.push(`${card.name} is above your level.`);
+    }
+    const fromClass = Boolean(classRecord?.domains.includes(card.domainId));
+    const fromMulticlass = Boolean(
+      progression.multiclass &&
+        card.domainId === progression.multiclass.domainId,
+    );
+    if (classRecord && !fromClass && !fromMulticlass) {
+      errors.push(
+        `${card.name} does not belong to the chosen class's domains.`,
+      );
+    } else if (
+      classRecord &&
+      !fromClass &&
+      fromMulticlass &&
+      card.level > Math.ceil(level / 2)
+    ) {
+      errors.push(
+        `${card.name} is above level ${Math.ceil(level / 2)} for your multiclass domain.`,
+      );
+    }
   }
 
-  if (ids.length !== 2) {
-    errors.push('Choose exactly two domain cards.');
-  }
+  return {
+    domainCardIds: all,
+    domainLoadoutIds: loadout,
+    domainVaultIds: vault,
+  };
+}
 
-  return ids;
+function normalizeLevel(value: unknown, errors: string[]): number {
+  if (value === undefined) return 1;
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAX_LEVEL
+  ) {
+    errors.push(`Level must be a whole number from 1 to ${MAX_LEVEL}.`);
+    return 1;
+  }
+  return value;
+}
+
+function normalizeProficiency(
+  value: unknown,
+  level: number,
+  progression: CharacterProgression,
+  allowAdvanced: boolean,
+  errors: string[],
+): number {
+  if (value === undefined) {
+    if (!allowAdvanced) return 1;
+    return Math.min(
+      MAX_PROFICIENCY,
+      Math.max(1, derivedProficiencyFromProgression(level, progression)),
+    );
+  }
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAX_PROFICIENCY
+  ) {
+    errors.push(`Proficiency must be a whole number from 1 to ${MAX_PROFICIENCY}.`);
+    return 1;
+  }
+  if (!allowAdvanced && value !== 1) {
+    errors.push('New characters start with Proficiency 1.');
+    return 1;
+  }
+  return value;
 }
 
 /** Exported so image-only updates can validate without a full character input. */
@@ -225,11 +399,13 @@ export function validateCharacterInput(
   value: unknown,
   catalog: DaggerheartCatalog = DAGGERHEART_CATALOG,
   enabled: PhaseOneCatalog = PHASE_ONE_CATALOG,
+  options: { allowAdvanced?: boolean } = {},
 ): CharacterInput {
   if (!isRecord(value)) {
     throw new CharacterValidationError(['Character data must be an object.']);
   }
 
+  const allowAdvanced = options.allowAdvanced ?? false;
   const errors: string[] = [];
 
   const name = typeof value.name === 'string' ? value.name.trim() : '';
@@ -250,15 +426,11 @@ export function validateCharacterInput(
     }
   }
 
-  const level = value.level === undefined ? 1 : value.level;
-  if (level !== 1) {
-    errors.push('Level must be 1 in phase one.');
+  const parsedLevel = normalizeLevel(value.level, errors);
+  const level = allowAdvanced ? parsedLevel : 1;
+  if (!allowAdvanced && parsedLevel !== 1) {
+    errors.push('New characters must start at level 1.');
   }
-
-  const traits = normalizeTraits(value.traits, errors);
-  const experiences = normalizeExperiences(value.experiences, errors);
-  const domainCardIds = normalizeDomainCardIds(value.domainCardIds, errors);
-  const imageUrl = normalizeImageUrl(value.imageUrl, errors);
 
   const classId = normalizeId(value.classId, 'Class', errors);
   const subclassId = normalizeId(value.subclassId, 'Subclass', errors);
@@ -301,25 +473,57 @@ export function validateCharacterInput(
     errors.push('That community is not available in phase one.');
   }
 
-  for (const cardId of domainCardIds) {
-    const card = catalog.cards.find((entry) => entry.id === cardId);
-    if (!card) {
-      errors.push('Choose a valid domain card.');
-      continue;
+  const progression = normalizeProgressionValue(
+    value.progression,
+    (message) => errors.push(message),
+  );
+  if (!allowAdvanced) {
+    if (
+      progression.records.length > 0 ||
+      progression.pendingLevelUps.length > 0 ||
+      progression.traitMarks.length > 0 ||
+      progression.subclassRank !== 'foundation' ||
+      progression.multiclass !== null
+    ) {
+      errors.push('New characters must start at level 1 with foundation progression.');
     }
-    if (!enabled.cardIds.includes(card.id)) {
-      errors.push(`${card.name} is not available in phase one.`);
-      continue;
-    }
-    if (card.level !== 1) {
-      errors.push(`${card.name} is not a level-1 card.`);
-    }
-    if (classRecord && !classRecord.domains.includes(card.domainId)) {
-      errors.push(
-        `${card.name} does not belong to the chosen class's domains.`,
-      );
-    }
+    progression.records = [];
+    progression.pendingLevelUps = [];
+    progression.traitMarks = [];
+    progression.subclassRank = 'foundation';
+    progression.multiclass = null;
+  } else if (
+    progression.multiclass &&
+    progression.multiclass.classId === classRecord?.id
+  ) {
+    errors.push('Multiclass class must be different from the primary class.');
   }
+
+  const traits = normalizeTraits(value.traits, level, allowAdvanced, errors);
+  const experiences = normalizeExperiences(
+    value.experiences,
+    level,
+    allowAdvanced,
+    errors,
+  );
+  const proficiency = normalizeProficiency(
+    value.proficiency,
+    level,
+    progression,
+    allowAdvanced,
+    errors,
+  );
+  const cards = normalizeDomainCards(
+    value,
+    level,
+    allowAdvanced,
+    classRecord,
+    progression,
+    catalog,
+    enabled,
+    errors,
+  );
+  const imageUrl = normalizeImageUrl(value.imageUrl, errors);
 
   if (errors.length > 0) {
     throw new CharacterValidationError(errors);
@@ -341,20 +545,24 @@ export function validateCharacterInput(
     subclassId: subclassRecord.id,
     ancestryId: ancestryRecord.id,
     communityId: communityRecord.id,
-    level: 1,
+    level,
     traits,
     experiences,
-    domainCardIds,
+    domainCardIds: cards.domainCardIds,
+    domainLoadoutIds: cards.domainLoadoutIds,
+    domainVaultIds: cards.domainVaultIds,
+    progression,
+    proficiency,
     imageUrl,
   };
 }
 
 /**
- * Builds the phase-one sheet from a validated character input.
+ * Builds the character sheet from a validated character input.
  *
- * Phase one applies class starting numbers and the class's suggested armor.
- * Ancestry, community, armor, and card feature text is shown on the sheet but
- * their situational rules are not automated yet.
+ * Class starting numbers, equipped armor, equipment feature modifiers, and
+ * level-up progression are applied automatically. Situational ancestry,
+ * community, subclass, and card rules remain text prompts for the table.
  */
 export function deriveCharacterSheet(
   input: CharacterInput,
@@ -380,14 +588,24 @@ export function deriveCharacterSheet(
     throw new Error(`Unknown subclass id: ${input.subclassId}`);
   }
 
+  const progression = input.progression ?? createDefaultProgression();
+  const domainLoadoutIds =
+    input.domainLoadoutIds ?? [...input.domainCardIds];
+  const domainVaultIds = input.domainVaultIds ?? [];
+  const domainCardIds = Array.from(
+    new Set([...domainLoadoutIds, ...domainVaultIds]),
+  );
+
   const suggestedEquipment = { ...classRecord.suggestedEquipment };
   const equipped =
     equippedOverride ?? suggestedEquippedItems(suggestedEquipment);
+  const bonuses = progressionStatBonuses(progression, input.level);
   const equippedStats = deriveEquippedCharacterStats({
     startingEvasion: classRecord.startingEvasion,
     level: input.level,
     baseTraits: input.traits,
     equipped,
+    evasionBonus: bonuses.evasionBonus,
   });
   const armorName = equipped.armor?.name ?? 'No armor equipped';
 
@@ -402,6 +620,53 @@ export function deriveCharacterSheet(
       source: `Class: ${classRecord.name}`,
       summary: feature.summary,
     })),
+    ...subclass.foundationFeatures.map((feature) => ({
+      name: feature.name,
+      source: `Subclass: ${subclass.name}`,
+      summary: feature.summary,
+    })),
+  ];
+  if (progression.subclassRank !== 'foundation') {
+    features.push(
+      ...subclass.specializationFeatures.map((feature) => ({
+        name: feature.name,
+        source: `Subclass Specialization: ${subclass.name}`,
+        summary: feature.summary,
+      })),
+    );
+  }
+  if (progression.subclassRank === 'mastery') {
+    features.push(
+      ...subclass.masteryFeatures.map((feature) => ({
+        name: feature.name,
+        source: `Subclass Mastery: ${subclass.name}`,
+        summary: feature.summary,
+      })),
+    );
+  }
+  if (progression.multiclass) {
+    const mcClass = findClass(progression.multiclass.classId);
+    const mcSubclass = findSubclass(progression.multiclass.subclassId);
+    if (mcClass) {
+      features.push(
+        ...mcClass.classFeatures.map((feature) => ({
+          name: feature.name,
+          source: `Multiclass: ${mcClass.name}`,
+          summary: feature.summary,
+        })),
+      );
+    }
+    if (mcSubclass) {
+      features.push(
+        ...mcSubclass.foundationFeatures.map((feature) => ({
+          name: feature.name,
+          source: `Multiclass Subclass: ${mcSubclass.name}`,
+          summary: feature.summary,
+        })),
+      );
+    }
+  }
+  features.push(
     ...ancestry.features.map((feature) => ({
       name: feature.name,
       source: `Ancestry: ${ancestry.name}`,
@@ -412,19 +677,31 @@ export function deriveCharacterSheet(
       source: `Community: ${community.name}`,
       summary: feature.summary,
     })),
-  ];
+  );
+
+  const hpMax = Math.min(MAX_HP, classRecord.startingHp + bonuses.hpBonus);
+  const stressMax = Math.min(MAX_STRESS, 6 + bonuses.stressBonus);
+  const proficiency = Math.min(
+    MAX_PROFICIENCY,
+    Math.max(
+      1,
+      input.proficiency ??
+        derivedProficiencyFromProgression(input.level, progression),
+    ),
+  );
 
   return {
     ruleset: classRecord.ruleset,
     level: input.level,
+    tier: tierForLevel(input.level),
     evasion: equippedStats.evasion,
     damageThresholds: equippedStats.damageThresholds,
-    proficiency: proficiencyForLevel(input.level),
-    hp: { current: classRecord.startingHp, max: classRecord.startingHp },
-    stress: { current: 0, max: PHASE_ONE_STRESS_MAX },
+    proficiency,
+    hp: { current: hpMax, max: hpMax },
+    stress: { current: 0, max: stressMax },
     hope: {
-      current: PHASE_ONE_HOPE_START,
-      max: PHASE_ONE_HOPE_MAX,
+      current: 2,
+      max: MAX_HOPE,
     },
     armor: {
       current: equippedStats.armorScore,
@@ -436,7 +713,12 @@ export function deriveCharacterSheet(
     equipment: equippedOverride
       ? equipmentNamesFromEquipped(equipped)
       : suggestedEquipment,
-    domainCardIds: [...input.domainCardIds],
+    domainCardIds,
+    domainLoadoutIds,
+    domainVaultIds,
+    progression,
+    pendingLevelUps: [...progression.pendingLevelUps],
     features,
   };
 }
+
