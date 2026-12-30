@@ -1666,7 +1666,7 @@ input[type="file"]::file-selector-button {
   background: linear-gradient(180deg, rgba(16, 26, 36, 0.95), rgba(8, 14, 20, 0.97));
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(10px);
-  text-align: center;
+  text-align: left;
   transform: translate(-50%, -50%);
 }
 
@@ -1699,7 +1699,7 @@ input[type="file"]::file-selector-button {
   border: 1px solid var(--border);
   border-radius: 9px;
   background: rgba(255, 255, 255, 0.03);
-  text-align: center;
+  text-align: left;
 }
 
 .rest-section-head {
@@ -1739,11 +1739,11 @@ input[type="file"]::file-selector-button {
   display: grid;
   gap: 4px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 16px;
   color: #dbe4ee;
   font-size: 0.71rem;
   line-height: 1.45;
-  list-style: none;
+  list-style: disc;
 }
 
 .rest-moves strong {
