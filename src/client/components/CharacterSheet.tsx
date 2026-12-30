@@ -424,19 +424,26 @@ export function CharacterSheet({
             return (
               <div className="trait" key={trait}>
                 <span className="trait-label">
+                  {(() => {
+                    const marked =
+                      character.progression.traitMarks.includes(trait);
+                    return (
+                      <span
+                        className={
+                          marked
+                            ? 'trait-mark-dot is-marked'
+                            : 'trait-mark-dot'
+                        }
+                        aria-label={marked ? 'Marked' : 'Unmarked'}
+                        title={marked ? 'Marked' : 'Unmarked'}
+                      />
+                    );
+                  })()}
                   {TRAIT_LABELS[trait]}{' '}
                   <StatModifierIcons
                     effects={equipmentEffects}
                     stats={[trait]}
                   />
-                  {character.progression.traitMarks.includes(trait) ? (
-                    <span
-                      className="trait-mark-badge"
-                      title="Marked by a trait advancement this tier"
-                    >
-                      marked
-                    </span>
-                  ) : null}
                 </span>
                 <span className="trait-value">
                   {effectiveTrait >= 0 ? '+' : ''}
@@ -511,11 +518,6 @@ export function CharacterSheet({
             Rest active: moving domain cards between loadout and vault is free.
           </p>
         ) : null}
-        {domainError ? (
-          <p className="notice error small" role="alert">
-            {domainError}
-          </p>
-        ) : null}
         {loadoutCards.length === 0 && vaultCards.length === 0 ? (
           <p className="muted small">No domain cards selected.</p>
         ) : (
@@ -553,6 +555,11 @@ export function CharacterSheet({
                 ))}
               </ul>
             )}
+            {domainError ? (
+              <p className="notice error small" role="alert">
+                {domainError}
+              </p>
+            ) : null}
             {vaultCards.length > 0 ? (
               <>
                 <h5 className="sheet-subheading">Vault</h5>

@@ -5950,14 +5950,14 @@ details[open] > summary .ruleset-caret {
 
 .level-up-popup-shell {
   position: fixed;
-  top: 72px;
+  top: var(--level-up-popup-top, calc(var(--session-top-offset, 56px) + 96px));
   left: 50%;
   z-index: 12;
   width: min(
     860px,
     calc(100vw - (var(--session-rail-width, 56px) * 2) - 32px)
   );
-  max-height: calc(100vh - 88px);
+  max-height: var(--level-up-popup-max-height, calc(100vh - 172px));
   display: flex;
   justify-content: center;
   transform: translateX(-50%);
@@ -5966,7 +5966,7 @@ details[open] > summary .ruleset-caret {
 
 .level-up-popup-shell .level-up-dialog.is-popup {
   width: 100%;
-  max-height: calc(100vh - 88px);
+  max-height: var(--level-up-popup-max-height, calc(100vh - 172px));
   overflow: auto;
   pointer-events: auto;
 }
@@ -6142,15 +6142,33 @@ details[open] > summary .ruleset-caret {
 
 @media (max-width: 640px) {
   .level-up-popup-shell {
-    top: 60px;
-    max-height: calc(100vh - 72px);
+    top: var(--level-up-popup-top, 120px);
+    max-height: var(--level-up-popup-max-height, calc(100vh - 132px));
   }
 
   .level-up-popup-shell .level-up-dialog.is-popup {
-    max-height: calc(100vh - 72px);
+    max-height: var(--level-up-popup-max-height, calc(100vh - 132px));
   }
 
   .inventory-catalog-filters {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.trait-mark-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border: 1px solid rgba(216, 173, 87, 0.7);
+  border-radius: 50%;
+  background: transparent;
+  vertical-align: middle;
+  flex: 0 0 auto;
+}
+
+.trait-mark-dot.is-marked {
+  border-color: var(--accent-strong, #d8ad57);
+  background: var(--accent-strong, #d8ad57);
+  box-shadow: 0 0 5px rgba(216, 173, 87, 0.5);
 }

@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { createPortal } from 'react-dom';
 import type { Socket } from 'socket.io-client';
 import {
@@ -141,6 +147,7 @@ export function LevelUpDialog({
   draftRef.current = draft;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [popupTop, setPopupTop] = useState<number | null>(null);
   const submittingRef = useRef(false);
   const onCompletedRef = useRef(onCompleted);
   const onCloseRef = useRef(onClose);
@@ -158,6 +165,27 @@ export function LevelUpDialog({
     setDraft(next);
     setError(null);
   }, [current.id, targetLevel]);
+
+  useEffect(() => {
+    if (!mandatory) return;
+    function measureHeader(): void {
+      const header = document.querySelector<HTMLElement>('.session-header');
+      const bottom = header?.getBoundingClientRect().bottom ?? 0;
+      setPopupTop(Math.max(12, Math.ceil(bottom + 10)));
+    }
+    measureHeader();
+    window.addEventListener('resize', measureHeader);
+    const header = document.querySelector<HTMLElement>('.session-header');
+    const observer =
+      header && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(measureHeader)
+        : null;
+    if (header && observer) observer.observe(header);
+    return () => {
+      window.removeEventListener('resize', measureHeader);
+      observer?.disconnect();
+    };
+  }, [mandatory]);
 
   useEffect(() => {
     if (!socket || !targetLevel) return;
@@ -723,6 +751,13 @@ export function LevelUpDialog({
                 <option value="vault">Vault</option>
               </select>
             </label>
+            {draft.acquiredCardLocation === 'loadout' &&
+            current.domainLoadoutIds.length >= MAX_DOMAIN_LOADOUT ? (
+              <p className="notice warning small">
+                Your loadout is full. This card will be moved to your vault
+                instead at no cost.
+              </p>
+            ) : null}
             <fieldset className="character-fieldset">
               <legend>Move loadout cards to vault (free)</legend>
               {current.domainLoadoutIds.length === 0 ? (
@@ -962,9 +997,21 @@ export function LevelUpDialog({
                                         }}
                                       />
                                       <span>
+                                        <span
+                                          className={
+                                            marked
+                                              ? 'trait-mark-dot is-marked'
+                                              : 'trait-mark-dot'
+                                          }
+                                          aria-label={
+                                            marked ? 'Marked' : 'Unmarked'
+                                          }
+                                          title={
+                                            marked ? 'Marked' : 'Unmarked'
+                                          }
+                                        />
                                         {TRAIT_LABELS[trait]}{' '}
                                         {traitLabel(currentState.traits[trait])}
-                                        {marked ? ' · marked' : ''}
                                       </span>
                                     </label>
                                   );
@@ -1271,7 +1318,13 @@ export function LevelUpDialog({
                 <p>
                   <strong>New domain card:</strong>{' '}
                   {cardLabel(draft.acquiredCardId)} →{' '}
-                  {draft.acquiredCardLocation}
+                  {preview.state.domainVaultIds.includes(draft.acquiredCardId)
+                    ? 'vault'
+                    : 'loadout'}
+                  {draft.acquiredCardLocation === 'loadout' &&
+                  preview.state.domainVaultIds.includes(draft.acquiredCardId)
+                    ? ' (loadout full)'
+                    : ''}
                 </p>
                 {draft.exchangeEnabled &&
                 draft.exchangeRemovedId &&
@@ -1389,7 +1442,18 @@ export function LevelUpDialog({
   );
 
   if (mandatory) {
-    return <div className="level-up-popup-shell">{content}</div>;
+    const popupStyle: CSSProperties | undefined =
+      popupTop !== null
+        ? ({
+            '--level-up-popup-top': `${popupTop}px`,
+            '--level-up-popup-max-height': `calc(100vh - ${popupTop + 12}px)`,
+          } as CSSProperties)
+        : undefined;
+    return (
+      <div className="level-up-popup-shell" style={popupStyle}>
+        {content}
+      </div>
+    );
   }
   return createPortal(
     <div

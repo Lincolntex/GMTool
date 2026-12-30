@@ -1133,11 +1133,39 @@ export function resolveLevelUp(
     }
   }
 
-  for (const placement of [...newCardPlacements, ...stepFourNewCards]) {
-    if (placement.location === 'loadout') {
+  const placements = [
+    ...newCardPlacements.map((placement) => ({
+      ...placement,
+      source: 'advancement' as const,
+    })),
+    ...stepFourNewCards.map((placement) => ({
+      ...placement,
+      source: 'acquired' as const,
+    })),
+  ];
+  const actualCardLocations = new Map<string, 'loadout' | 'vault'>();
+  for (const placement of placements) {
+    let actualLocation = placement.location;
+    if (
+      actualLocation === 'loadout' &&
+      finalLoadout.length >= MAX_DOMAIN_LOADOUT
+    ) {
+      // A full loadout never blocks a new domain card: the overflow card
+      // simply enters the vault for free.
+      actualLocation = 'vault';
+    }
+    if (actualLocation === 'loadout') {
       finalLoadout.push(placement.cardId);
     } else {
       finalVault.push(placement.cardId);
+    }
+    actualCardLocations.set(placement.cardId, actualLocation);
+  }
+
+  for (const choice of advancements) {
+    if (choice.kind === 'domain' && choice.cardId) {
+      const actual = actualCardLocations.get(choice.cardId);
+      if (actual) choice.cardLocation = actual;
     }
   }
 
@@ -1157,6 +1185,8 @@ export function resolveLevelUp(
   if (errors.length > 0) {
     return { ok: false, errors: [...new Set(errors)], state: null };
   }
+  const actualAcquiredLocation =
+    actualCardLocations.get(acquiredCardId) ?? acquiredCardLocation ?? 'vault';
   const nextProgression = cloneProgression(current.progression);
   nextProgression.traitMarks = [...marks];
   nextProgression.subclassRank = nextSubclassRank;
@@ -1169,7 +1199,7 @@ export function resolveLevelUp(
     newExperienceName,
     advancements,
     acquiredCardId,
-    acquiredCardLocation: acquiredCardLocation ?? 'vault',
+    acquiredCardLocation: actualAcquiredLocation,
     movedToVaultCardIds,
     exchange,
   });

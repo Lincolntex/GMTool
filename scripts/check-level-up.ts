@@ -918,8 +918,27 @@ function checkCapsAndNegativeRules(): void {
     acquiredCardId: pickCard('domain:codex', 5, 0).id,
     acquiredCardLocation: 'loadout',
   });
-  assert.equal(noSpace.ok, false);
-  assert.ok(noSpace.errors.some((error) => error.includes('Loadout can have at most 5')));
+  assert.equal(noSpace.ok, true, noSpace.errors.join(' | '));
+  assert.equal(noSpace.state?.domainLoadoutIds.length, 5);
+  assert.ok(noSpace.state?.domainVaultIds.includes(pickCard('domain:codex', 5, 0).id));
+  assert.equal(noSpace.state?.progression.records.at(-1)?.acquiredCardLocation, 'vault');
+  const advancementOverflow = resolveLevelUp(fiveCardState, {
+    level: 5,
+    newExperienceName: 'Good',
+    advancements: [
+      { kind: 'domain', cost: 1, tier: 2, cardId: pickCard('domain:codex', 2, 1).id, cardLocation: 'loadout' },
+      { kind: 'stress', cost: 1, tier: 2 },
+    ],
+    acquiredCardId: pickCard('domain:codex', 5, 0).id,
+    acquiredCardLocation: 'vault',
+  });
+  assert.equal(advancementOverflow.ok, true, advancementOverflow.errors.join(' | '));
+  assert.ok(advancementOverflow.state?.domainVaultIds.includes(pickCard('domain:codex', 2, 1).id));
+  assert.equal(
+    advancementOverflow.state?.progression.records.at(-1)?.advancements.find((choice) => choice.kind === 'domain')?.cardLocation,
+    'vault',
+  );
+
   const withMove = resolveLevelUp(fiveCardState, {
     level: 5,
     newExperienceName: 'Good',

@@ -144,13 +144,13 @@ export function CharacterDomainCards({
           Rest active: moving domain cards between loadout and vault is free.
         </p>
       ) : null}
-      {error ? (
-        <p className="notice error small" role="alert">
-          {error}
-        </p>
-      ) : null}
       {groups.map((group) => (
         <section className="domain-card-group" key={group.key}>
+          {group.key === 'vault' && error ? (
+            <p className="notice error small" role="alert">
+              {error}
+            </p>
+          ) : null}
           <h4 className="sheet-heading">{group.title}</h4>
           {group.cards.length === 0 ? (
             <p className="muted small">
