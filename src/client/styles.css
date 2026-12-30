@@ -1133,6 +1133,18 @@ input[type="file"]::file-selector-button {
   gap: 8px;
 }
 
+.session-header-gm .session-header-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  align-items: stretch;
+  gap: 6px 8px;
+}
+
+.session-header-gm .session-header-actions > * {
+  width: 100%;
+  justify-content: center;
+}
+
 @container session-page (max-width: 1240px) {
   .session-header-gm {
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -1190,6 +1202,11 @@ input[type="file"]::file-selector-button {
       "actions"
       "scene"
       "table";
+  }
+
+  .session-header-gm .session-header-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-self: stretch;
   }
 
   .session-header-gm .header-table {
