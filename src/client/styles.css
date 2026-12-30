@@ -1071,7 +1071,7 @@ input[type="file"]::file-selector-button {
 .scene-active-display {
   grid-area: scene;
   align-self: end;
-  justify-self: end;
+  justify-self: start;
   padding-bottom: 6px;
 }
 
