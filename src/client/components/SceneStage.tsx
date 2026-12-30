@@ -39,6 +39,7 @@ import {
 import { tokenInitials, tokenShapeForToken } from '../lib/tokens';
 import { CharacterTokenFace } from './CharacterTokenFace';
 import { GridOverlay } from './GridOverlay';
+import { RestWindow } from './RestWindow';
 import { ShapeIcon, TokenGlyph } from './ShapeIcon';
 
 export interface LocalTokenPing {
@@ -1055,6 +1056,8 @@ export function SceneStage({
           Use Shift plus the mouse wheel, or Shift plus or minus, to zoom. Press
           Shift+0 to reset. Use the arrow keys to pan when zoomed.
         </p>
+
+        {room.rest ? <RestWindow /> : null}
 
         <div className="scene-zoom-controls" role="group" aria-label="Scene zoom">
           <button

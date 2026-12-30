@@ -4,6 +4,7 @@ import { ParticipantStrip } from '../components/ParticipantStrip';
 import { SceneStage } from '../components/SceneStage';
 import { SessionDrawers } from '../components/SessionDrawers';
 import { CombatControl } from '../components/CombatControl';
+import { RestControl } from '../components/RestControl';
 import { SpotlightControl } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { api } from '../lib/api';
@@ -153,6 +154,7 @@ function SessionPanel({
   const [gridBusy, setGridBusy] = useState(false);
   const [spotlightBusy, setSpotlightBusy] = useState(false);
   const [combatBusy, setCombatBusy] = useState(false);
+  const [restBusy, setRestBusy] = useState(false);
   const [placingTokenId, setPlacingTokenId] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -296,6 +298,17 @@ function SessionPanel({
     setCombatBusy(false);
   }
 
+  async function setRest(active: boolean): Promise<void> {
+    if (restBusy || room.rest === active) return;
+    setRestBusy(true);
+    setLocalError(null);
+    const response = await request('rest:set', { active });
+    if (!response.ok) {
+      setLocalError(response.error ?? 'Could not change rest state.');
+    }
+    setRestBusy(false);
+  }
+
   async function endSession(): Promise<void> {
     if (
       !window.confirm(
@@ -392,6 +405,13 @@ function SessionPanel({
             onChange={(active) => void setCombat(active)}
           />
           <button
+            className="button primary small"
+            type="button"
+            onClick={() => setJoinOpen(true)}
+          >
+            Join session
+          </button>
+          <button
             className={room.gridVisible ? 'button ghost small is-active' : 'button ghost small'}
             type="button"
             aria-pressed={room.gridVisible}
@@ -401,13 +421,12 @@ function SessionPanel({
           >
             {room.gridVisible ? 'Grid on' : 'Grid off'}
           </button>
-          <button
-            className="button primary small"
-            type="button"
-            onClick={() => setJoinOpen(true)}
-          >
-            Join session
-          </button>
+          <RestControl
+            rest={room.rest}
+            busy={restBusy}
+            disabled={!connected}
+            onChange={(active) => void setRest(active)}
+          />
           <button
             className="button danger small"
             type="button"
