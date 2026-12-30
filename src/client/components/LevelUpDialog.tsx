@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { Socket } from 'socket.io-client';
 import {
   ADVANCEMENT_LABELS,
   DAGGERHEART_CATALOG,
@@ -8,13 +9,18 @@ import {
   MAX_PROFICIENCY,
   PROGRESSION_TRAIT_KEYS,
   advancementSlotStates,
+  createDefaultLevelUpDraft,
   effectiveTraitMarksForLevel,
   resolveLevelUp,
   tierAchievementForLevel,
   tierForLevel,
   tierLevels,
   type AdvancementSlotState,
+  type LevelUpDraft,
+  type LevelUpStatePayload,
+  type LevelUpWizardStep,
   type LevelUpState,
+  type SharedLevelUpDraft,
 } from '../../shared/daggerheart';
 import type {
   AdvancementChoice,
@@ -25,6 +31,7 @@ import type {
 import type { Role } from '../../shared/types';
 import { api } from '../lib/api';
 import { participantApi } from '../lib/participantApi';
+import { DomainCardPicker } from './DomainCardPicker';
 
 const TRAIT_LABELS: Record<CharacterTrait, string> = {
   agility: 'Agility',
@@ -34,6 +41,13 @@ const TRAIT_LABELS: Record<CharacterTrait, string> = {
   presence: 'Presence',
   knowledge: 'Knowledge',
 };
+
+const STEP_LABELS = [
+  'Tier achievement',
+  'Domain card',
+  'Advancements',
+  'Review',
+] as const;
 
 function stateFromCharacter(character: CampaignCharacter): LevelUpState {
   return {
@@ -66,6 +80,26 @@ function cardLabel(cardId: string): string {
   return `${card.name} — ${domainName(card.domainId)} · level ${card.level} · ${card.recallCost} recall`;
 }
 
+function draftOnly(state: SharedLevelUpDraft): LevelUpDraft {
+  return {
+    level: state.level,
+    step: state.step,
+    newExperienceName: state.newExperienceName,
+    advancements: state.advancements,
+    activeOption: state.activeOption,
+    traitDraft: state.traitDraft,
+    experienceDraft: state.experienceDraft,
+    domainDraft: state.domainDraft,
+    multiclassDraft: state.multiclassDraft,
+    acquiredCardId: state.acquiredCardId,
+    acquiredCardLocation: state.acquiredCardLocation,
+    movedToVaultCardIds: state.movedToVaultCardIds,
+    exchangeEnabled: state.exchangeEnabled,
+    exchangeRemovedId: state.exchangeRemovedId,
+    exchangeAddedId: state.exchangeAddedId,
+  };
+}
+
 function levelUpStateFromChoice(
   character: CampaignCharacter,
 ): { state: LevelUpState; targetLevel: number } | null {
@@ -79,6 +113,7 @@ export function LevelUpDialog({
   roomId,
   role,
   participantToken,
+  socket,
   mandatory = false,
   onCompleted,
   onClose,
@@ -87,104 +122,184 @@ export function LevelUpDialog({
   roomId: string;
   role: Role;
   participantToken?: string | null;
+  socket?: Socket | null;
   mandatory?: boolean;
   onCompleted?: (character: CampaignCharacter) => void;
   onClose?: () => void;
 }) {
   const [current, setCurrent] = useState<CampaignCharacter>(character);
-  const [step, setStep] = useState(0);
-  const [newExperienceName, setNewExperienceName] = useState('');
-  const [advancements, setAdvancements] = useState<AdvancementChoice[]>([]);
-  const [activeOption, setActiveOption] = useState<{
-    kind: AdvancementKind;
-    tier: 2 | 3 | 4;
-  } | null>(null);
-  const [traitDraft, setTraitDraft] = useState<CharacterTrait[]>([]);
-  const [experienceDraft, setExperienceDraft] = useState<string[]>([]);
-  const [domainDraft, setDomainDraft] = useState<{
-    cardId: string;
-    location: 'loadout' | 'vault';
-  }>({ cardId: '', location: 'vault' });
-  const [multiclassDraft, setMulticlassDraft] = useState({
-    classId: '',
-    domainId: '',
-    subclassId: '',
-  });
-  const [acquiredCardId, setAcquiredCardId] = useState('');
-  const [acquiredCardLocation, setAcquiredCardLocation] = useState<
-    'loadout' | 'vault'
-  >('loadout');
-  const [movedToVaultCardIds, setMovedToVaultCardIds] = useState<string[]>([]);
-  const [exchangeEnabled, setExchangeEnabled] = useState(false);
-  const [exchangeRemovedId, setExchangeRemovedId] = useState('');
-  const [exchangeAddedId, setExchangeAddedId] = useState('');
+  const stateInfo = useMemo(
+    () => levelUpStateFromChoice(current),
+    [current],
+  );
+  const targetLevel = stateInfo?.targetLevel ?? 0;
+  const initialLevel = targetLevel || character.level + 1;
+  const [draft, setDraft] = useState<LevelUpDraft>(() =>
+    createDefaultLevelUpDraft(initialLevel),
+  );
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const onCompletedRef = useRef(onCompleted);
+  const onCloseRef = useRef(onClose);
+  onCompletedRef.current = onCompleted;
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     setCurrent(character);
   }, [character]);
 
-  const stateInfo = useMemo(
-    () => levelUpStateFromChoice(current),
-    [current],
-  );
+  useEffect(() => {
+    if (!targetLevel) return;
+    const next = createDefaultLevelUpDraft(targetLevel);
+    draftRef.current = next;
+    setDraft(next);
+    setError(null);
+  }, [current.id, targetLevel]);
 
   useEffect(() => {
-    setStep(0);
-    setNewExperienceName('');
-    setAdvancements([]);
-    setActiveOption(null);
-    setTraitDraft([]);
-    setExperienceDraft([]);
-    setDomainDraft({ cardId: '', location: 'vault' });
-    setMulticlassDraft({ classId: '', domainId: '', subclassId: '' });
-    setAcquiredCardId('');
-    setAcquiredCardLocation('loadout');
-    setMovedToVaultCardIds([]);
-    setExchangeEnabled(false);
-    setExchangeRemovedId('');
-    setExchangeAddedId('');
-    setError(null);
-  }, [current.id, stateInfo?.targetLevel]);
+    if (!socket || !targetLevel) return;
+    let active = true;
+    const characterId = current.id;
 
-  const currentState = stateInfo?.state ?? null;
-  const targetLevel = stateInfo?.targetLevel ?? null;
+    function emitUpdate(next: LevelUpDraft): void {
+      if (!socket?.connected) return;
+      socket.emit('level-up:update', { characterId, draft: next });
+    }
 
-  if (!stateInfo || !currentState || !targetLevel) {
+    function applyRemote(state: SharedLevelUpDraft | null): void {
+      if (!active) return;
+      if (!state) {
+        const currentDraft = draftRef.current;
+        if (currentDraft.level === targetLevel) emitUpdate(currentDraft);
+        return;
+      }
+      if (state.level !== targetLevel) {
+        emitUpdate(draftRef.current);
+        return;
+      }
+      const next = draftOnly(state);
+      draftRef.current = next;
+      setDraft(next);
+    }
+
+    function handleState(payload: LevelUpStatePayload): void {
+      if (!active || payload.characterId !== characterId) return;
+      applyRemote(payload.state);
+    }
+
+    function handleUpdated(payload: LevelUpStatePayload): void {
+      if (!active || payload.characterId !== characterId) return;
+      applyRemote(payload.state);
+    }
+
+    async function handleCleared(payload: {
+      characterId?: string;
+    }): Promise<void> {
+      if (!active || payload.characterId !== characterId) return;
+      if (submittingRef.current) return;
+      try {
+        const path = `/api/rooms/${roomId}/characters/${characterId}`;
+        const response =
+          role === 'player' && participantToken
+            ? await participantApi<{ character: CampaignCharacter }>(
+                participantToken,
+                path,
+              )
+            : await api<{ character: CampaignCharacter }>(path);
+        if (!active) return;
+        setCurrent(response.character);
+        onCompletedRef.current?.(response.character);
+        if (
+          response.character.progression.pendingLevelUps.length === 0 &&
+          !mandatory
+        ) {
+          onCloseRef.current?.();
+        }
+      } catch {
+        // The characters:changed event also refreshes room state.
+      }
+    }
+
+    function join(): void {
+      if (!socket?.connected) return;
+      socket.emit('level-up:join', { characterId });
+    }
+
+    socket.on('level-up:state', handleState);
+    socket.on('level-up:updated', handleUpdated);
+    socket.on('level-up:cleared', handleCleared);
+    socket.on('connect', join);
+    join();
+
+    return () => {
+      active = false;
+      socket.off('level-up:state', handleState);
+      socket.off('level-up:updated', handleUpdated);
+      socket.off('level-up:cleared', handleCleared);
+      socket.off('connect', join);
+    };
+  }, [socket, roomId, current.id, targetLevel, role, participantToken, mandatory]);
+
+  if (!stateInfo || !stateInfo.state || !targetLevel) {
     return (
-      <div className={mandatory ? 'level-up-gate' : 'modal-backdrop'}>
-        <section className={mandatory ? 'level-up-dialog' : 'character-dialog level-up-dialog'} role="dialog" aria-modal="true">
-          <header className="character-dialog-head">
-            <div>
-              <span className="eyebrow">Level up</span>
-              <h2>No pending level-up</h2>
-            </div>
-            {!mandatory && onClose ? (
-              <button className="icon-button" type="button" onClick={onClose} aria-label="Close level up">
-                ×
-              </button>
-            ) : null}
-          </header>
-          <p className="muted">This character has no outstanding level-up choices.</p>
-        </section>
-      </div>
+      <section
+        className={
+          mandatory
+            ? 'level-up-dialog is-popup'
+            : 'character-dialog level-up-dialog'
+        }
+        role="dialog"
+        aria-modal={mandatory ? 'false' : 'true'}
+      >
+        <header className="character-dialog-head">
+          <div>
+            <span className="eyebrow">Level up</span>
+            <h2>No pending level-up</h2>
+          </div>
+          {!mandatory && onClose ? (
+            <button
+              className="icon-button"
+              type="button"
+              onClick={onClose}
+              aria-label="Close level up"
+            >
+              ×
+            </button>
+          ) : null}
+        </header>
+        <p className="muted">
+          This character has no outstanding level-up choices.
+        </p>
+      </section>
     );
   }
 
+  const currentState = stateInfo.state;
   const targetTier = tierForLevel(targetLevel);
   const achievement = tierAchievementForLevel(targetLevel);
   const classRecord = DAGGERHEART_CATALOG.classes.find(
     (entry) => entry.id === currentState.classId,
   );
-  const subclassRecord = DAGGERHEART_CATALOG.subclasses.find(
-    (entry) => entry.id === currentState.subclassId,
-  );
+
+  function updateDraft(patch: Partial<LevelUpDraft>): void {
+    const next = { ...draftRef.current, ...patch };
+    draftRef.current = next;
+    setDraft(next);
+    if (socket?.connected) {
+      socket.emit('level-up:update', {
+        characterId: current.id,
+        draft: next,
+      });
+    }
+  }
 
   const effectiveExperienceNames = [
     ...currentState.experiences.map((experience) => experience.name),
-    ...(achievement.newExperience && newExperienceName.trim()
-      ? [newExperienceName.trim()]
+    ...(achievement.newExperience && draft.newExperienceName.trim()
+      ? [draft.newExperienceName.trim()]
       : []),
   ];
 
@@ -193,37 +308,36 @@ export function LevelUpDialog({
     targetLevel,
     proficiency: currentState.proficiency + (achievement.proficiency ? 1 : 0),
     progression: currentState.progression,
-    draftAdvancements: advancements,
+    draftAdvancements: draft.advancements,
     experienceNames: effectiveExperienceNames,
   });
 
-  const picksUsed = advancements.reduce(
+  const picksUsed = draft.advancements.reduce(
     (total, choice) => total + (choice.cost ?? 1),
     0,
   );
   const canAddCost = (cost: 1 | 2): boolean =>
     picksUsed + cost <= 2 && (cost === 1 || picksUsed === 0);
 
-  const markedTraits = new Set(effectiveTraitMarksForLevel(currentState.progression, targetLevel));
-  for (const choice of advancements) {
+  const markedTraits = new Set(
+    effectiveTraitMarksForLevel(currentState.progression, targetLevel),
+  );
+  for (const choice of draft.advancements) {
     if (choice.kind === 'traits' && choice.traits) {
       for (const trait of choice.traits) markedTraits.add(trait);
     }
   }
 
-  const draftMulticlass = advancements.find(
-    (choice) => choice.kind === 'multiclass',
-  )?.multiclass ?? currentState.progression.multiclass;
-  const draftHasMulticlassChoice = advancements.some(
-    (choice) => choice.kind === 'multiclass',
-  );
+  const draftMulticlass =
+    draft.advancements.find((choice) => choice.kind === 'multiclass')
+      ?.multiclass ?? currentState.progression.multiclass;
   const existingMulticlass = currentState.progression.multiclass;
 
   function accessibleCards(options: {
     maxLevel?: number;
     includeDraftMulticlass?: boolean;
   } = {}): Array<(typeof DAGGERHEART_CATALOG.cards)[number]> {
-    const level = stateInfo ? stateInfo.targetLevel : 1;
+    const level = targetLevel;
     const capLevel = options.maxLevel ?? level;
     const mc = options.includeDraftMulticlass
       ? (draftMulticlass ?? null)
@@ -242,147 +356,160 @@ export function LevelUpDialog({
     ...current.domainLoadoutIds,
     ...current.domainVaultIds,
   ]);
+  const existingDomainCards = [...current.domainLoadoutIds, ...current.domainVaultIds]
+    .map((cardId) =>
+      DAGGERHEART_CATALOG.cards.find((card) => card.id === cardId),
+    )
+    .filter(
+      (card): card is (typeof DAGGERHEART_CATALOG.cards)[number] =>
+        Boolean(card),
+    );
   const domainAdvancementCardIds = new Set(
-    advancements
+    draft.advancements
       .filter((choice) => choice.kind === 'domain' && choice.cardId)
       .map((choice) => choice.cardId!),
   );
-  const availableStepFourCards = accessibleCards({
-    includeDraftMulticlass: true,
-  }).filter(
-    (card) =>
-      !acquiredBefore.has(card.id) &&
-      !domainAdvancementCardIds.has(card.id) &&
-      (!exchangeEnabled || card.id !== exchangeRemovedId),
-  );
 
-  const exchangeRemovedCard = exchangeRemovedId
-    ? DAGGERHEART_CATALOG.cards.find((card) => card.id === exchangeRemovedId)
+  const exchangeRemovedCard = draft.exchangeRemovedId
+    ? DAGGERHEART_CATALOG.cards.find(
+        (card) => card.id === draft.exchangeRemovedId,
+      )
     : null;
   const exchangeAddedCards = accessibleCards({
     maxLevel: exchangeRemovedCard?.level ?? targetLevel,
     includeDraftMulticlass: true,
-  }).filter(
-    (card) =>
-      card.id !== exchangeRemovedId &&
-      !acquiredBefore.has(card.id) &&
-      card.id !== acquiredCardId &&
-      !domainAdvancementCardIds.has(card.id),
-  );
-  if (exchangeEnabled && !exchangeAddedId && exchangeRemovedId) {
-    // no auto selection; user picks from the filtered list
-  }
+  });
 
-  const preview = resolveLevelUp(
-    currentState,
-    {
-      level: targetLevel,
-      newExperienceName: achievement.newExperience
-        ? newExperienceName.trim()
-        : undefined,
-      advancements,
-      acquiredCardId,
-      acquiredCardLocation,
-      movedToVaultCardIds,
-      exchange: exchangeEnabled
-        ? { removedCardId: exchangeRemovedId, addedCardId: exchangeAddedId }
-        : null,
-    },
-    { completedBy: role === 'gm' ? 'gm' : 'player' },
-  );
+  const previewChoices = {
+    level: targetLevel,
+    newExperienceName: achievement.newExperience
+      ? draft.newExperienceName.trim()
+      : undefined,
+    advancements: draft.advancements,
+    acquiredCardId: draft.acquiredCardId,
+    acquiredCardLocation: draft.acquiredCardLocation,
+    movedToVaultCardIds: draft.movedToVaultCardIds,
+    exchange: draft.exchangeEnabled
+      ? {
+          removedCardId: draft.exchangeRemovedId,
+          addedCardId: draft.exchangeAddedId,
+        }
+      : null,
+  };
+  const preview = resolveLevelUp(currentState, previewChoices, {
+    completedBy: role === 'gm' ? 'gm' : 'player',
+  });
 
   function addSimpleChoice(kind: AdvancementKind, tier: 2 | 3 | 4): void {
     const cost = kind === 'proficiency' || kind === 'multiclass' ? 2 : 1;
     if (!canAddCost(cost)) return;
-    setAdvancements((previous) => [
-      ...previous,
-      {
-        kind,
-        cost,
-        tier,
-        ...(kind === 'domain' ? { cardLocation: 'vault' as const } : {}),
-      },
-    ]);
-    setActiveOption(null);
+    updateDraft({
+      advancements: [
+        ...draft.advancements,
+        {
+          kind,
+          cost,
+          tier,
+          ...(kind === 'domain' ? { cardLocation: 'vault' as const } : {}),
+        },
+      ],
+      activeOption: null,
+    });
   }
 
   function addChoiceFromDraft(kind: AdvancementKind, tier: 2 | 3 | 4): void {
     const cost = kind === 'proficiency' || kind === 'multiclass' ? 2 : 1;
     if (!canAddCost(cost)) return;
     if (kind === 'traits') {
-      if (traitDraft.length !== 2) {
+      if (draft.traitDraft.length !== 2) {
         setError('Choose two unmarked traits.');
         return;
       }
-      setAdvancements((previous) => [
-        ...previous,
-        {
-          kind: 'traits',
-          cost: 1,
-          tier,
-          traits: [traitDraft[0]!, traitDraft[1]!],
-        },
-      ]);
-      setTraitDraft([]);
+      updateDraft({
+        advancements: [
+          ...draft.advancements,
+          {
+            kind: 'traits',
+            cost: 1,
+            tier,
+            traits: [draft.traitDraft[0]!, draft.traitDraft[1]!],
+          },
+        ],
+        traitDraft: [],
+        activeOption: null,
+      });
     } else if (kind === 'experiences') {
-      if (experienceDraft.length !== 2) {
+      if (draft.experienceDraft.length !== 2) {
         setError('Choose two Experiences.');
         return;
       }
-      setAdvancements((previous) => [
-        ...previous,
-        {
-          kind: 'experiences',
-          cost: 1,
-          tier,
-          experienceNames: [experienceDraft[0]!, experienceDraft[1]!],
-        },
-      ]);
-      setExperienceDraft([]);
+      updateDraft({
+        advancements: [
+          ...draft.advancements,
+          {
+            kind: 'experiences',
+            cost: 1,
+            tier,
+            experienceNames: [
+              draft.experienceDraft[0]!,
+              draft.experienceDraft[1]!,
+            ],
+          },
+        ],
+        experienceDraft: [],
+        activeOption: null,
+      });
     } else if (kind === 'domain') {
-      if (!domainDraft.cardId) {
+      if (!draft.domainDraft.cardId) {
         setError('Choose an additional domain card.');
         return;
       }
-      setAdvancements((previous) => [
-        ...previous,
-        {
-          kind: 'domain',
-          cost: 1,
-          tier,
-          cardId: domainDraft.cardId,
-          cardLocation: domainDraft.location,
-        },
-      ]);
-      setDomainDraft({ cardId: '', location: 'vault' });
+      updateDraft({
+        advancements: [
+          ...draft.advancements,
+          {
+            kind: 'domain',
+            cost: 1,
+            tier,
+            cardId: draft.domainDraft.cardId,
+            cardLocation: draft.domainDraft.location,
+          },
+        ],
+        domainDraft: { cardId: '', location: 'vault' },
+        activeOption: null,
+      });
     } else if (kind === 'multiclass') {
       if (
-        !multiclassDraft.classId ||
-        !multiclassDraft.domainId ||
-        !multiclassDraft.subclassId
+        !draft.multiclassDraft.classId ||
+        !draft.multiclassDraft.domainId ||
+        !draft.multiclassDraft.subclassId
       ) {
         setError('Choose the multiclass class, domain, and subclass.');
         return;
       }
-      setAdvancements([
-        {
-          kind: 'multiclass',
-          cost: 2,
-          tier,
-          multiclass: { ...multiclassDraft },
-        },
-      ]);
+      updateDraft({
+        advancements: [
+          {
+            kind: 'multiclass',
+            cost: 2,
+            tier,
+            multiclass: { ...draft.multiclassDraft },
+          },
+        ],
+        activeOption: null,
+      });
     } else {
       addSimpleChoice(kind, tier);
       return;
     }
     setError(null);
-    setActiveOption(null);
   }
 
   function removeChoice(index: number): void {
-    setAdvancements((previous) => previous.filter((_, i) => i !== index));
-    setActiveOption(null);
+    updateDraft({
+      advancements: draft.advancements.filter((_, i) => i !== index),
+      activeOption: null,
+    });
   }
 
   function optionsByKind(): Map<AdvancementKind, AdvancementSlotState[]> {
@@ -399,25 +526,16 @@ export function LevelUpDialog({
   async function submitLevelUp(): Promise<void> {
     if (busy) return;
     if (!preview.ok) {
-      setError(preview.errors[0] ?? 'Fix the level-up choices before continuing.');
+      setError(
+        preview.errors[0] ?? 'Fix the level-up choices before continuing.',
+      );
       return;
     }
     setBusy(true);
+    submittingRef.current = true;
     setError(null);
     try {
-      const body = {
-        level: targetLevel,
-        newExperienceName: achievement.newExperience
-          ? newExperienceName.trim()
-          : undefined,
-        advancements,
-        acquiredCardId,
-        acquiredCardLocation,
-        movedToVaultCardIds,
-        exchange: exchangeEnabled
-          ? { removedCardId: exchangeRemovedId, addedCardId: exchangeAddedId }
-          : null,
-      };
+      const body = previewChoices;
       const path = `/api/rooms/${roomId}/characters/${current.id}/level-up`;
       const init: RequestInit = {
         method: 'POST',
@@ -447,27 +565,28 @@ export function LevelUpDialog({
           : 'Could not complete the level-up.',
       );
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   }
 
   const options = optionsByKind();
   const multiclassClass = DAGGERHEART_CATALOG.classes.find(
-    (entry) => entry.id === multiclassDraft.classId,
+    (entry) => entry.id === draft.multiclassDraft.classId,
   );
   const multiclassSubclass = DAGGERHEART_CATALOG.subclasses.find(
-    (entry) => entry.id === multiclassDraft.subclassId,
+    (entry) => entry.id === draft.multiclassDraft.subclassId,
   );
 
   const content = (
     <section
       className={
         mandatory
-          ? 'level-up-dialog is-mandatory'
+          ? 'level-up-dialog is-popup'
           : 'character-dialog level-up-dialog'
       }
       role="dialog"
-      aria-modal="true"
+      aria-modal={mandatory ? 'false' : 'true'}
       aria-labelledby="level-up-title"
     >
       <header className="character-dialog-head">
@@ -480,6 +599,7 @@ export function LevelUpDialog({
           </h2>
           <p className="muted small">
             Tier {targetTier} · {tierLevels(targetTier)}
+            {socket ? ' · Live shared draft' : ''}
           </p>
         </div>
         {!mandatory && onClose ? (
@@ -496,33 +616,34 @@ export function LevelUpDialog({
       </header>
 
       <div className="level-up-steps" aria-label="Level up steps">
-        {['Tier achievement', 'Advancements', 'Domain card', 'Review'].map(
-          (label, index) => (
-            <span
-              key={label}
-              className={
-                index === step
-                  ? 'character-step active'
-                  : index < step
-                    ? 'character-step done'
-                    : 'character-step'
-              }
-            >
-              <strong>{index + 1}</strong> {label}
-            </span>
-          ),
-        )}
+        {STEP_LABELS.map((label, index) => (
+          <span
+            key={label}
+            className={
+              index === draft.step
+                ? 'character-step active'
+                : index < draft.step
+                  ? 'character-step done'
+                  : 'character-step'
+            }
+          >
+            <strong>{index + 1}</strong> {label}
+          </span>
+        ))}
       </div>
 
       <div className="level-up-body">
-        {step === 0 ? (
+        {draft.step === 0 ? (
           <div className="level-up-section">
             <h3>Tier achievement</h3>
             {achievement.newExperience ? (
               <>
                 <p className="muted small">
                   Level {targetLevel} grants a new Experience at +2
-                  {achievement.proficiency ? ' and permanently increases Proficiency by 1' : ''}.
+                  {achievement.proficiency
+                    ? ' and permanently increases Proficiency by 1'
+                    : ''}
+                  .
                   {achievement.clearTraitMarks
                     ? ' All marks on character traits are cleared before choosing advancements.'
                     : ''}
@@ -530,11 +651,11 @@ export function LevelUpDialog({
                 <label className="field">
                   <span>New Experience name</span>
                   <input
-                    value={newExperienceName}
+                    value={draft.newExperienceName}
                     maxLength={60}
                     placeholder="e.g. Held the Broken Bridge"
                     onChange={(event) =>
-                      setNewExperienceName(event.target.value)
+                      updateDraft({ newExperienceName: event.target.value })
                     }
                   />
                 </label>
@@ -557,7 +678,146 @@ export function LevelUpDialog({
           </div>
         ) : null}
 
-        {step === 1 ? (
+        {draft.step === 1 ? (
+          <div className="level-up-section">
+            <h3>Domain card</h3>
+            <p className="muted small">
+              Acquire a new domain card at your level or lower from your
+              class’s domains
+              {existingMulticlass || draftMulticlass
+                ? ' (or your multiclass domain at half your level, rounded up)'
+                : ''}
+              . Your loadout can hold {MAX_DOMAIN_LOADOUT} cards. Acquired
+              cards are greyed out. You can also exchange one previously
+              acquired card for another card of the same level or lower.
+            </p>
+            {!existingMulticlass && !draftMulticlass ? (
+              <p className="muted small">
+                If you choose Multiclass in the Advancements step, you can
+                return here to choose from that domain at half your level
+                (rounded up).
+              </p>
+            ) : null}
+            <DomainCardPicker
+              cards={accessibleCards({ includeDraftMulticlass: true })}
+              selectedCardId={draft.acquiredCardId}
+              onSelect={(cardId) => updateDraft({ acquiredCardId: cardId })}
+              acquiredCardIds={[
+                ...acquiredBefore,
+                ...domainAdvancementCardIds,
+              ]}
+            />
+            <label className="field">
+              <span>Add new card to</span>
+              <select
+                value={draft.acquiredCardLocation}
+                onChange={(event) =>
+                  updateDraft({
+                    acquiredCardLocation: event.target.value as
+                      | 'loadout'
+                      | 'vault',
+                  })
+                }
+              >
+                <option value="loadout">Loadout</option>
+                <option value="vault">Vault</option>
+              </select>
+            </label>
+            <fieldset className="character-fieldset">
+              <legend>Move loadout cards to vault (free)</legend>
+              {current.domainLoadoutIds.length === 0 ? (
+                <p className="muted small">No cards in your loadout.</p>
+              ) : (
+                <div className="level-up-check-grid">
+                  {current.domainLoadoutIds.map((cardId) => {
+                    const checked =
+                      draft.movedToVaultCardIds.includes(cardId);
+                    return (
+                      <label
+                        key={cardId}
+                        className={
+                          checked
+                            ? 'level-up-check selected'
+                            : 'level-up-check'
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            updateDraft({
+                              movedToVaultCardIds: checked
+                                ? draft.movedToVaultCardIds.filter(
+                                    (entry) => entry !== cardId,
+                                  )
+                                : [...draft.movedToVaultCardIds, cardId],
+                            })
+                          }
+                        />
+                        <span>{cardLabel(cardId)}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </fieldset>
+            <label className="character-toggle">
+              <input
+                type="checkbox"
+                checked={draft.exchangeEnabled}
+                onChange={(event) =>
+                  updateDraft({
+                    exchangeEnabled: event.target.checked,
+                    exchangeRemovedId: '',
+                    exchangeAddedId: '',
+                  })
+                }
+              />
+              <span>
+                <strong>Exchange a previously acquired domain card</strong>
+                <small>
+                  Optional. Replace one card with a card of the same level or
+                  lower.
+                </small>
+              </span>
+            </label>
+            {draft.exchangeEnabled ? (
+              <>
+                <div className="level-up-subsection">
+                  <h4 className="sheet-subheading">Card to exchange out</h4>
+                  <DomainCardPicker
+                    cards={existingDomainCards}
+                    selectedCardId={draft.exchangeRemovedId}
+                    onSelect={(cardId) =>
+                      updateDraft({
+                        exchangeRemovedId: cardId,
+                        exchangeAddedId: '',
+                      })
+                    }
+                  />
+                </div>
+                {draft.exchangeRemovedId ? (
+                  <div className="level-up-subsection">
+                    <h4 className="sheet-subheading">Replacement card</h4>
+                    <DomainCardPicker
+                      cards={exchangeAddedCards}
+                      selectedCardId={draft.exchangeAddedId}
+                      onSelect={(cardId) =>
+                        updateDraft({ exchangeAddedId: cardId })
+                      }
+                      acquiredCardIds={[
+                        ...acquiredBefore,
+                        ...domainAdvancementCardIds,
+                      ]}
+                    />
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
+        {draft.step === 2 ? (
           <div className="level-up-section">
             <h3>Choose two advancements</h3>
             <p className="muted small">
@@ -565,15 +825,17 @@ export function LevelUpDialog({
               below. Proficiency and Multiclass use both picks. Slots chosen:{' '}
               {picksUsed} / 2.
             </p>
-            {advancements.length > 0 ? (
+            {draft.advancements.length > 0 ? (
               <ul className="level-up-choice-list">
-                {advancements.map((choice, index) => (
+                {draft.advancements.map((choice, index) => (
                   <li key={`${choice.kind}-${choice.tier}-${index}`}>
                     <span>
                       <strong>{ADVANCEMENT_LABELS[choice.kind]}</strong> · Tier{' '}
                       {choice.tier}
                       {choice.kind === 'traits' && choice.traits
-                        ? ` · ${choice.traits.map((trait) => TRAIT_LABELS[trait]).join(', ')}`
+                        ? ` · ${choice.traits
+                            .map((trait) => TRAIT_LABELS[trait])
+                            .join(', ')}`
                         : ''}
                       {choice.kind === 'experiences' && choice.experienceNames
                         ? ` · ${choice.experienceNames.join(', ')}`
@@ -582,7 +844,11 @@ export function LevelUpDialog({
                         ? ` · ${cardLabel(choice.cardId)} (${choice.cardLocation ?? 'vault'})`
                         : ''}
                       {choice.kind === 'multiclass' && choice.multiclass
-                        ? ` · ${DAGGERHEART_CATALOG.classes.find((c) => c.id === choice.multiclass!.classId)?.name ?? choice.multiclass.classId}`
+                        ? ` · ${
+                            DAGGERHEART_CATALOG.classes.find(
+                              (c) => c.id === choice.multiclass!.classId,
+                            )?.name ?? choice.multiclass.classId
+                          }`
                         : ''}
                     </span>
                     <button
@@ -611,8 +877,8 @@ export function LevelUpDialog({
                           const cost = slot.cost;
                           const disabled = !canAddCost(cost);
                           const isActive =
-                            activeOption?.kind === kind &&
-                            activeOption.tier === slot.tier;
+                            draft.activeOption?.kind === kind &&
+                            draft.activeOption.tier === slot.tier;
                           return (
                             <button
                               key={`${kind}-${slot.tier}`}
@@ -631,21 +897,21 @@ export function LevelUpDialog({
                                   kind === 'domain' ||
                                   kind === 'multiclass'
                                 ) {
-                                  setActiveOption(
-                                    isActive
+                                  updateDraft({
+                                    activeOption: isActive
                                       ? null
                                       : { kind, tier: slot.tier },
-                                  );
-                                  setTraitDraft([]);
-                                  setExperienceDraft([]);
-                                  setDomainDraft({
-                                    cardId: '',
-                                    location: 'vault',
-                                  });
-                                  setMulticlassDraft({
-                                    classId: '',
-                                    domainId: '',
-                                    subclassId: '',
+                                    traitDraft: [],
+                                    experienceDraft: [],
+                                    domainDraft: {
+                                      cardId: '',
+                                      location: 'vault',
+                                    },
+                                    multiclassDraft: {
+                                      classId: '',
+                                      domainId: '',
+                                      subclassId: '',
+                                    },
                                   });
                                 } else {
                                   addSimpleChoice(kind, slot.tier);
@@ -657,18 +923,18 @@ export function LevelUpDialog({
                           );
                         })}
                       </div>
-                      {activeOption?.kind === kind ? (
+                      {draft.activeOption?.kind === kind ? (
                         <div className="level-up-option-config">
                           {kind === 'traits' ? (
                             <>
                               <p className="muted small">
-                                Choose two unmarked traits. Marked traits:
-                                cannot be raised again until level 5 or 8 clears
-                                marks.
+                                Choose two unmarked traits. Marked traits cannot
+                                be raised again until level 5 or 8 clears marks.
                               </p>
                               <div className="level-up-check-grid">
                                 {PROGRESSION_TRAIT_KEYS.map((trait) => {
-                                  const selected = traitDraft.includes(trait);
+                                  const selected =
+                                    draft.traitDraft.includes(trait);
                                   const marked = markedTraits.has(trait);
                                   return (
                                     <label
@@ -684,15 +950,15 @@ export function LevelUpDialog({
                                         checked={selected}
                                         disabled={marked && !selected}
                                         onChange={() => {
-                                          setTraitDraft((previous) =>
-                                            selected
-                                              ? previous.filter(
+                                          updateDraft({
+                                            traitDraft: selected
+                                              ? draft.traitDraft.filter(
                                                   (entry) => entry !== trait,
                                                 )
-                                              : previous.length >= 2
-                                                ? previous
-                                                : [...previous, trait],
-                                          );
+                                              : draft.traitDraft.length >= 2
+                                                ? draft.traitDraft
+                                                : [...draft.traitDraft, trait],
+                                          });
                                         }}
                                       />
                                       <span>
@@ -708,7 +974,10 @@ export function LevelUpDialog({
                                 className="button primary small"
                                 type="button"
                                 onClick={() =>
-                                  addChoiceFromDraft(kind, activeOption.tier)
+                                  addChoiceFromDraft(
+                                    kind,
+                                    draft.activeOption!.tier,
+                                  )
                                 }
                               >
                                 Add trait advancement
@@ -723,7 +992,7 @@ export function LevelUpDialog({
                               <div className="level-up-check-grid">
                                 {effectiveExperienceNames.map((name) => {
                                   const selected =
-                                    experienceDraft.includes(name);
+                                    draft.experienceDraft.includes(name);
                                   const source = currentState.experiences.find(
                                     (experience) => experience.name === name,
                                   );
@@ -740,15 +1009,15 @@ export function LevelUpDialog({
                                         type="checkbox"
                                         checked={selected}
                                         onChange={() =>
-                                          setExperienceDraft((previous) =>
-                                            selected
-                                              ? previous.filter(
+                                          updateDraft({
+                                            experienceDraft: selected
+                                              ? draft.experienceDraft.filter(
                                                   (entry) => entry !== name,
                                                 )
-                                              : previous.length >= 2
-                                                ? previous
-                                                : [...previous, name],
-                                          )
+                                              : draft.experienceDraft.length >= 2
+                                                ? draft.experienceDraft
+                                                : [...draft.experienceDraft, name],
+                                          })
                                         }
                                       />
                                       <span>
@@ -765,7 +1034,10 @@ export function LevelUpDialog({
                                 className="button primary small"
                                 type="button"
                                 onClick={() =>
-                                  addChoiceFromDraft(kind, activeOption.tier)
+                                  addChoiceFromDraft(
+                                    kind,
+                                    draft.activeOption!.tier,
+                                  )
                                 }
                               >
                                 Add Experience advancement
@@ -774,45 +1046,40 @@ export function LevelUpDialog({
                           ) : null}
                           {kind === 'domain' ? (
                             <>
-                              <label className="field">
-                                <span>Additional domain card</span>
-                                <select
-                                  value={domainDraft.cardId}
-                                  onChange={(event) =>
-                                    setDomainDraft((previous) => ({
-                                      ...previous,
-                                      cardId: event.target.value,
-                                    }))
-                                  }
-                                >
-                                  <option value="">Choose a card…</option>
-                                  {accessibleCards({
-                                    includeDraftMulticlass: true,
+                              <DomainCardPicker
+                                cards={accessibleCards({
+                                  includeDraftMulticlass: true,
+                                })}
+                                selectedCardId={draft.domainDraft.cardId}
+                                onSelect={(cardId) =>
+                                  updateDraft({
+                                    domainDraft: {
+                                      ...draft.domainDraft,
+                                      cardId,
+                                    },
                                   })
-                                    .filter(
-                                      (card) =>
-                                        !acquiredBefore.has(card.id) &&
-                                        !domainAdvancementCardIds.has(card.id) &&
-                                        card.id !== acquiredCardId,
-                                    )
-                                    .map((card) => (
-                                      <option key={card.id} value={card.id}>
-                                        {cardLabel(card.id)}
-                                      </option>
-                                    ))}
-                                </select>
-                              </label>
+                                }
+                                acquiredCardIds={[
+                                  ...acquiredBefore,
+                                  ...domainAdvancementCardIds,
+                                  ...(draft.acquiredCardId
+                                    ? [draft.acquiredCardId]
+                                    : []),
+                                ]}
+                              />
                               <label className="field">
                                 <span>Add to</span>
                                 <select
-                                  value={domainDraft.location}
+                                  value={draft.domainDraft.location}
                                   onChange={(event) =>
-                                    setDomainDraft((previous) => ({
-                                      ...previous,
-                                      location: event.target.value as
-                                        | 'loadout'
-                                        | 'vault',
-                                    }))
+                                    updateDraft({
+                                      domainDraft: {
+                                        ...draft.domainDraft,
+                                        location: event.target.value as
+                                          | 'loadout'
+                                          | 'vault',
+                                      },
+                                    })
                                   }
                                 >
                                   <option value="vault">Vault</option>
@@ -823,7 +1090,10 @@ export function LevelUpDialog({
                                 className="button primary small"
                                 type="button"
                                 onClick={() =>
-                                  addChoiceFromDraft(kind, activeOption.tier)
+                                  addChoiceFromDraft(
+                                    kind,
+                                    draft.activeOption!.tier,
+                                  )
                                 }
                               >
                                 Add domain advancement
@@ -842,18 +1112,21 @@ export function LevelUpDialog({
                               <label className="field">
                                 <span>New class</span>
                                 <select
-                                  value={multiclassDraft.classId}
+                                  value={draft.multiclassDraft.classId}
                                   onChange={(event) => {
                                     const classId = event.target.value;
                                     const nextClass =
                                       DAGGERHEART_CATALOG.classes.find(
                                         (entry) => entry.id === classId,
                                       );
-                                    setMulticlassDraft({
-                                      classId,
-                                      domainId: nextClass?.domains[0] ?? '',
-                                      subclassId:
-                                        nextClass?.subclassIds[0] ?? '',
+                                    updateDraft({
+                                      multiclassDraft: {
+                                        classId,
+                                        domainId:
+                                          nextClass?.domains[0] ?? '',
+                                        subclassId:
+                                          nextClass?.subclassIds[0] ?? '',
+                                      },
                                     });
                                   }}
                                 >
@@ -873,12 +1146,14 @@ export function LevelUpDialog({
                               <label className="field">
                                 <span>Multiclass domain</span>
                                 <select
-                                  value={multiclassDraft.domainId}
+                                  value={draft.multiclassDraft.domainId}
                                   onChange={(event) =>
-                                    setMulticlassDraft((previous) => ({
-                                      ...previous,
-                                      domainId: event.target.value,
-                                    }))
+                                    updateDraft({
+                                      multiclassDraft: {
+                                        ...draft.multiclassDraft,
+                                        domainId: event.target.value,
+                                      },
+                                    })
                                   }
                                 >
                                   {(multiclassClass?.domains ?? []).map(
@@ -893,12 +1168,14 @@ export function LevelUpDialog({
                               <label className="field">
                                 <span>Foundation subclass</span>
                                 <select
-                                  value={multiclassDraft.subclassId}
+                                  value={draft.multiclassDraft.subclassId}
                                   onChange={(event) =>
-                                    setMulticlassDraft((previous) => ({
-                                      ...previous,
-                                      subclassId: event.target.value,
-                                    }))
+                                    updateDraft({
+                                      multiclassDraft: {
+                                        ...draft.multiclassDraft,
+                                        subclassId: event.target.value,
+                                      },
+                                    })
                                   }
                                 >
                                   {(multiclassClass?.subclassIds ?? []).map(
@@ -931,7 +1208,10 @@ export function LevelUpDialog({
                                 className="button primary small"
                                 type="button"
                                 onClick={() =>
-                                  addChoiceFromDraft(kind, activeOption.tier)
+                                  addChoiceFromDraft(
+                                    kind,
+                                    draft.activeOption!.tier,
+                                  )
                                 }
                               >
                                 Add multiclass
@@ -944,166 +1224,34 @@ export function LevelUpDialog({
                   ))}
               </div>
             ) : null}
-            {picksUsed < 2 ? (
+            {picksUsed < 2 && currentState.proficiency >= MAX_PROFICIENCY ? (
               <p className="muted small">
-                {currentState.proficiency >= MAX_PROFICIENCY
-                  ? `Proficiency is capped at ${MAX_PROFICIENCY}.`
-                  : ''}
+                Proficiency is capped at {MAX_PROFICIENCY}.
               </p>
             ) : null}
           </div>
         ) : null}
 
-        {step === 2 ? (
-          <div className="level-up-section">
-            <h3>Domain card</h3>
-            <p className="muted small">
-              Acquire a new domain card at your level or lower from your
-              class’s domains
-              {existingMulticlass || draftMulticlass
-                ? ' (or your multiclass domain at half your level, rounded up)'
-                : ''}
-              . Your loadout can hold {MAX_DOMAIN_LOADOUT} cards. You can also
-              exchange one previously acquired card for another card of the
-              same level or lower.
-            </p>
-            <label className="field">
-              <span>New domain card</span>
-              <select
-                value={acquiredCardId}
-                onChange={(event) => setAcquiredCardId(event.target.value)}
-              >
-                <option value="">Choose a card…</option>
-                {availableStepFourCards.map((card) => (
-                  <option key={card.id} value={card.id}>
-                    {cardLabel(card.id)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Add new card to</span>
-              <select
-                value={acquiredCardLocation}
-                onChange={(event) =>
-                  setAcquiredCardLocation(
-                    event.target.value as 'loadout' | 'vault',
-                  )
-                }
-              >
-                <option value="loadout">Loadout</option>
-                <option value="vault">Vault</option>
-              </select>
-            </label>
-            <fieldset className="character-fieldset">
-              <legend>Move loadout cards to vault (free)</legend>
-              {current.domainLoadoutIds.length === 0 ? (
-                <p className="muted small">No cards in your loadout.</p>
-              ) : (
-                <div className="level-up-check-grid">
-                  {current.domainLoadoutIds.map((cardId) => {
-                    const checked = movedToVaultCardIds.includes(cardId);
-                    return (
-                      <label
-                        key={cardId}
-                        className={
-                          checked
-                            ? 'level-up-check selected'
-                            : 'level-up-check'
-                        }
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setMovedToVaultCardIds((previous) =>
-                              checked
-                                ? previous.filter((entry) => entry !== cardId)
-                                : [...previous, cardId],
-                            )
-                          }
-                        />
-                        <span>{cardLabel(cardId)}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </fieldset>
-            <label className="character-toggle">
-              <input
-                type="checkbox"
-                checked={exchangeEnabled}
-                onChange={(event) => {
-                  setExchangeEnabled(event.target.checked);
-                  setExchangeRemovedId('');
-                  setExchangeAddedId('');
-                }}
-              />
-              <span>
-                <strong>Exchange a previously acquired domain card</strong>
-                <small>Optional. Replace one card with a card of the same level or lower.</small>
-              </span>
-            </label>
-            {exchangeEnabled ? (
-              <>
-                <label className="field">
-                  <span>Card to exchange out</span>
-                  <select
-                    value={exchangeRemovedId}
-                    onChange={(event) => {
-                      setExchangeRemovedId(event.target.value);
-                      setExchangeAddedId('');
-                    }}
-                  >
-                    <option value="">Choose an acquired card…</option>
-                    {[...current.domainLoadoutIds, ...current.domainVaultIds].map(
-                      (cardId) => (
-                        <option key={cardId} value={cardId}>
-                          {cardLabel(cardId)}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Replacement card</span>
-                  <select
-                    value={exchangeAddedId}
-                    onChange={(event) =>
-                      setExchangeAddedId(event.target.value)
-                    }
-                    disabled={!exchangeRemovedId}
-                  >
-                    <option value="">Choose a replacement…</option>
-                    {exchangeAddedCards.map((card) => (
-                      <option key={card.id} value={card.id}>
-                        {cardLabel(card.id)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-
-        {step === 3 ? (
+        {draft.step === 3 ? (
           <div className="level-up-section">
             <h3>Review level-up</h3>
             {preview.ok && preview.state ? (
               <div className="level-up-summary">
                 <p>
-                  <strong>Level:</strong> {currentState.level} → {preview.state.level} (Tier {tierForLevel(preview.state.level)})
+                  <strong>Level:</strong> {currentState.level} →{' '}
+                  {preview.state.level} (Tier {tierForLevel(preview.state.level)})
                 </p>
                 <p>
-                  <strong>Proficiency:</strong> {currentState.proficiency} → {preview.state.proficiency}
-                  {achievement.proficiency ? ' (tier achievement included)' : ''}
+                  <strong>Proficiency:</strong> {currentState.proficiency} →{' '}
+                  {preview.state.proficiency}
+                  {achievement.proficiency
+                    ? ' (tier achievement included)'
+                    : ''}
                 </p>
                 {achievement.newExperience ? (
                   <p>
                     <strong>New Experience:</strong>{' '}
-                    {newExperienceName.trim()} +2
+                    {draft.newExperienceName.trim()} +2
                   </p>
                 ) : null}
                 <p>
@@ -1113,7 +1261,7 @@ export function LevelUpDialog({
                 </p>
                 <p>
                   <strong>Advancements:</strong>{' '}
-                  {advancements
+                  {draft.advancements
                     .map(
                       (choice) =>
                         `${ADVANCEMENT_LABELS[choice.kind]} (Tier ${choice.tier})`,
@@ -1122,18 +1270,30 @@ export function LevelUpDialog({
                 </p>
                 <p>
                   <strong>New domain card:</strong>{' '}
-                  {cardLabel(acquiredCardId)} → {acquiredCardLocation}
+                  {cardLabel(draft.acquiredCardId)} →{' '}
+                  {draft.acquiredCardLocation}
                 </p>
-                {exchangeEnabled && exchangeRemovedId && exchangeAddedId ? (
+                {draft.exchangeEnabled &&
+                draft.exchangeRemovedId &&
+                draft.exchangeAddedId ? (
                   <p>
                     <strong>Exchange:</strong>{' '}
-                    {DAGGERHEART_CATALOG.cards.find((c) => c.id === exchangeRemovedId)?.name}{' '}
+                    {
+                      DAGGERHEART_CATALOG.cards.find(
+                        (c) => c.id === draft.exchangeRemovedId,
+                      )?.name
+                    }{' '}
                     →{' '}
-                    {DAGGERHEART_CATALOG.cards.find((c) => c.id === exchangeAddedId)?.name}
+                    {
+                      DAGGERHEART_CATALOG.cards.find(
+                        (c) => c.id === draft.exchangeAddedId,
+                      )?.name
+                    }
                   </p>
                 ) : null}
                 <p className="muted small">
-                  Loadout after level-up: {preview.state.domainLoadoutIds.length} /{' '}
+                  Loadout after level-up:{' '}
+                  {preview.state.domainLoadoutIds.length} /{' '}
                   {MAX_DOMAIN_LOADOUT} cards. Current Hit Points and Stress are
                   unchanged.
                 </p>
@@ -1172,29 +1332,39 @@ export function LevelUpDialog({
           <span />
         )}
         <div className="character-dialog-actions-right">
-          {step > 0 ? (
+          {draft.step > 0 ? (
             <button
               className="button"
               type="button"
-              onClick={() => setStep(step - 1)}
+              onClick={() =>
+                updateDraft({
+                  step: Math.max(0, draft.step - 1) as LevelUpWizardStep,
+                })
+              }
               disabled={busy}
             >
               Back
             </button>
           ) : null}
-          {step < 3 ? (
+          {draft.step < 3 ? (
             <button
               className="button primary"
               type="button"
               onClick={() => {
                 setError(null);
-                setStep(step + 1);
+                updateDraft({
+                  step: Math.min(3, draft.step + 1) as LevelUpWizardStep,
+                });
               }}
               disabled={
-                (step === 0 &&
+                (draft.step === 0 &&
                   achievement.newExperience &&
-                  !newExperienceName.trim()) ||
-                (step === 1 && picksUsed !== 2)
+                  !draft.newExperienceName.trim()) ||
+                (draft.step === 1 &&
+                  (!draft.acquiredCardId ||
+                    (draft.exchangeEnabled &&
+                      (!draft.exchangeRemovedId || !draft.exchangeAddedId)))) ||
+                (draft.step === 2 && picksUsed !== 2)
               }
             >
               Next
@@ -1219,11 +1389,7 @@ export function LevelUpDialog({
   );
 
   if (mandatory) {
-    return (
-      <div className="level-up-gate" role="presentation">
-        {content}
-      </div>
-    );
+    return <div className="level-up-popup-shell">{content}</div>;
   }
   return createPortal(
     <div

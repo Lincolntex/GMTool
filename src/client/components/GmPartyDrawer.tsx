@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowSquareOut, Users, Lightning } from '@phosphor-icons/react';
+import type { Socket } from 'socket.io-client';
 import type { CampaignCharacter, CharacterListItem } from '../../shared/daggerheart/types';
 import { tierForLevel } from '../../shared/daggerheart';
 import { api } from '../lib/api';
@@ -8,6 +9,7 @@ import { LevelUpDialog } from './LevelUpDialog';
 interface GmPartyDrawerProps {
   roomId: string;
   charactersVersion: number;
+  socket?: Socket | null;
   onOpenCharacter?: (characterId: string) => void;
 }
 
@@ -18,6 +20,7 @@ function errorMessage(error: unknown): string {
 export function GmPartyDrawer({
   roomId,
   charactersVersion,
+  socket,
   onOpenCharacter,
 }: GmPartyDrawerProps) {
   const [characters, setCharacters] = useState<CharacterListItem[]>([]);
@@ -206,6 +209,7 @@ export function GmPartyDrawer({
           character={activeLevelUp}
           roomId={roomId}
           role="gm"
+          socket={socket}
           onClose={() => setActiveLevelUp(null)}
           onCompleted={(updated) => {
             setActiveLevelUp(updated.progression.pendingLevelUps.length > 0 ? updated : null);

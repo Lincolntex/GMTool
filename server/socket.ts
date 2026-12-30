@@ -22,6 +22,11 @@ import {
   type TokenActor,
 } from './rooms';
 import type { PointerInfo, SocketAck, SpotlightMode } from '../src/shared/types';
+import {
+  getLevelUpDraft,
+  sanitizeLevelUpDraft,
+  setLevelUpDraft,
+} from './levelUpLive';
 
 interface JoinPayload {
   roomId?: unknown;
@@ -79,6 +84,11 @@ interface RestSetPayload {
   active?: unknown;
 }
 
+interface LevelUpPayload {
+  characterId?: unknown;
+  draft?: unknown;
+}
+
 type Ack = (response: SocketAck) => void;
 
 function reply(ack: unknown, response: SocketAck): void {
@@ -107,6 +117,16 @@ function tokenActor(socket: Socket, room: Room): TokenActor | null {
   const participant = findParticipantBySocket(room, socket.id);
   if (!participant) return null;
   return { role: 'player', participantId: participant.id };
+}
+
+function canAccessLevelUp(
+  socket: Socket,
+  room: Room,
+  characterId: string,
+): boolean {
+  if (socket.data.role === 'gm') return true;
+  const participant = findParticipantBySocket(room, socket.id);
+  return Boolean(participant?.character?.id === characterId);
 }
 
 function sendRoomError(socket: Socket, message: string): void {
@@ -406,6 +426,50 @@ export function registerSocketHandlers(io: Server): void {
         io.to(room.id).emit('rest:changed', { active });
         return { ok: true };
       });
+    });
+
+    socket.on('level-up:join', (payload: LevelUpPayload, ack?: Ack) => {
+      const room = currentRoom(socket);
+      if (!room) {
+        reply(ack, { ok: false, error: 'Session not found or already ended.' });
+        return;
+      }
+      const characterId =
+        typeof payload?.characterId === 'string' ? payload.characterId : '';
+      if (!characterId || !canAccessLevelUp(socket, room, characterId)) {
+        reply(ack, { ok: false, error: 'You cannot view that level-up.' });
+        return;
+      }
+      const state = getLevelUpDraft(room.id, characterId);
+      socket.emit('level-up:state', { characterId, state });
+      reply(ack, { ok: true });
+    });
+
+    socket.on('level-up:update', (payload: LevelUpPayload, ack?: Ack) => {
+      const room = currentRoom(socket);
+      if (!room) {
+        reply(ack, { ok: false, error: 'Session not found or already ended.' });
+        return;
+      }
+      const characterId =
+        typeof payload?.characterId === 'string' ? payload.characterId : '';
+      if (!characterId || !canAccessLevelUp(socket, room, characterId)) {
+        reply(ack, { ok: false, error: 'You cannot edit that level-up.' });
+        return;
+      }
+      const draft = sanitizeLevelUpDraft(payload?.draft);
+      if (!draft) {
+        reply(ack, { ok: false, error: 'Invalid level-up draft.' });
+        return;
+      }
+      const state = setLevelUpDraft(
+        room.id,
+        characterId,
+        draft,
+        socket.data.role === 'gm' ? 'gm' : 'player',
+      );
+      socket.to(room.id).emit('level-up:updated', { characterId, state });
+      reply(ack, { ok: true });
     });
 
     socket.on('pointer:move', (payload: PointPayload) => {

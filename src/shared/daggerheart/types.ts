@@ -187,6 +187,7 @@ export interface CharacterInput {
   traits: CharacterTraits;
   experiences: CharacterExperience[];
   domainCardIds: string[];
+  equipment?: CharacterEquipment;
   domainLoadoutIds?: string[];
   domainVaultIds?: string[];
   progression?: CharacterProgression;

@@ -14,6 +14,7 @@ import { useRoomSocket } from '../hooks/useRoomSocket';
 import { clearParticipantToken, getParticipantToken } from '../lib/storage';
 import { useRoomCharacter } from '../lib/roomCharacter';
 import type { TokenInfo } from '../../shared/types';
+import type { CampaignCharacter } from '../../shared/daggerheart/types';
 
 export function SessionPage() {
   const { roomId = '' } = useParams();
@@ -64,9 +65,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
   const [localPing, setLocalPing] = useState<LocalTokenPing | null>(null);
   const [pingAnnouncement, setPingAnnouncement] = useState('');
   const [levelUpOverride, setLevelUpOverride] =
-    useState<import('../../shared/daggerheart/types').CampaignCharacter | null>(
-      null,
-    );
+    useState<CampaignCharacter | null>(null);
   const pingTimer = useRef<number | null>(null);
   const selfParticipant =
     room?.participants.find((participant) => participant.id === selfId) ?? null;
@@ -79,7 +78,9 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
     Boolean(selfCharacterId),
   );
   const activeSelfCharacter =
-    levelUpOverride && levelUpOverride.id === selfCharacterId
+    levelUpOverride &&
+    levelUpOverride.id === selfCharacterId &&
+    levelUpOverride.updatedAt >= (selfRoomSheet.character?.updatedAt ?? 0)
       ? levelUpOverride
       : selfRoomSheet.character;
   const pendingLevelUp = Boolean(
@@ -222,34 +223,6 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
     );
   }
 
-  if (pendingLevelUp && activeSelfCharacter) {
-    return (
-      <div className="app-shell session-shell">
-        <header className="topbar">
-          <Link to="/" className="brand">
-            Waystone <span>VTT</span>
-          </Link>
-          <div className="topbar-actions">
-            <span className="status-chip online">Level up required</span>
-            <button className="button ghost small" type="button" onClick={leave}>
-              Leave
-            </button>
-          </div>
-        </header>
-        <main className="level-up-gate-page">
-          <LevelUpDialog
-            character={activeSelfCharacter}
-            roomId={room.id}
-            role="player"
-            participantToken={token}
-            mandatory
-            onCompleted={(updated) => setLevelUpOverride(updated)}
-          />
-        </main>
-      </div>
-    );
-  }
-
   return (
     <div className="app-shell session-shell">
       <header className="topbar">
@@ -321,6 +294,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
           <SessionDrawers
             role="player"
             room={room}
+            socket={socket}
             selfId={selfId}
             placingTokenId={placingTokenId}
             sceneBusy={false}
@@ -337,6 +311,18 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
           />
         </div>
       </div>
+      {pendingLevelUp && activeSelfCharacter ? (
+        <LevelUpDialog
+          key={`${activeSelfCharacter.id}-${activeSelfCharacter.progression.pendingLevelUps[0] ?? 0}`}
+          character={activeSelfCharacter}
+          roomId={room.id}
+          role="player"
+          participantToken={token}
+          socket={socket}
+          mandatory
+          onCompleted={(updated) => setLevelUpOverride(updated)}
+        />
+      ) : null}
     </div>
   );
 }

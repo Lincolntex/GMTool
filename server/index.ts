@@ -79,6 +79,10 @@ import {
   moveCharacterDomainCard,
   triggerPartyLevelUp,
 } from './levelUp';
+import {
+  clearLevelUpDraft,
+  clearRoomLevelUpDrafts,
+} from './levelUpLive';
 import { CharacterValidationError } from '../src/shared/daggerheart/derive';
 import type { GmCharacterListItem } from '../src/shared/types';
 import {
@@ -813,6 +817,8 @@ app.post(
         res.status(404).json({ error: 'Character not found.' });
         return;
       }
+      clearLevelUpDraft(room.id, updated.id);
+      io.to(room.id).emit('level-up:cleared', { characterId: updated.id });
       io.to(room.id).emit('characters:changed', {
         characterId: updated.id,
         reason: 'level-up-completed',
@@ -1184,6 +1190,7 @@ app.post(
       res.status(404).json({ error: 'Session not found or already ended.' });
       return;
     }
+    clearRoomLevelUpDrafts(room.id);
     io.to(room.id).emit('session:ended');
     io.socketsLeave(room.id);
     res.json({ ok: true });

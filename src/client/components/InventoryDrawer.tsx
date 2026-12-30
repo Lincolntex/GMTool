@@ -357,6 +357,9 @@ export function InventoryDrawer({
   const [formBusy, setFormBusy] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogQuery, setCatalogQuery] = useState('');
+  const [catalogTierFilter, setCatalogTierFilter] = useState<
+    'all' | EquipmentTier
+  >('all');
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -487,13 +490,19 @@ export function InventoryDrawer({
 
   const catalogResults = useMemo(() => {
     const query = catalogQuery.trim().toLowerCase();
-    if (!query) return CATALOG_ENTRIES;
-    return CATALOG_ENTRIES.filter((entry) =>
-      `${entry.name} ${entry.typeLabel} ${entry.summary}`
+    return CATALOG_ENTRIES.filter((entry) => {
+      if (
+        catalogTierFilter !== 'all' &&
+        entry.tier !== catalogTierFilter
+      ) {
+        return false;
+      }
+      if (!query) return true;
+      return `${entry.name} ${entry.typeLabel} ${entry.summary}`
         .toLowerCase()
-        .includes(query),
-    );
-  }, [catalogQuery]);
+        .includes(query);
+    });
+  }, [catalogQuery, catalogTierFilter]);
 
   function roomRequest<T>(
     path: string,
@@ -1044,16 +1053,39 @@ export function InventoryDrawer({
 
             {catalogOpen && role === 'gm' ? (
               <div className="inventory-catalog">
-                <label className="inventory-field">
-                  <span>Search catalog</span>
-                  <input
-                    type="search"
-                    value={catalogQuery}
-                    onChange={(event) => setCatalogQuery(event.target.value)}
-                    placeholder="Search weapons and armor"
-                    autoFocus
-                  />
-                </label>
+                <div className="inventory-catalog-filters">
+                  <label className="inventory-field">
+                    <span>Search catalog</span>
+                    <input
+                      type="search"
+                      value={catalogQuery}
+                      onChange={(event) => setCatalogQuery(event.target.value)}
+                      placeholder="Search weapons and armor"
+                      autoFocus
+                    />
+                  </label>
+                  <label className="inventory-field">
+                    <span>Tier filter</span>
+                    <select
+                      value={catalogTierFilter}
+                      onChange={(event) =>
+                        setCatalogTierFilter(
+                          event.target.value === 'all'
+                            ? 'all'
+                            : (Number(event.target.value) as EquipmentTier),
+                        )
+                      }
+                      name="inventory-catalog-tier"
+                    >
+                      <option value="all">All tiers</option>
+                      {EQUIPMENT_TIERS.map((tier) => (
+                        <option key={tier} value={tier}>
+                          Tier {tier}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 {catalogResults.length === 0 ? (
                   <p className="muted small inventory-catalog-empty">
                     No catalog items match that search.

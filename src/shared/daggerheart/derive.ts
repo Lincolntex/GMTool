@@ -28,6 +28,7 @@ import {
   tierForLevel,
 } from './progression';
 import type {
+  CharacterEquipment,
   CharacterExperience,
   CharacterFeature,
   CharacterInput,
@@ -316,6 +317,102 @@ function normalizeDomainCards(
   };
 }
 
+function normalizeEquipment(
+  value: unknown,
+  allowAdvanced: boolean,
+  classRecord: DaggerheartCatalog['classes'][number] | undefined,
+  catalog: DaggerheartCatalog,
+  errors: string[],
+): CharacterEquipment | undefined {
+  if (value === undefined || value === null) {
+    if (!allowAdvanced && classRecord) {
+      return { ...classRecord.suggestedEquipment };
+    }
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    errors.push('Starting equipment must be an object.');
+    return undefined;
+  }
+  const primaryWeapon =
+    typeof value.primaryWeapon === 'string' ? value.primaryWeapon.trim() : '';
+  const secondaryRaw = value.secondaryWeapon;
+  const secondaryWeapon =
+    typeof secondaryRaw === 'string' && secondaryRaw.trim().length > 0
+      ? secondaryRaw.trim()
+      : null;
+  if (
+    secondaryRaw !== null &&
+    secondaryRaw !== undefined &&
+    typeof secondaryRaw !== 'string'
+  ) {
+    errors.push('Secondary weapon must be a weapon name or null.');
+  }
+  const armor = typeof value.armor === 'string' ? value.armor.trim() : '';
+
+  if (allowAdvanced) {
+    return { primaryWeapon, secondaryWeapon, armor };
+  }
+
+  const primary = catalog.weapons.find(
+    (weapon) => weapon.name === primaryWeapon,
+  );
+  if (!primary) {
+    errors.push('Choose a valid starting primary weapon.');
+  } else {
+    if (primary.category !== 'primary') {
+      errors.push('The starting primary weapon must be a primary weapon.');
+    }
+    if (primary.tier !== 1) {
+      errors.push('Starting equipment must come from Tier 1.');
+    }
+    if (primary.burden === 'two-handed') {
+      if (secondaryWeapon) {
+        errors.push(
+          'A two-handed primary weapon cannot be paired with a secondary weapon.',
+        );
+      }
+    } else if (!secondaryWeapon) {
+      errors.push(
+        'Choose a secondary weapon to pair with your one-handed primary weapon.',
+      );
+    }
+  }
+
+  if (secondaryWeapon) {
+    const secondary = catalog.weapons.find(
+      (weapon) => weapon.name === secondaryWeapon,
+    );
+    if (!secondary) {
+      errors.push('Choose a valid starting secondary weapon.');
+    } else {
+      if (secondary.category !== 'secondary') {
+        errors.push('The starting secondary weapon must be a secondary weapon.');
+      }
+      if (secondary.tier !== 1) {
+        errors.push('Starting equipment must come from Tier 1.');
+      }
+      if (secondary.burden !== 'one-handed') {
+        errors.push('The starting secondary weapon must be one-handed.');
+      }
+    }
+  }
+
+  const armorRecord = catalog.armor.find((entry) => entry.name === armor);
+  if (!armorRecord) {
+    errors.push('Choose a valid starting armor.');
+  } else if (armorRecord.tier !== 1) {
+    errors.push('Starting equipment must come from Tier 1.');
+  }
+
+  return {
+    primaryWeapon,
+    secondaryWeapon:
+      primary?.burden === 'two-handed' ? null : secondaryWeapon,
+    armor,
+  };
+}
+
 function normalizeLevel(value: unknown, errors: string[]): number {
   if (value === undefined) return 1;
   if (
@@ -513,6 +610,13 @@ export function validateCharacterInput(
     allowAdvanced,
     errors,
   );
+  const equipment = normalizeEquipment(
+    value.equipment,
+    allowAdvanced,
+    classRecord,
+    catalog,
+    errors,
+  );
   const cards = normalizeDomainCards(
     value,
     level,
@@ -549,6 +653,7 @@ export function validateCharacterInput(
     traits,
     experiences,
     domainCardIds: cards.domainCardIds,
+    equipment,
     domainLoadoutIds: cards.domainLoadoutIds,
     domainVaultIds: cards.domainVaultIds,
     progression,
@@ -596,7 +701,9 @@ export function deriveCharacterSheet(
     new Set([...domainLoadoutIds, ...domainVaultIds]),
   );
 
-  const suggestedEquipment = { ...classRecord.suggestedEquipment };
+  const suggestedEquipment = input.equipment
+    ? { ...input.equipment }
+    : { ...classRecord.suggestedEquipment };
   const equipped =
     equippedOverride ?? suggestedEquippedItems(suggestedEquipment);
   const bonuses = progressionStatBonuses(progression, input.level);

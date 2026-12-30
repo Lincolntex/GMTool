@@ -470,6 +470,7 @@ function SessionPanel({
         <SessionDrawers
           role="gm"
           room={room}
+          socket={socket}
           selfId={selfId}
           placingTokenId={placingTokenId}
           sceneBusy={sceneBusy}

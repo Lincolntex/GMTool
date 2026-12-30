@@ -91,6 +91,7 @@ export function CharacterEditorDialog({
         classId: classRecord.id,
         subclassId: classRecord.subclassIds[0],
         traits: { ...classRecord.suggestedTraits },
+        equipment: { ...classRecord.suggestedEquipment },
         domainCardIds,
         domainLoadoutIds: [...domainCardIds],
         domainVaultIds: [],

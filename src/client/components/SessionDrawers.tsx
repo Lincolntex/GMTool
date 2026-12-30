@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Socket } from 'socket.io-client';
 import { Link } from 'react-router-dom';
 import {
   ArrowSquareIn,
@@ -76,6 +77,7 @@ export interface SessionDrawersPopout {
 interface SessionDrawersProps {
   role: Role;
   room: PublicRoom;
+  socket?: Socket | null;
   selfId: string | null;
   placingTokenId: string | null;
   sceneBusy: boolean;
@@ -152,6 +154,7 @@ function DrawerCoin({
 export function SessionDrawers({
   role,
   room,
+  socket,
   selfId,
   placingTokenId,
   sceneBusy,
@@ -1100,6 +1103,7 @@ export function SessionDrawers({
               <GmPartyDrawer
                 roomId={room.id}
                 charactersVersion={charactersVersion}
+                socket={socket ?? null}
               />
             ) : null}
 

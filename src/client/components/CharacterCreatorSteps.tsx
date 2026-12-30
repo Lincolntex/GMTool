@@ -10,6 +10,7 @@ import {
   validateDraft,
   type CharacterDraft,
 } from '../lib/characters';
+import { CharacterEquipmentSelector } from './CharacterEquipmentSelector';
 import {
   DamageThresholds,
   EquipmentStats,
@@ -241,6 +242,7 @@ interface CharacterDetailsStepProps {
   onSwapTraits: (from: CharacterTrait, to: CharacterTrait) => void;
   onExperienceChange: (index: number, name: string) => void;
   onToggleDomainCard: (cardId: string) => void;
+  showEquipmentSelector?: boolean;
   imageSlot?: ReactNode;
   extra?: ReactNode;
 }
@@ -251,6 +253,7 @@ export function CharacterDetailsStep({
   onSwapTraits,
   onExperienceChange,
   onToggleDomainCard,
+  showEquipmentSelector = false,
   imageSlot,
   extra,
 }: CharacterDetailsStepProps) {
@@ -446,6 +449,13 @@ export function CharacterDetailsStep({
           </p>
         )}
       </fieldset>
+
+      {showEquipmentSelector ? (
+        <CharacterEquipmentSelector
+          equipment={draft.equipment}
+          onChange={(equipment) => onPatch({ equipment })}
+        />
+      ) : null}
 
       <div className="character-review">
         <span className="eyebrow">Review</span>

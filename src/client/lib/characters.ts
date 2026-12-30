@@ -12,6 +12,7 @@ import {
 } from '../../shared/daggerheart';
 import type {
   CampaignCharacter,
+  CharacterEquipment,
   CharacterExperience,
   CharacterInput,
   CharacterProgression,
@@ -34,6 +35,7 @@ export interface CharacterDraft {
   proficiency: number;
   traits: CharacterTraits;
   experiences: CharacterExperience[];
+  equipment: CharacterEquipment;
   domainCardIds: string[];
   domainLoadoutIds: string[];
   domainVaultIds: string[];
@@ -116,6 +118,7 @@ export function createEmptyCharacterDraft(): CharacterDraft {
       { name: '', modifier: 2 },
       { name: '', modifier: 2 },
     ],
+    equipment: { ...classRecord.suggestedEquipment },
     domainCardIds,
     domainLoadoutIds: [...domainCardIds],
     domainVaultIds: [],
@@ -137,6 +140,7 @@ export function characterToDraft(character: CampaignCharacter): CharacterDraft {
     proficiency: character.proficiency,
     traits: editableTraits(character),
     experiences: character.experiences.map((entry) => ({ ...entry })),
+    equipment: { ...character.equipment },
     domainCardIds: [...character.domainCardIds],
     domainLoadoutIds: [...character.domainLoadoutIds],
     domainVaultIds: [...character.domainVaultIds],
@@ -189,6 +193,7 @@ export function draftToInput(draft: CharacterDraft): CharacterInput {
       modifier: entry.modifier,
     })),
     domainCardIds: [...draft.domainCardIds],
+    equipment: { ...draft.equipment },
     domainLoadoutIds: [...draft.domainLoadoutIds],
     domainVaultIds: [...draft.domainVaultIds],
     progression: cloneProgression(draft.progression),
@@ -213,6 +218,7 @@ export function characterToInput(character: CampaignCharacter): CharacterInput {
       modifier: entry.modifier,
     })),
     domainCardIds: [...character.domainCardIds],
+    equipment: { ...character.equipment },
     domainLoadoutIds: [...character.domainLoadoutIds],
     domainVaultIds: [...character.domainVaultIds],
     progression: cloneProgression(character.progression),

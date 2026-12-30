@@ -5,6 +5,7 @@ import { Client, Pool } from 'pg';
 import {
   DAGGERHEART_CATALOG,
   PANICKING_ERROR,
+  createDefaultLevelUpDraft,
   advancementSlotStates,
   createDefaultProgression,
   deriveCharacterSheet,
@@ -19,6 +20,12 @@ import type {
   CharacterInput,
   CharacterTrait,
 } from '../src/shared/daggerheart/types';
+import {
+  sanitizeLevelUpDraft,
+  setLevelUpDraft,
+  getLevelUpDraft,
+  clearLevelUpDraft,
+} from '../server/levelUpLive';
 
 function classById(id: string) {
   const record = DAGGERHEART_CATALOG.classes.find((entry) => entry.id === id);
@@ -212,6 +219,28 @@ function checkCatalogData(): void {
   );
   assert.equal(invoke?.type, 'ability');
   assert.ok(!invoke?.rulesText.endsWith('..'));
+
+  // Live shared level-up drafts are sanitized and use last-write-wins revisions.
+  const liveDraft = createDefaultLevelUpDraft(2);
+  liveDraft.step = 1;
+  liveDraft.acquiredCardId = 'card:book-of-illiat';
+  const sanitized = sanitizeLevelUpDraft(liveDraft);
+  assert.ok(sanitized);
+  assert.equal(sanitized.step, 1);
+  const shared1 = setLevelUpDraft('room-check', 'char-check', sanitized, 'player');
+  assert.equal(shared1.revision, 1);
+  assert.equal(shared1.updatedBy, 'player');
+  const shared2 = setLevelUpDraft(
+    'room-check',
+    'char-check',
+    { ...sanitized, step: 2 },
+    'gm',
+  );
+  assert.equal(shared2.revision, 2);
+  assert.equal(shared2.updatedBy, 'gm');
+  assert.equal(getLevelUpDraft('room-check', 'char-check')?.step, 2);
+  clearLevelUpDraft('room-check', 'char-check');
+  assert.equal(getLevelUpDraft('room-check', 'char-check'), null);
 }
 
 function checkStandardProgressionToLevelTen(): void {
@@ -979,6 +1008,94 @@ function checkCapsAndNegativeRules(): void {
       ),
     /New characters must start at level 1/,
   );
+
+  // Starting equipment validation: Tier 1 only and burden rules.
+  const chosenEquipment = validateCharacterInput(
+    {
+      ...editable,
+      equipment: {
+        primaryWeapon: 'Longsword',
+        secondaryWeapon: null,
+        armor: 'Leather Armor',
+      },
+    },
+    undefined,
+    undefined,
+    { allowAdvanced: false },
+  );
+  assert.deepEqual(chosenEquipment.equipment, {
+    primaryWeapon: 'Longsword',
+    secondaryWeapon: null,
+    armor: 'Leather Armor',
+  });
+  assert.throws(
+    () =>
+      validateCharacterInput(
+        {
+          ...editable,
+          equipment: {
+            primaryWeapon: 'Improved Longsword',
+            secondaryWeapon: null,
+            armor: 'Leather Armor',
+          },
+        },
+        undefined,
+        undefined,
+        { allowAdvanced: false },
+      ),
+    /Starting equipment must come from Tier 1/,
+  );
+  assert.throws(
+    () =>
+      validateCharacterInput(
+        {
+          ...editable,
+          equipment: {
+            primaryWeapon: 'Rapier',
+            secondaryWeapon: null,
+            armor: 'Gambeson Armor',
+          },
+        },
+        undefined,
+        undefined,
+        { allowAdvanced: false },
+      ),
+    /Choose a secondary weapon/,
+  );
+  assert.throws(
+    () =>
+      validateCharacterInput(
+        {
+          ...editable,
+          equipment: {
+            primaryWeapon: 'Longsword',
+            secondaryWeapon: 'Small Dagger',
+            armor: 'Gambeson Armor',
+          },
+        },
+        undefined,
+        undefined,
+        { allowAdvanced: false },
+      ),
+    /two-handed primary weapon cannot be paired/,
+  );
+  assert.throws(
+    () =>
+      validateCharacterInput(
+        {
+          ...editable,
+          equipment: {
+            primaryWeapon: 'Rapier',
+            secondaryWeapon: 'Small Dagger',
+            armor: 'Improved Gambeson Armor',
+          },
+        },
+        undefined,
+        undefined,
+        { allowAdvanced: false },
+      ),
+    /Starting equipment must come from Tier 1/,
+  );
 }
 
 async function checkDatabaseLevelFlows(): Promise<void> {
@@ -1007,6 +1124,7 @@ async function checkDatabaseLevelFlows(): Promise<void> {
     const { createCampaign, deleteCampaign } = await import('../server/campaigns');
     const {
       createCampaignCharacter,
+      deleteCampaignCharacter,
       getCampaignCharacter,
       updateCampaignCharacter,
       updateCharacterVitals,
@@ -1062,6 +1180,27 @@ async function checkDatabaseLevelFlows(): Promise<void> {
         'gm',
         false,
       );
+
+      // Selected starting equipment overrides the class suggestion and seeds
+      // matching starter inventory items.
+      const equippedStart = await createCampaignCharacter(
+        campaign.id,
+        {
+          ...makeLevelOneInput('class:bard', 'Equipment Bard'),
+          equipment: {
+            primaryWeapon: 'Longsword',
+            secondaryWeapon: null,
+            armor: 'Leather Armor',
+          },
+        },
+        'gm',
+        true,
+      );
+      assert.equal(equippedStart.equipment.primaryWeapon, 'Longsword');
+      assert.equal(equippedStart.equippedItems.primaryWeapon?.catalogItemId, 'weapon:longsword');
+      assert.equal(equippedStart.equippedItems.secondaryWeapon, null);
+      assert.equal(equippedStart.equippedItems.armor?.catalogItemId, 'armor:leather');
+      await deleteCampaignCharacter(campaign.id, equippedStart.id);
 
       // Trigger applies pending level-up to every character, including inactive.
       const triggered = await triggerPartyLevelUp(campaign.id);
