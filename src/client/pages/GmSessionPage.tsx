@@ -404,12 +404,13 @@ function SessionPanel({
             disabled={!connected}
             onChange={(active) => void setCombat(active)}
           />
-          <RestControl
-            rest={room.rest}
-            busy={restBusy}
-            disabled={!connected}
-            onChange={(active) => void setRest(active)}
-          />
+          <button
+            className="button primary small"
+            type="button"
+            onClick={() => setJoinOpen(true)}
+          >
+            Join session
+          </button>
           <button
             className={room.gridVisible ? 'button ghost small is-active' : 'button ghost small'}
             type="button"
@@ -420,13 +421,12 @@ function SessionPanel({
           >
             {room.gridVisible ? 'Grid on' : 'Grid off'}
           </button>
-          <button
-            className="button primary small"
-            type="button"
-            onClick={() => setJoinOpen(true)}
-          >
-            Join session
-          </button>
+          <RestControl
+            rest={room.rest}
+            busy={restBusy}
+            disabled={!connected}
+            onChange={(active) => void setRest(active)}
+          />
           <button
             className="button danger small"
             type="button"
