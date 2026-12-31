@@ -279,23 +279,21 @@ export function CampaignTokenEditor({
 
               <div className="active-token-actions">
                 {token.cell ? (
-                  <>
-                    <button
-                      className={token.hidden ? 'token-action active' : 'token-action'}
-                      type="button"
-                      onClick={() => onToggleHidden(token.id, !token.hidden)}
-                    >
-                      {token.hidden ? 'Show' : 'Hide'}
-                    </button>
-                    <button
-                      className="token-action"
-                      type="button"
-                      onClick={() => setStatsTokenId(token.id)}
-                    >
-                      Stats
-                    </button>
-                  </>
+                  <button
+                    className={token.hidden ? 'token-action active' : 'token-action'}
+                    type="button"
+                    onClick={() => onToggleHidden(token.id, !token.hidden)}
+                  >
+                    {token.hidden ? 'Show' : 'Hide'}
+                  </button>
                 ) : null}
+                <button
+                  className="token-action"
+                  type="button"
+                  onClick={() => setStatsTokenId(token.id)}
+                >
+                  Stats
+                </button>
                 <button
                   className="token-action danger"
                   type="button"
