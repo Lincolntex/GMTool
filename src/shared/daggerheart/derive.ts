@@ -7,10 +7,19 @@ import {
   findSubclass,
 } from './catalog';
 import {
-  deriveEquippedCharacterStats,
   equipmentNamesFromEquipped,
   suggestedEquippedItems,
+  type EquipmentEffects,
 } from './equipment';
+import { deriveCharacterSheetStats, type RollModifier } from './effects';
+import {
+  MASTER_OF_THE_CRAFT_CARD_ID,
+  PURPOSE_DESIGN_ANCESTRY_ID,
+  PURPOSE_DESIGN_BONUS_AMOUNT,
+  cloneExperiences,
+  isPassiveDomainCard,
+  stripExperienceBonusSource,
+} from './choices';
 import {
   MAX_DOMAIN_LOADOUT,
   MAX_EXPERIENCES,
@@ -30,6 +39,7 @@ import {
 import type {
   CharacterEquipment,
   CharacterExperience,
+  CharacterExperienceBonus,
   CharacterFeature,
   CharacterInput,
   CharacterProgression,
@@ -38,7 +48,9 @@ import type {
   DaggerheartCatalog,
   DerivedCharacterSheet,
   EquippedItems,
+  ExperienceBonusSource,
   PhaseOneCatalog,
+  VitalityBenefit,
 } from './types';
 
 export const CHARACTER_TRAIT_KEYS: readonly CharacterTrait[] =
@@ -136,8 +148,14 @@ function normalizeTraits(
   return traits;
 }
 
+const EXPERIENCE_BONUS_SOURCES: readonly ExperienceBonusSource[] = [
+  'purposeful-design',
+  'master-of-the-craft',
+];
+
 function normalizeExperiences(
   value: unknown,
+  ancestryId: string,
   level: number,
   allowAdvanced: boolean,
   errors: string[],
@@ -179,11 +197,11 @@ function normalizeExperiences(
       seen.add(name.toLowerCase());
     }
 
+    let baseModifier = PHASE_ONE_EXPERIENCE_MODIFIER;
     if (strictCreation) {
       if (entry.modifier !== PHASE_ONE_EXPERIENCE_MODIFIER) {
         errors.push('Experience modifiers are fixed at +2 for level-1 characters.');
       }
-      experiences.push({ name, modifier: PHASE_ONE_EXPERIENCE_MODIFIER });
     } else {
       const modifier = entry.modifier;
       if (
@@ -193,10 +211,105 @@ function normalizeExperiences(
         modifier > 5
       ) {
         errors.push('Experience modifiers must be whole numbers from +2 to +5.');
-        experiences.push({ name, modifier: 2 });
+        baseModifier = 2;
       } else {
-        experiences.push({ name, modifier });
+        baseModifier = modifier;
       }
+    }
+
+    const bonuses: CharacterExperienceBonus[] = [];
+    if (entry.bonuses !== undefined) {
+      if (!Array.isArray(entry.bonuses)) {
+        errors.push(`Experience ${index + 1} bonuses must be a list.`);
+      } else {
+        for (const rawBonus of entry.bonuses) {
+          if (!isRecord(rawBonus)) {
+            errors.push('Experience bonuses must be objects.');
+            continue;
+          }
+          const source = rawBonus.source;
+          const amount = rawBonus.amount;
+          if (
+            typeof source !== 'string' ||
+            !EXPERIENCE_BONUS_SOURCES.includes(source as ExperienceBonusSource)
+          ) {
+            errors.push('Experience bonus source is invalid.');
+            continue;
+          }
+          const bonusSource = source as ExperienceBonusSource;
+          if (
+            typeof amount !== 'number' ||
+            !Number.isInteger(amount) ||
+            amount < 1 ||
+            amount > 3
+          ) {
+            errors.push('Experience bonus amounts must be whole numbers from +1 to +3.');
+            continue;
+          }
+          if (bonusSource === 'purposeful-design' && amount !== PURPOSE_DESIGN_BONUS_AMOUNT) {
+            errors.push('Purposeful Design always grants a +1 bonus.');
+            continue;
+          }
+          if (bonusSource === 'master-of-the-craft' && amount !== 2 && amount !== 3) {
+            errors.push('Master of the Craft grants +2 to two Experiences or +3 to one.');
+            continue;
+          }
+          if (bonuses.some((bonus) => bonus.source === bonusSource)) {
+            errors.push('Each Experience can only have one bonus from the same source.');
+            continue;
+          }
+          bonuses.push({ source: bonusSource, amount });
+        }
+      }
+    }
+
+    experiences.push({
+      name,
+      modifier: baseModifier,
+      ...(bonuses.length > 0 ? { bonuses } : {}),
+    });
+  }
+
+  if (ancestryId === PURPOSE_DESIGN_ANCESTRY_ID) {
+    const purposefulCount = experiences.reduce(
+      (count, experience) =>
+        count +
+        (experience.bonuses ?? []).filter(
+          (bonus) => bonus.source === 'purposeful-design',
+        ).length,
+      0,
+    );
+    if (purposefulCount !== 1) {
+      errors.push(
+        "Choose one Experience to gain Clank's Purposeful Design +1 bonus.",
+      );
+    }
+  } else {
+    for (const experience of experiences) {
+      const filtered = (experience.bonuses ?? []).filter(
+        (bonus) => bonus.source !== 'purposeful-design',
+      );
+      if (filtered.length !== (experience.bonuses ?? []).length) {
+        delete experience.bonuses;
+        if (filtered.length > 0) experience.bonuses = filtered;
+      }
+    }
+  }
+
+  const masterBonuses = experiences.flatMap((experience) =>
+    (experience.bonuses ?? []).filter(
+      (bonus) => bonus.source === 'master-of-the-craft',
+    ),
+  );
+  if (masterBonuses.length > 0) {
+    const validMaster =
+      (masterBonuses.length === 1 && masterBonuses[0]?.amount === 3) ||
+      (masterBonuses.length === 2 &&
+        masterBonuses.every((bonus) => bonus.amount === 2));
+    if (!validMaster) {
+      errors.push(
+        'Master of the Craft must grant +3 to one Experience or +2 to two Experiences.',
+      );
     }
   }
 
@@ -218,6 +331,7 @@ function normalizeDomainCards(
   catalog: DaggerheartCatalog,
   enabled: PhaseOneCatalog,
   errors: string[],
+  maxDomainLoadout: number,
 ): NormalizedDomainCards {
   let loadoutValue = value.domainLoadoutIds;
   let vaultValue = value.domainVaultIds;
@@ -268,8 +382,8 @@ function normalizeDomainCards(
   } else if (all.length < 2) {
     errors.push('A character must have at least two domain cards.');
   }
-  if (loadout.length > MAX_DOMAIN_LOADOUT) {
-    errors.push(`A loadout can have at most ${MAX_DOMAIN_LOADOUT} domain cards.`);
+  if (loadout.length > maxDomainLoadout) {
+    errors.push(`A loadout can have at most ${maxDomainLoadout} domain cards.`);
   }
 
   for (const cardId of all) {
@@ -297,6 +411,13 @@ function normalizeDomainCards(
     if (classRecord && !fromClass && !fromMulticlass) {
       errors.push(
         `${card.name} does not belong to the chosen class's domains.`,
+      );
+    } else if (
+      loadout.includes(card.id) &&
+      isPassiveDomainCard(card.id)
+    ) {
+      errors.push(
+        `${card.name} is a passive domain card and cannot be placed in your loadout.`,
       );
     } else if (
       classRecord &&
@@ -496,13 +617,17 @@ export function validateCharacterInput(
   value: unknown,
   catalog: DaggerheartCatalog = DAGGERHEART_CATALOG,
   enabled: PhaseOneCatalog = PHASE_ONE_CATALOG,
-  options: { allowAdvanced?: boolean } = {},
+  options: { allowAdvanced?: boolean; maxDomainLoadout?: number } = {},
 ): CharacterInput {
   if (!isRecord(value)) {
     throw new CharacterValidationError(['Character data must be an object.']);
   }
 
   const allowAdvanced = options.allowAdvanced ?? false;
+  const maxDomainLoadout = Math.max(
+    0,
+    options.maxDomainLoadout ?? MAX_DOMAIN_LOADOUT,
+  );
   const errors: string[] = [];
 
   const name = typeof value.name === 'string' ? value.name.trim() : '';
@@ -580,7 +705,8 @@ export function validateCharacterInput(
       progression.pendingLevelUps.length > 0 ||
       progression.traitMarks.length > 0 ||
       progression.subclassRank !== 'foundation' ||
-      progression.multiclass !== null
+      progression.multiclass !== null ||
+      (progression.vitalityBenefits?.length ?? 0) > 0
     ) {
       errors.push('New characters must start at level 1 with foundation progression.');
     }
@@ -589,6 +715,7 @@ export function validateCharacterInput(
     progression.traitMarks = [];
     progression.subclassRank = 'foundation';
     progression.multiclass = null;
+    progression.vitalityBenefits = [];
   } else if (
     progression.multiclass &&
     progression.multiclass.classId === classRecord?.id
@@ -599,6 +726,7 @@ export function validateCharacterInput(
   const traits = normalizeTraits(value.traits, level, allowAdvanced, errors);
   const experiences = normalizeExperiences(
     value.experiences,
+    ancestryId,
     level,
     allowAdvanced,
     errors,
@@ -626,7 +754,18 @@ export function validateCharacterInput(
     catalog,
     enabled,
     errors,
+    maxDomainLoadout,
   );
+  const ownedCardIds = new Set(cards.domainCardIds);
+  const cleanedExperiences = experiences.map((experience) => {
+    const filtered = (experience.bonuses ?? []).filter(
+      (bonus) =>
+        bonus.source !== 'master-of-the-craft' ||
+        ownedCardIds.has(MASTER_OF_THE_CRAFT_CARD_ID),
+    );
+    const { bonuses: _bonuses, ...rest } = experience;
+    return filtered.length > 0 ? { ...rest, bonuses: filtered } : rest;
+  });
   const imageUrl = normalizeImageUrl(value.imageUrl, errors);
 
   if (errors.length > 0) {
@@ -651,7 +790,7 @@ export function validateCharacterInput(
     communityId: communityRecord.id,
     level,
     traits,
-    experiences,
+    experiences: cleanedExperiences,
     domainCardIds: cards.domainCardIds,
     equipment,
     domainLoadoutIds: cards.domainLoadoutIds,
@@ -669,10 +808,18 @@ export function validateCharacterInput(
  * level-up progression are applied automatically. Situational ancestry,
  * community, subclass, and card rules remain text prompts for the table.
  */
+export interface DerivedCharacterSheetDetails extends DerivedCharacterSheet {
+  effects: EquipmentEffects;
+  effectiveTraits: CharacterTraits;
+  spellcastTrait: CharacterTrait | null;
+  rollModifiers: RollModifier[];
+}
+
 export function deriveCharacterSheet(
   input: CharacterInput,
   equippedOverride?: EquippedItems,
-): DerivedCharacterSheet {
+  options: { stressCurrent?: number } = {},
+): DerivedCharacterSheetDetails {
   const classRecord = findClass(input.classId);
   if (!classRecord) {
     throw new Error(`Unknown class id: ${input.classId}`);
@@ -707,12 +854,30 @@ export function deriveCharacterSheet(
   const equipped =
     equippedOverride ?? suggestedEquippedItems(suggestedEquipment);
   const bonuses = progressionStatBonuses(progression, input.level);
-  const equippedStats = deriveEquippedCharacterStats({
+  const proficiency = Math.min(
+    MAX_PROFICIENCY,
+    Math.max(
+      1,
+      input.proficiency ??
+        derivedProficiencyFromProgression(input.level, progression),
+    ),
+  );
+  const sheetStats = deriveCharacterSheetStats({
     startingEvasion: classRecord.startingEvasion,
     level: input.level,
+    proficiency,
     baseTraits: input.traits,
     equipped,
     evasionBonus: bonuses.evasionBonus,
+    subclassId: input.subclassId,
+    ancestryId: input.ancestryId,
+    subclassRank: progression.subclassRank,
+    multiclassSubclassId: progression.multiclass?.subclassId ?? null,
+    domainLoadoutIds,
+    ownedDomainCardIds: domainCardIds,
+    experiences: input.experiences,
+    vitalityBenefits: progression.vitalityBenefits ?? [],
+    stressCurrent: options.stressCurrent,
   });
   const armorName = equipped.armor?.name ?? 'No armor equipped';
 
@@ -721,16 +886,19 @@ export function deriveCharacterSheet(
       name: classRecord.hopeFeature.name,
       source: `Class: ${classRecord.name}`,
       summary: classRecord.hopeFeature.summary,
+      itemId: classRecord.id,
     },
     ...classRecord.classFeatures.map((feature) => ({
       name: feature.name,
       source: `Class: ${classRecord.name}`,
       summary: feature.summary,
+      itemId: classRecord.id,
     })),
     ...subclass.foundationFeatures.map((feature) => ({
       name: feature.name,
       source: `Subclass: ${subclass.name}`,
       summary: feature.summary,
+      itemId: subclass.id,
     })),
   ];
   if (progression.subclassRank !== 'foundation') {
@@ -739,6 +907,7 @@ export function deriveCharacterSheet(
         name: feature.name,
         source: `Subclass Specialization: ${subclass.name}`,
         summary: feature.summary,
+        itemId: subclass.id,
       })),
     );
   }
@@ -748,6 +917,7 @@ export function deriveCharacterSheet(
         name: feature.name,
         source: `Subclass Mastery: ${subclass.name}`,
         summary: feature.summary,
+        itemId: subclass.id,
       })),
     );
   }
@@ -760,6 +930,7 @@ export function deriveCharacterSheet(
           name: feature.name,
           source: `Multiclass: ${mcClass.name}`,
           summary: feature.summary,
+          itemId: mcClass.id,
         })),
       );
     }
@@ -769,6 +940,7 @@ export function deriveCharacterSheet(
           name: feature.name,
           source: `Multiclass Subclass: ${mcSubclass.name}`,
           summary: feature.summary,
+          itemId: mcSubclass.id,
         })),
       );
     }
@@ -778,45 +950,49 @@ export function deriveCharacterSheet(
       name: feature.name,
       source: `Ancestry: ${ancestry.name}`,
       summary: feature.summary,
+      itemId: ancestry.id,
     })),
     ...community.features.map((feature) => ({
       name: feature.name,
       source: `Community: ${community.name}`,
       summary: feature.summary,
+      itemId: community.id,
     })),
   );
 
-  const hpMax = Math.min(MAX_HP, classRecord.startingHp + bonuses.hpBonus);
-  const stressMax = Math.min(MAX_STRESS, 6 + bonuses.stressBonus);
-  const proficiency = Math.min(
-    MAX_PROFICIENCY,
-    Math.max(
-      1,
-      input.proficiency ??
-        derivedProficiencyFromProgression(input.level, progression),
-    ),
+  const hpMax = Math.min(
+    MAX_HP,
+    classRecord.startingHp + bonuses.hpBonus + sheetStats.hpBonus,
+  );
+  const stressMax = Math.min(
+    MAX_STRESS,
+    6 + bonuses.stressBonus + sheetStats.stressBonus,
+  );
+  const stressCurrent = Math.min(
+    stressMax,
+    Math.max(0, options.stressCurrent ?? 0),
   );
 
   return {
     ruleset: classRecord.ruleset,
     level: input.level,
     tier: tierForLevel(input.level),
-    evasion: equippedStats.evasion,
-    damageThresholds: equippedStats.damageThresholds,
+    evasion: sheetStats.evasion,
+    damageThresholds: sheetStats.damageThresholds,
     proficiency,
     hp: { current: hpMax, max: hpMax },
-    stress: { current: 0, max: stressMax },
+    stress: { current: stressCurrent, max: stressMax },
     hope: {
       current: 2,
       max: MAX_HOPE,
     },
     armor: {
-      current: equippedStats.armorScore,
-      max: equippedStats.armorScore,
+      current: sheetStats.armorScore,
+      max: sheetStats.armorScore,
       name: armorName,
     },
     traits: { ...input.traits },
-    experiences: input.experiences.map((experience) => ({ ...experience })),
+    experiences: cloneExperiences(input.experiences),
     equipment: equippedOverride
       ? equipmentNamesFromEquipped(equipped)
       : suggestedEquipment,
@@ -826,6 +1002,10 @@ export function deriveCharacterSheet(
     progression,
     pendingLevelUps: [...progression.pendingLevelUps],
     features,
+    effects: sheetStats.effects,
+    effectiveTraits: sheetStats.effectiveTraits,
+    spellcastTrait: sheetStats.spellcastTrait,
+    rollModifiers: sheetStats.rollModifiers,
   };
 }
 

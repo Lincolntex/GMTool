@@ -188,7 +188,7 @@ async function checkCrudAndValidation(): Promise<void> {
     assert.equal(updated.imageUrl, null);
     // Equipped inventory equipment stays with the character across class edits.
     assert.equal(updated.evasion, 10);
-    assert.deepEqual(updated.damageThresholds, { major: 6, severe: 12 });
+    assert.deepEqual(updated.damageThresholds, { major: 7, severe: 13 });
     assert.deepEqual(updated.hp, { current: 7, max: 7 });
     assert.equal(updated.armor.name, 'Gambeson Armor');
     assert.equal(updated.equippedItems.primaryWeapon?.catalogItemId, 'weapon:rapier');
@@ -205,7 +205,7 @@ async function checkCrudAndValidation(): Promise<void> {
       5,
     );
     assert.ok(stressEdited);
-    assert.deepEqual(stressEdited.stress, { current: 5, max: 6 });
+    assert.deepEqual(stressEdited.stress, { current: 5, max: 7 });
     const hopeEdited = await updateCharacterVitals(campaign.id, created.id, 'hope', 1);
     assert.ok(hopeEdited);
     assert.deepEqual(hopeEdited.hope, { current: 1, max: 6 });
@@ -230,7 +230,7 @@ async function checkCrudAndValidation(): Promise<void> {
     );
     assert.ok(preserved);
     assert.deepEqual(preserved.hp, { current: 4, max: 7 });
-    assert.deepEqual(preserved.stress, { current: 5, max: 6 });
+    assert.deepEqual(preserved.stress, { current: 5, max: 7 });
     assert.deepEqual(preserved.hope, { current: 1, max: 6 });
     assert.equal(preserved.armor.current, 2);
     assert.equal(preserved.armor.max, 3);

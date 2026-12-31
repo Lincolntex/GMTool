@@ -15,6 +15,7 @@ import {
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
 import type { PublicRoom, Role, TokenInfo } from '../../shared/types';
+import type { DomainCardChoiceInput } from '../../shared/daggerheart';
 import type { CharacterVitalKey } from '../../shared/daggerheart/types';
 import { gmTokenShape } from '../../shared/shapes';
 import { useMainPopoutBridge } from '../hooks/useDrawerPopoutBridge';
@@ -683,6 +684,26 @@ export function SessionDrawers({
     await api(path, init);
   }
 
+  async function saveDomainCardChoice(
+    characterId: string,
+    payload: DomainCardChoiceInput,
+  ): Promise<void> {
+    const path = `/api/rooms/${room.id}/characters/${characterId}/domain-card-choices`;
+    const init: RequestInit = {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    };
+    if (role === 'player') {
+      if (!participantToken) {
+        throw new Error('Join the session before changing domain card choices.');
+      }
+      await participantApi(participantToken, path, init);
+      return;
+    }
+    await api(path, init);
+  }
+
   return (
     <>
       {!popout ? (
@@ -1298,6 +1319,12 @@ export function SessionDrawers({
                             selfSheet.character!.id,
                             cardId,
                             direction,
+                          )
+                        }
+                        onSaveCardChoice={(payload) =>
+                          saveDomainCardChoice(
+                            selfSheet.character!.id,
+                            payload,
                           )
                         }
                       />

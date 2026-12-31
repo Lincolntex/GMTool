@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   DAGGERHEART_CATALOG,
-  MAX_DOMAIN_LOADOUT,
+  EXPERIENCE_BONUS_SOURCE_LABELS,
+  activeExperienceBonuses,
   deriveCharacterSheet,
   deriveEquipmentEffects,
+  effectiveExperienceModifier,
+  isPassiveDomainCard,
+  maxDomainLoadoutForEquipped,
   tierForLevel,
 } from '../../shared/daggerheart';
 import type {
@@ -25,7 +29,11 @@ import {
   EquipmentStats,
   ProficiencyTracker,
 } from './EquipmentStats';
-import { StatModifierIcons } from './ModifierIcon';
+import {
+  ModifierIcon,
+  SourceModifierIcons,
+  StatModifierIcons,
+} from './ModifierIcon';
 
 interface CharacterSheetProps {
   character: CampaignCharacter;
@@ -238,15 +246,18 @@ export function CharacterSheet({
 }: CharacterSheetProps) {
   const derived = useMemo(() => {
     try {
-      return deriveCharacterSheet(characterToInput(character));
+      return deriveCharacterSheet(characterToInput(character), undefined, {
+        stressCurrent: character.stress.current,
+      });
     } catch {
       return null;
     }
   }, [character]);
   const equipmentEffects = useMemo(
-    () => deriveEquipmentEffects(character.equippedItems),
-    [character.equippedItems],
+    () => derived?.effects ?? deriveEquipmentEffects(character.equippedItems),
+    [derived, character.equippedItems],
   );
+  const maxLoadout = maxDomainLoadoutForEquipped(character.equippedItems);
 
   const [pendingVitals, setPendingVitals] = useState<
     Partial<Record<CharacterVitalKey, number>>
@@ -402,6 +413,13 @@ export function CharacterSheet({
                   effects={equipmentEffects}
                   stats={['armorScore']}
                 />
+              ) : track.stat === 'hp' ? (
+                <StatModifierIcons effects={equipmentEffects} stats={['hp']} />
+              ) : track.stat === 'stress' ? (
+                <StatModifierIcons
+                  effects={equipmentEffects}
+                  stats={['stress']}
+                />
               ) : undefined
             }
             onUpdate={onUpdateVital ? handleUpdateVital : undefined}
@@ -420,6 +438,7 @@ export function CharacterSheet({
         <div className="trait-grid">
           {CHARACTER_TRAIT_ORDER.map((trait) => {
             const effectiveTrait =
+              derived?.effectiveTraits[trait] ??
               character.traits[trait] + (equipmentEffects.traits[trait] ?? 0);
             return (
               <div className="trait" key={trait}>
@@ -453,6 +472,20 @@ export function CharacterSheet({
             );
           })}
         </div>
+        <p className="muted small sheet-spellcast">
+          <strong>Spellcast trait:</strong>{' '}
+          {derived?.spellcastTrait ? (
+            <>
+              {TRAIT_LABELS[derived.spellcastTrait]} (
+              {(derived.effectiveTraits[derived.spellcastTrait] ?? 0) >= 0
+                ? '+'
+                : ''}
+              {derived.effectiveTraits[derived.spellcastTrait] ?? 0})
+            </>
+          ) : (
+            'None'
+          )}
+        </p>
       </section>
 
       <section className="sheet-section">
@@ -461,15 +494,46 @@ export function CharacterSheet({
           <p className="muted small">No experiences recorded.</p>
         ) : (
           <ul className="sheet-list">
-            {character.experiences.map((experience) => (
-              <li key={`${experience.name}-${experience.modifier}`}>
-                <span>{experience.name}</span>
-                <span className="sheet-list-meta">
-                  {experience.modifier >= 0 ? '+' : ''}
-                  {experience.modifier}
-                </span>
-              </li>
-            ))}
+            {character.experiences.map((experience, index) => {
+              const bonusContext = {
+                ancestryId: character.ancestryId,
+                ownedDomainCardIds: Array.from(
+                  new Set([
+                    ...character.domainLoadoutIds,
+                    ...character.domainVaultIds,
+                    ...character.domainCardIds,
+                  ]),
+                ),
+              };
+              const bonuses = activeExperienceBonuses(
+                experience,
+                bonusContext,
+              );
+              const effective = effectiveExperienceModifier(
+                experience,
+                bonusContext,
+              );
+              return (
+                <li key={`${experience.name}-${index}`}>
+                  <span className="sheet-experience-name">
+                    {experience.name}
+                    {bonuses.map((bonus) => (
+                      <ModifierIcon
+                        key={bonus.source}
+                        icon="star"
+                        tone="buff"
+                        size={11}
+                        label={`${EXPERIENCE_BONUS_SOURCE_LABELS[bonus.source]}: +${bonus.amount}`}
+                      />
+                    ))}
+                  </span>
+                  <span className="sheet-list-meta">
+                    {effective >= 0 ? '+' : ''}
+                    {effective}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -483,13 +547,45 @@ export function CharacterSheet({
         />
       </section>
 
+      {derived && derived.rollModifiers.length > 0 ? (
+        <section className="sheet-section">
+          <h4 className="sheet-heading">Roll modifiers</h4>
+          <p className="muted small">
+            Read-only values from current choices and equipment. Roll totals,
+            damage, and Stress are still tracked manually.
+          </p>
+          <ul className="sheet-list roll-modifier-list">
+            {derived.rollModifiers.map((modifier) => (
+              <li key={modifier.id}>
+                <span>
+                  {modifier.label}
+                  {modifier.note ? ` (${modifier.note})` : ''}
+                </span>
+                <span className="sheet-list-meta">
+                  {modifier.value >= 0 ? '+' : ''}
+                  {modifier.value}{' '}
+                  <small className="muted">{modifier.source}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {derived && derived.features.length > 0 ? (
         <section className="sheet-section">
           <h4 className="sheet-heading">Features</h4>
           <ul className="sheet-features">
             {derived.features.map((feature) => (
               <li key={`${feature.source}-${feature.name}`}>
-                <strong>{feature.name}</strong>
+                <strong>
+                  {feature.name}{' '}
+                  <SourceModifierIcons
+                    effects={equipmentEffects}
+                    itemId={feature.itemId}
+                    feature={feature.name}
+                  />
+                </strong>
                 <span className="sheet-feature-source">{feature.source}</span>
                 <p className="muted small">{feature.summary}</p>
               </li>
@@ -501,7 +597,7 @@ export function CharacterSheet({
       <section className="sheet-section">
         <div className="sheet-heading-row">
           <h4 className="sheet-heading">
-            Domain cards · Loadout {loadoutCards.length}/{MAX_DOMAIN_LOADOUT}
+            Domain cards · Loadout {loadoutCards.length}/{maxLoadout}
           </h4>
           {onOpenDomainCards ? (
             <button
@@ -531,6 +627,10 @@ export function CharacterSheet({
                   <li key={card.id}>
                     <span>
                       {card.name}{' '}
+                      <SourceModifierIcons
+                        effects={equipmentEffects}
+                        itemId={card.id}
+                      />{' '}
                       <small className="muted">
                         level {card.level} · {card.recallCost} recall
                       </small>
@@ -565,15 +665,21 @@ export function CharacterSheet({
                 <h5 className="sheet-subheading">Vault</h5>
                 <ul className="sheet-list domain-card-sheet-list">
                   {vaultCards.map((card) => {
-                    const full =
-                      loadoutCards.length >= MAX_DOMAIN_LOADOUT;
-                    const recallText = restActive
-                      ? 'Recall free'
-                      : `Recall (${card.recallCost} Stress)`;
+                    const full = loadoutCards.length >= maxLoadout;
+                    const passive = isPassiveDomainCard(card.id);
+                    const recallText = passive
+                      ? 'Passive'
+                      : restActive
+                        ? 'Recall free'
+                        : `Recall (${card.recallCost} Stress)`;
                     return (
                       <li key={card.id}>
                         <span>
                           {card.name}{' '}
+                          <SourceModifierIcons
+                            effects={equipmentEffects}
+                            itemId={card.id}
+                          />{' '}
                           <small className="muted">
                             level {card.level} · {card.recallCost} recall
                           </small>
@@ -582,11 +688,13 @@ export function CharacterSheet({
                           <button
                             className="button ghost small"
                             type="button"
-                            disabled={domainBusyId === card.id || full}
+                            disabled={domainBusyId === card.id || full || passive}
                             title={
-                              full
-                                ? 'Loadout is full. Move a card to your vault first.'
-                                : undefined
+                              passive
+                                ? 'This is a passive domain card and cannot be equipped.'
+                                : full
+                                  ? 'Loadout is full. Move a card to your vault first.'
+                                  : undefined
                             }
                             onClick={() =>
                               void handleMoveDomainCard(card.id, 'to-loadout')

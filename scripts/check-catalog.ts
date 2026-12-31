@@ -54,7 +54,7 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     armor: 3,
     armorName: 'Leather Armor',
     majorThreshold: 7,
-    severeThreshold: 14,
+    severeThreshold: 17,
     ruleset: 'hope-and-fear',
     primaryWeapon: 'Quarterstaff',
     secondaryWeapon: null,
@@ -75,8 +75,8 @@ const EXPECTED_SHEETS: Record<string, ExpectedSheet> = {
     hp: 7,
     armor: 4,
     armorName: 'Chainmail Armor',
-    majorThreshold: 8,
-    severeThreshold: 16,
+    majorThreshold: 9,
+    severeThreshold: 17,
     ruleset: 'core',
     primaryWeapon: 'Battleaxe',
     secondaryWeapon: null,
@@ -269,7 +269,7 @@ function checkDerivation(): void {
     );
     assert.deepEqual(
       sheet.stress,
-      { current: 0, max: 6 },
+      { current: 0, max: 7 },
       `${classId} Stress`,
     );
     assert.deepEqual(

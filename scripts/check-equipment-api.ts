@@ -129,7 +129,7 @@ function checkSharedDerivations(): void {
     equipmentFeatureInfo('Flexible: +1 to Evasion.')?.automated,
     true,
   );
-  assert.equal(equipmentFeatureInfo('Enchanted: Add your Spellcast trait.')?.automated, false);
+  assert.equal(equipmentFeatureInfo('Enchanted: Add your Spellcast trait.')?.automated, true);
   assert.equal(equipmentFeatureInfo('Enchanted: Add your Spellcast trait.')?.icon, 'star');
   assert.equal(equipmentFeatureInfo('Reliable: +1 to attack rolls')?.icon, 'thumbs-up');
   assert.equal(equipmentFeatureInfo('Quick: mark Stress')?.automated, false);
@@ -364,11 +364,12 @@ function checkSharedDerivations(): void {
       `${armor.name} evasion modifier matches catalog`,
     );
     assert.equal(stats.armorScore, armor.baseScore, `${armor.name} armor score`);
+    const attunedTierBonus = armor.feature?.startsWith('Attuned:') ? 1 : 0;
     assert.deepEqual(
       stats.damageThresholds,
       {
-        major: armor.majorThreshold + 1,
-        severe: armor.severeThreshold + 1,
+        major: armor.majorThreshold + 1 + attunedTierBonus,
+        severe: armor.severeThreshold + 1 + attunedTierBonus,
       },
       `${armor.name} thresholds`,
     );
@@ -1000,10 +1001,10 @@ async function main(): Promise<void> {
       assert.equal(combatChar?.stress.current, 2);
       await unequipInventoryItem(room, longsword.id, aliceActor);
 
-      await updateCharacterVitals(campaign.id, bard.id, 'stress', 5);
+      await updateCharacterVitals(campaign.id, bard.id, 'stress', 6);
       await equipInventoryItem(room, longsword.id, aliceActor);
       combatChar = await getCampaignCharacter(campaign.id, bard.id);
-      assert.equal(combatChar?.stress.current, 6);
+      assert.equal(combatChar?.stress.current, 7);
       await unequipInventoryItem(room, longsword.id, aliceActor);
       await expectEquipmentError(
         () => equipInventoryItem(room, rapier.id, aliceActor),
@@ -1011,7 +1012,7 @@ async function main(): Promise<void> {
         PANICKING_ERROR,
       );
       combatChar = await getCampaignCharacter(campaign.id, bard.id);
-      assert.equal(combatChar?.stress.current, 6);
+      assert.equal(combatChar?.stress.current, 7);
       assert.equal(combatChar?.equippedItems.primaryWeapon, null);
 
       await updateCharacterVitals(campaign.id, bard.id, 'stress', 0);

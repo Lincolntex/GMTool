@@ -1,12 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   DAGGERHEART_CATALOG,
-  MAX_DOMAIN_LOADOUT,
+  deriveCharacterSheet,
+  isPassiveDomainCard,
+  maxDomainLoadoutForEquipped,
+  type DomainCardChoiceInput,
 } from '../../shared/daggerheart';
 import type {
   CampaignCharacter,
   DaggerheartDomainCard,
 } from '../../shared/daggerheart/types';
+import { characterToInput } from '../lib/characters';
+import { DomainCardChoiceControls } from './DomainCardChoiceControls';
+import { SourceModifierIcons } from './ModifierIcon';
 
 interface CharacterDomainCardsProps {
   character: CampaignCharacter;
@@ -15,13 +21,20 @@ interface CharacterDomainCardsProps {
     cardId: string,
     direction: 'to-loadout' | 'to-vault',
   ) => Promise<void>;
+  onSaveCardChoice?: (payload: DomainCardChoiceInput) => Promise<void>;
 }
 
 function DomainCardTile({
   card,
+  character,
+  effects,
+  onSaveChoice,
   action,
 }: {
   card: DaggerheartDomainCard;
+  character: CampaignCharacter;
+  effects?: ReturnType<typeof deriveCharacterSheet>['effects'];
+  onSaveChoice?: (payload: DomainCardChoiceInput) => Promise<void>;
   action?: ReactNode;
 }) {
   const domain = DAGGERHEART_CATALOG.domains.find(
@@ -30,13 +43,21 @@ function DomainCardTile({
   return (
     <article className="domain-card-tile">
       <header className="domain-card-head">
-        <strong>{card.name}</strong>
+        <strong>
+          {card.name}{' '}
+          <SourceModifierIcons effects={effects} itemId={card.id} />
+        </strong>
         <span className="badge">{card.recallCost} recall</span>
       </header>
       <span className="domain-card-meta">
         {domain?.name} · {card.type} · level {card.level}
       </span>
       <p className="muted small domain-card-rules">{card.rulesText}</p>
+      <DomainCardChoiceControls
+        card={card}
+        character={character}
+        onSaveChoice={onSaveChoice}
+      />
       {action ? <div className="domain-card-actions">{action}</div> : null}
     </article>
   );
@@ -46,9 +67,20 @@ export function CharacterDomainCards({
   character,
   restActive = false,
   onMoveDomainCard,
+  onSaveCardChoice,
 }: CharacterDomainCardsProps) {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const maxLoadout = maxDomainLoadoutForEquipped(character.equippedItems);
+  const effects = useMemo(() => {
+    try {
+      return deriveCharacterSheet(characterToInput(character), undefined, {
+        stressCurrent: character.stress.current,
+      }).effects;
+    } catch {
+      return undefined;
+    }
+  }, [character]);
 
   useEffect(() => {
     setError(null);
@@ -95,7 +127,7 @@ export function CharacterDomainCards({
   const groups = [
     {
       key: 'loadout',
-      title: `Loadout (${loadoutCards.length}/${MAX_DOMAIN_LOADOUT})`,
+      title: `Loadout (${loadoutCards.length}/${maxLoadout})`,
       cards: loadoutCards,
       action: (card: DaggerheartDomainCard) =>
         onMoveDomainCard ? (
@@ -115,7 +147,10 @@ export function CharacterDomainCards({
       cards: vaultCards,
       action: (card: DaggerheartDomainCard) => {
         if (!onMoveDomainCard) return null;
-        const full = loadoutCards.length >= MAX_DOMAIN_LOADOUT;
+        if (isPassiveDomainCard(card.id)) {
+          return <span className="badge">Passive card</span>;
+        }
+        const full = loadoutCards.length >= maxLoadout;
         return (
           <button
             className="button ghost small"
@@ -164,6 +199,9 @@ export function CharacterDomainCards({
                 <DomainCardTile
                   key={card.id}
                   card={card}
+                  character={character}
+                  effects={effects}
+                  onSaveChoice={onSaveCardChoice}
                   action={group.action(card)}
                 />
               ))}

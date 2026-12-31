@@ -10,12 +10,14 @@ import type { Socket } from 'socket.io-client';
 import {
   ADVANCEMENT_LABELS,
   DAGGERHEART_CATALOG,
-  MAX_DOMAIN_LOADOUT,
   MAX_EXPERIENCES,
   MAX_PROFICIENCY,
   PROGRESSION_TRAIT_KEYS,
   advancementSlotStates,
+  cloneExperiences,
   createDefaultLevelUpDraft,
+  isPassiveDomainCard,
+  maxDomainLoadoutForEquipped,
   effectiveTraitMarksForLevel,
   resolveLevelUp,
   tierAchievementForLevel,
@@ -62,7 +64,7 @@ function stateFromCharacter(character: CampaignCharacter): LevelUpState {
     level: character.level,
     proficiency: character.proficiency,
     traits: { ...character.traits },
-    experiences: character.experiences.map((experience) => ({ ...experience })),
+    experiences: cloneExperiences(character.experiences),
     domainLoadoutIds: [...character.domainLoadoutIds],
     domainVaultIds: [...character.domainVaultIds],
     progression: character.progression,
@@ -140,6 +142,10 @@ export function LevelUpDialog({
   );
   const targetLevel = stateInfo?.targetLevel ?? 0;
   const initialLevel = targetLevel || character.level + 1;
+  const maxDomainLoadout = useMemo(
+    () => maxDomainLoadoutForEquipped(current.equippedItems),
+    [current.equippedItems],
+  );
   const [draft, setDraft] = useState<LevelUpDraft>(() =>
     createDefaultLevelUpDraft(initialLevel),
   );
@@ -426,6 +432,7 @@ export function LevelUpDialog({
   };
   const preview = resolveLevelUp(currentState, previewChoices, {
     completedBy: role === 'gm' ? 'gm' : 'player',
+    maxDomainLoadout,
   });
 
   function addSimpleChoice(kind: AdvancementKind, tier: 2 | 3 | 4): void {
@@ -715,7 +722,7 @@ export function LevelUpDialog({
               {existingMulticlass || draftMulticlass
                 ? ' (or your multiclass domain at half your level, rounded up)'
                 : ''}
-              . Your loadout can hold {MAX_DOMAIN_LOADOUT} cards. Acquired
+              . Your loadout can hold {maxDomainLoadout} cards. Acquired
               cards are greyed out. You can also exchange one previously
               acquired card for another card of the same level or lower.
             </p>
@@ -729,7 +736,14 @@ export function LevelUpDialog({
             <DomainCardPicker
               cards={accessibleCards({ includeDraftMulticlass: true })}
               selectedCardId={draft.acquiredCardId}
-              onSelect={(cardId) => updateDraft({ acquiredCardId: cardId })}
+              onSelect={(cardId) =>
+                updateDraft({
+                  acquiredCardId: cardId,
+                  ...(isPassiveDomainCard(cardId)
+                    ? { acquiredCardLocation: 'vault' as const }
+                    : {}),
+                })
+              }
               acquiredCardIds={[
                 ...acquiredBefore,
                 ...domainAdvancementCardIds,
@@ -747,12 +761,24 @@ export function LevelUpDialog({
                   })
                 }
               >
-                <option value="loadout">Loadout</option>
+                <option
+                  value="loadout"
+                  disabled={isPassiveDomainCard(draft.acquiredCardId)}
+                >
+                  Loadout
+                </option>
                 <option value="vault">Vault</option>
               </select>
             </label>
+            {draft.acquiredCardId &&
+            isPassiveDomainCard(draft.acquiredCardId) ? (
+              <p className="notice warning small">
+                This is a passive domain card. It stays in your vault and its
+                choices can be managed from the Domain cards drawer.
+              </p>
+            ) : null}
             {draft.acquiredCardLocation === 'loadout' &&
-            current.domainLoadoutIds.length >= MAX_DOMAIN_LOADOUT ? (
+            current.domainLoadoutIds.length >= maxDomainLoadout ? (
               <p className="notice warning small">
                 Your loadout is full. This card will be moved to your vault
                 instead at no cost.
@@ -1103,6 +1129,9 @@ export function LevelUpDialog({
                                     domainDraft: {
                                       ...draft.domainDraft,
                                       cardId,
+                                      ...(isPassiveDomainCard(cardId)
+                                        ? { location: 'vault' as const }
+                                        : {}),
                                     },
                                   })
                                 }
@@ -1130,9 +1159,21 @@ export function LevelUpDialog({
                                   }
                                 >
                                   <option value="vault">Vault</option>
-                                  <option value="loadout">Loadout</option>
+                                  <option
+                                    value="loadout"
+                                    disabled={isPassiveDomainCard(
+                                      draft.domainDraft.cardId,
+                                    )}
+                                  >
+                                    Loadout
+                                  </option>
                                 </select>
                               </label>
+                              {isPassiveDomainCard(draft.domainDraft.cardId) ? (
+                                <p className="notice warning small">
+                                  This passive card stays in your vault.
+                                </p>
+                              ) : null}
                               <button
                                 className="button primary small"
                                 type="button"
@@ -1347,7 +1388,7 @@ export function LevelUpDialog({
                 <p className="muted small">
                   Loadout after level-up:{' '}
                   {preview.state.domainLoadoutIds.length} /{' '}
-                  {MAX_DOMAIN_LOADOUT} cards. Current Hit Points and Stress are
+                  {maxDomainLoadout} cards. Current Hit Points and Stress are
                   unchanged.
                 </p>
               </div>

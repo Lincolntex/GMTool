@@ -4153,7 +4153,7 @@ export const DAGGERHEART_ARMOR: DaggerheartArmor[] = [
     "baseScore": 4,
     "majorThreshold": 9,
     "severeThreshold": 20,
-    "evasionModifier": 0,
+    "evasionModifier": 1,
     "feature": "Wall-Crawling: +1 Evasion; you can walk on walls as easily as on the ground."
   },
   {
@@ -4428,7 +4428,7 @@ export const DAGGERHEART_ARMOR: DaggerheartArmor[] = [
     "baseScore": 5,
     "majorThreshold": 11,
     "severeThreshold": 27,
-    "evasionModifier": 0,
+    "evasionModifier": 2,
     "feature": "Vigilant: +2 to Evasion"
   },
   {
@@ -4703,7 +4703,7 @@ export const DAGGERHEART_ARMOR: DaggerheartArmor[] = [
     "baseScore": 8,
     "majorThreshold": 18,
     "severeThreshold": 48,
-    "evasionModifier": 0,
+    "evasionModifier": -1,
     "feature": "Difficult: -1 to all character traits and Evasion"
   }
 ];

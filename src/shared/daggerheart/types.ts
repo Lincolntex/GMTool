@@ -21,10 +21,21 @@ export interface CharacterTraits {
   knowledge: number;
 }
 
+export type ExperienceBonusSource = 'purposeful-design' | 'master-of-the-craft';
+
+export interface CharacterExperienceBonus {
+  source: ExperienceBonusSource;
+  amount: number;
+}
+
 export interface CharacterExperience {
   name: string;
   modifier: number;
+  /** Permanent source bonuses stored on the Experience itself. */
+  bonuses?: CharacterExperienceBonus[];
 }
+
+export type VitalityBenefit = 'hp' | 'stress' | 'thresholds';
 
 export interface CharacterEquipment {
   primaryWeapon: string;
@@ -107,6 +118,7 @@ export interface CharacterFeature {
   name: string;
   source: string;
   summary: string;
+  itemId?: string;
 }
 
 export interface CharacterDamageThresholds {
@@ -173,6 +185,8 @@ export interface CharacterProgression {
   subclassRank: SubclassRank;
   multiclass: CharacterMulticlass | null;
   pendingLevelUps: number[];
+  /** Chosen permanent benefits for the passive Vitality domain card. */
+  vitalityBenefits?: VitalityBenefit[];
 }
 
 /** Fields the creator and server accept when creating or editing a character. */

@@ -5,7 +5,10 @@ import {
   isValidCharacterImageUrl,
   validateCharacterInput,
 } from '../src/shared/daggerheart/derive';
-import { emptyEquippedItems } from '../src/shared/daggerheart/equipment';
+import {
+  emptyEquippedItems,
+  maxDomainLoadoutForEquipped,
+} from '../src/shared/daggerheart/equipment';
 import {
   cloneProgression,
   createDefaultProgression,
@@ -33,6 +36,10 @@ import {
   loadEquippedItemsForCampaign,
   loadEquippedItemsForCharacter,
 } from './equipment';
+import {
+  deriveCharacterSheetFromRow,
+  derivedColumnsFromSheet,
+} from './characterDerive';
 
 export const MAX_CHARACTERS_PER_CAMPAIGN = 100;
 
@@ -68,6 +75,7 @@ function storedProgression(
     traitMarks: progression.traitMarks ?? [],
     records: progression.records ?? [],
     pendingLevelUps: progression.pendingLevelUps ?? [],
+    vitalityBenefits: progression.vitalityBenefits ?? [],
   };
 }
 
@@ -206,8 +214,9 @@ function characterValues(
   campaignId: string,
   input: CharacterInput,
   equippedOverride?: EquippedItems,
+  options: { stressCurrent?: number } = {},
 ) {
-  const sheet = deriveCharacterSheet(input, equippedOverride);
+  const sheet = deriveCharacterSheet(input, equippedOverride, options);
 
   return {
     campaignId,
@@ -370,9 +379,11 @@ export async function updateCampaignCharacter(
 ): Promise<CampaignCharacter | null> {
   const existing = await findCharacterRow(campaignId, characterId);
   if (!existing) return null;
+  const existingEquipped = await loadEquippedItemsForCharacter(characterId);
 
   const normalized = validateCharacterInput(input, undefined, undefined, {
     allowAdvanced: true,
+    maxDomainLoadout: maxDomainLoadoutForEquipped(existingEquipped),
   });
   const nextProgression = cloneProgression(
     normalized.progression ?? createDefaultProgression(),
@@ -381,8 +392,16 @@ export async function updateCampaignCharacter(
     (level) => level > normalized.level,
   );
   normalized.progression = nextProgression;
-  const existingEquipped = await loadEquippedItemsForCharacter(characterId);
-  const values = characterValues(campaignId, normalized, existingEquipped);
+  const provisional = deriveCharacterSheet(normalized, existingEquipped);
+  const preservedStress = preservedVitalCurrent(
+    existing.stressCurrent,
+    existing.stressMax,
+    provisional.stress.max,
+    0,
+  );
+  const values = characterValues(campaignId, normalized, existingEquipped, {
+    stressCurrent: preservedStress,
+  });
   // Unrelated character edits must not erase in-play vital tracker changes.
   // When a change alters the maximum (class or armor), start that vital fresh.
   values.hpCurrent = preservedVitalCurrent(
@@ -473,6 +492,7 @@ export async function updateCharacterVitals(
   }
 
   const now = new Date();
+  let equippedItems = emptyEquippedItems();
   const updated = await db.transaction(async (tx) => {
     const vitalValues =
       vital === 'hp'
@@ -483,10 +503,17 @@ export async function updateCharacterVitals(
             ? { hopeCurrent: value }
             : { armorCurrent: value };
 
+    equippedItems = await loadEquippedItemsForCharacter(characterId, tx);
+    const nextRow = { ...existing, ...vitalValues };
+    const sheet = deriveCharacterSheetFromRow(nextRow, equippedItems, {
+      stressCurrent: nextRow.stressCurrent,
+    });
+
     const [row] = await tx
       .update(campaignCharacters)
       .set({
         ...vitalValues,
+        ...derivedColumnsFromSheet(sheet),
         updatedAt: now,
       })
       .where(
@@ -508,7 +535,6 @@ export async function updateCharacterVitals(
   });
 
   if (!updated) return null;
-  const equippedItems = await loadEquippedItemsForCharacter(characterId);
   return mapCharacter(updated, equippedItems);
 }
 

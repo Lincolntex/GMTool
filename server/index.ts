@@ -50,6 +50,7 @@ import {
   EquipmentServiceError,
   equipInventoryItem,
   initializePendingCharacterEquipment,
+  resyncAllCharacterDerivedStats,
   syncEquippedCharacterState,
   unequipInventoryItem,
 } from './equipment';
@@ -77,6 +78,7 @@ import {
   LevelUpServiceError,
   completeCharacterLevelUp,
   moveCharacterDomainCard,
+  setCharacterDomainCardChoice,
   triggerPartyLevelUp,
 } from './levelUp';
 import {
@@ -885,6 +887,54 @@ app.put(
   }),
 );
 
+app.put(
+  '/api/rooms/:id/characters/:characterId/domain-card-choices',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const character = await getRoomCharacter(room, req.params.characterId);
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    if (!gmReader && participant?.character?.id !== character.id) {
+      res.status(403).json({
+        error: "You can only manage your own character's domain card choices.",
+      });
+      return;
+    }
+    try {
+      const updated = await setCharacterDomainCardChoice(
+        room,
+        character.id,
+        req.body,
+        {
+          gm: gmReader,
+          characterId: participant?.character?.id ?? null,
+        },
+      );
+      if (!updated) {
+        res.status(404).json({ error: 'Character not found.' });
+        return;
+      }
+      io.to(room.id).emit('characters:changed', {
+        characterId: updated.id,
+        reason: 'domain-card-choice-updated',
+      });
+      res.json({ character: updated });
+    } catch (error) {
+      if (error instanceof LevelUpServiceError) {
+        res.status(error.status).json({
+          error: error.message,
+          errors: error.errors,
+        });
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
 app.get(
   '/api/rooms/:id/inventory',
   requireParticipantOrGm,
@@ -1268,6 +1318,7 @@ async function start(): Promise<void> {
   validateDaggerheartCatalog();
   await runMigrations();
   await initializePendingCharacterEquipment();
+  await resyncAllCharacterDerivedStats();
   await hydrateActiveRoom();
 
   httpServer.listen(PORT, () => {

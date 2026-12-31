@@ -1,4 +1,12 @@
 import { findCard, findClass, findSubclass } from './catalog';
+import {
+  MASTER_OF_THE_CRAFT_CARD_ID,
+  VITALITY_BENEFIT_OPTIONS,
+  VITALITY_CARD_ID,
+  cloneExperiences,
+  isPassiveDomainCard,
+  stripExperienceBonusSource,
+} from './choices';
 import type {
   AdvancementChoice,
   AdvancementKind,
@@ -148,6 +156,7 @@ export function createDefaultProgression(): CharacterProgression {
     subclassRank: 'foundation',
     multiclass: null,
     pendingLevelUps: [],
+    vitalityBenefits: [],
   };
 }
 
@@ -175,6 +184,7 @@ export function cloneProgression(
       ? { ...progression.multiclass }
       : null,
     pendingLevelUps: [...progression.pendingLevelUps],
+    vitalityBenefits: [...(progression.vitalityBenefits ?? [])],
   };
 }
 
@@ -569,8 +579,16 @@ function cardAccessible(
 export function resolveLevelUp(
   current: LevelUpState,
   rawChoices: unknown,
-  options: { completedBy?: 'player' | 'gm'; completedAt?: number } = {},
+  options: {
+    completedBy?: 'player' | 'gm';
+    completedAt?: number;
+    maxDomainLoadout?: number;
+  } = {},
 ): LevelUpResolution {
+  const maxDomainLoadout = Math.max(
+    0,
+    options.maxDomainLoadout ?? MAX_DOMAIN_LOADOUT,
+  );
   const errors: string[] = [];
   const choices: LevelUpChoicesInput | null =
     isRecord(rawChoices) ? (rawChoices as unknown as LevelUpChoicesInput) : null;
@@ -630,8 +648,8 @@ export function resolveLevelUp(
   }
 
   const workingTraits: CharacterTraits = { ...current.traits };
-  const workingExperiences: CharacterExperience[] = current.experiences.map(
-    (experience) => ({ ...experience }),
+  const workingExperiences: CharacterExperience[] = cloneExperiences(
+    current.experiences,
   );
   if (achievement.newExperience && newExperienceName) {
     workingExperiences.push({ name: newExperienceName, modifier: 2 });
@@ -1126,7 +1144,11 @@ export function resolveLevelUp(
       finalLoadout = finalLoadout.filter(
         (id) => id !== exchange.removedCardId,
       );
-      finalLoadout.push(exchange.addedCardId);
+      if (isPassiveDomainCard(exchange.addedCardId)) {
+        finalVault.push(exchange.addedCardId);
+      } else {
+        finalLoadout.push(exchange.addedCardId);
+      }
     } else {
       finalVault = finalVault.filter((id) => id !== exchange.removedCardId);
       finalVault.push(exchange.addedCardId);
@@ -1148,10 +1170,11 @@ export function resolveLevelUp(
     let actualLocation = placement.location;
     if (
       actualLocation === 'loadout' &&
-      finalLoadout.length >= MAX_DOMAIN_LOADOUT
+      (finalLoadout.length >= maxDomainLoadout ||
+        isPassiveDomainCard(placement.cardId))
     ) {
-      // A full loadout never blocks a new domain card: the overflow card
-      // simply enters the vault for free.
+      // A full loadout or a passive card never blocks acquisition: the
+      // overflow or passive card simply enters the vault.
       actualLocation = 'vault';
     }
     if (actualLocation === 'loadout') {
@@ -1169,9 +1192,9 @@ export function resolveLevelUp(
     }
   }
 
-  if (finalLoadout.length > MAX_DOMAIN_LOADOUT) {
+  if (finalLoadout.length > maxDomainLoadout) {
     errors.push(
-      `Loadout can have at most ${MAX_DOMAIN_LOADOUT} domain cards. Move a card to your vault to make space.`,
+      `Loadout can have at most ${maxDomainLoadout} domain cards. Move a card to your vault to make space.`,
     );
   }
   if (new Set(finalLoadout).size !== finalLoadout.length) {
@@ -1192,6 +1215,13 @@ export function resolveLevelUp(
   nextProgression.subclassRank = nextSubclassRank;
   nextProgression.multiclass = nextMulticlass;
   nextProgression.pendingLevelUps = nextProgression.pendingLevelUps.slice(1);
+  if (exchange?.removedCardId === VITALITY_CARD_ID) {
+    nextProgression.vitalityBenefits = [];
+  }
+  const finalExperiences =
+    exchange?.removedCardId === MASTER_OF_THE_CRAFT_CARD_ID
+      ? stripExperienceBonusSource(workingExperiences, 'master-of-the-craft')
+      : workingExperiences;
   nextProgression.records.push({
     level: targetLevel,
     completedAt: options.completedAt ?? Date.now(),
@@ -1215,7 +1245,7 @@ export function resolveLevelUp(
       level: targetLevel,
       proficiency: finalProficiency,
       traits: workingTraits,
-      experiences: workingExperiences,
+      experiences: finalExperiences,
       domainLoadoutIds: finalLoadout,
       domainVaultIds: finalVault,
       progression: nextProgression,
@@ -1347,6 +1377,29 @@ export function normalizeProgressionValue(
     progression.pendingLevelUps = levels.sort((a, b) => a - b);
   } else if (value.pendingLevelUps !== undefined) {
     addError('Pending level-ups must be a list.');
+  }
+
+  if (value.vitalityBenefits !== undefined) {
+    if (!Array.isArray(value.vitalityBenefits)) {
+      addError('Vitality benefits must be a list.');
+    } else {
+      const benefits: CharacterProgression['vitalityBenefits'] = [];
+      for (const entry of value.vitalityBenefits) {
+        if (
+          typeof entry !== 'string' ||
+          !VITALITY_BENEFIT_OPTIONS.includes(entry as never) ||
+          benefits.includes(entry as never)
+        ) {
+          addError('Vitality benefits are invalid.');
+          continue;
+        }
+        benefits.push(entry as never);
+      }
+      if (benefits.length !== 0 && benefits.length !== 2) {
+        addError('Vitality requires exactly two chosen benefits.');
+      }
+      progression.vitalityBenefits = benefits;
+    }
   }
 
   return progression;
