@@ -10,18 +10,21 @@ import {
   placeToken,
   publicRoom,
   publicParticipants,
-  publicTokens,
   renameToken,
   setCombatActive,
   setGridVisible,
   setRestActive,
+  setRoomFear,
   setSpotlightMode,
+  setTokenAdversary,
   setTokenHidden,
   unplaceToken,
+  updateAdversaryVital,
   type Room,
   type TokenActor,
 } from './rooms';
 import type { PointerInfo, SocketAck, SpotlightMode } from '../src/shared/types';
+import { broadcastRoomTokens } from './tokenEvents';
 import {
   getLevelUpDraft,
   sanitizeLevelUpDraft,
@@ -42,6 +45,22 @@ interface PointPayload {
 interface TokenCreatePayload {
   kind?: unknown;
   name?: unknown;
+  adversaryId?: unknown;
+}
+
+interface TokenAdversaryPayload {
+  tokenId?: unknown;
+  adversaryId?: unknown;
+}
+
+interface TokenAdversaryVitalPayload {
+  tokenId?: unknown;
+  stat?: unknown;
+  current?: unknown;
+}
+
+interface FearSetPayload {
+  fear?: unknown;
 }
 
 interface TokenPlacePayload {
@@ -184,7 +203,9 @@ function emitRoomState(
   options: { pin?: string; participantId?: string } = {},
 ): void {
   socket.emit('room:state', {
-    room: publicRoom(room),
+    room: publicRoom(room, {
+      includeAdversaryState: socket.data.role === 'gm',
+    }),
     pointers: Object.fromEntries(room.pointers),
     ...(options.pin ? { pin: options.pin } : {}),
     ...(options.participantId ? { participantId: options.participantId } : {}),
@@ -212,6 +233,7 @@ export function registerSocketHandlers(io: Server): void {
         socket.data.role = 'gm';
         socket.data.participantId = 'gm';
         void socket.join(room.id);
+        void socket.join(`${room.id}:gm`);
         emitRoomState(socket, room, { pin: room.pin });
         broadcastPresence(io, room);
         return;
@@ -254,11 +276,60 @@ export function registerSocketHandlers(io: Server): void {
           return { ok: false, error: 'Unknown token type.' };
         }
 
-        const token = await createGmToken(room, kind, payload?.name);
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        const token = await createGmToken(
+          room,
+          kind,
+          payload?.name,
+          payload?.adversaryId,
+        );
+        broadcastRoomTokens(io, room);
         return { ok: true, token };
       });
     });
+
+    socket.on('token:adversary', (payload: TokenAdversaryPayload, ack?: Ack) => {
+      handleAck(ack, 'Could not assign adversary.', async () => {
+        const room = currentRoom(socket);
+        const actor = room ? tokenActor(socket, room) : null;
+        if (!room || !actor) {
+          return { ok: false, error: 'Session not found or already ended.' };
+        }
+        const tokenId =
+          typeof payload?.tokenId === 'string' ? payload.tokenId : '';
+        const token = await setTokenAdversary(
+          room,
+          actor,
+          tokenId,
+          payload?.adversaryId,
+        );
+        broadcastRoomTokens(io, room);
+        return { ok: true, token };
+      });
+    });
+
+    socket.on(
+      'token:adversary-vital',
+      (payload: TokenAdversaryVitalPayload, ack?: Ack) => {
+        handleAck(ack, 'Could not update adversary stat.', async () => {
+          const room = currentRoom(socket);
+          const actor = room ? tokenActor(socket, room) : null;
+          if (!room || !actor) {
+            return { ok: false, error: 'Session not found or already ended.' };
+          }
+          const tokenId =
+            typeof payload?.tokenId === 'string' ? payload.tokenId : '';
+          const token = await updateAdversaryVital(
+            room,
+            actor,
+            tokenId,
+            payload?.stat,
+            payload?.current,
+          );
+          broadcastRoomTokens(io, room);
+          return { ok: true, token };
+        });
+      },
+    );
 
     socket.on('token:place', (payload: TokenPlacePayload, ack?: Ack) => {
       handleAck(ack, 'Could not move token.', async () => {
@@ -274,7 +345,7 @@ export function registerSocketHandlers(io: Server): void {
         const row = Number(payload?.row);
 
         await placeToken(room, actor, tokenId, { col, row });
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        broadcastRoomTokens(io, room);
         return { ok: true };
       });
     });
@@ -290,7 +361,7 @@ export function registerSocketHandlers(io: Server): void {
         const tokenId =
           typeof payload?.tokenId === 'string' ? payload.tokenId : '';
         await unplaceToken(room, actor, tokenId);
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        broadcastRoomTokens(io, room);
         return { ok: true };
       });
     });
@@ -306,7 +377,7 @@ export function registerSocketHandlers(io: Server): void {
         const tokenId =
           typeof payload?.tokenId === 'string' ? payload.tokenId : '';
         const token = await renameToken(room, actor, tokenId, payload?.name);
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        broadcastRoomTokens(io, room);
         return { ok: true, token };
       });
     });
@@ -322,7 +393,7 @@ export function registerSocketHandlers(io: Server): void {
         const tokenId =
           typeof payload?.tokenId === 'string' ? payload.tokenId : '';
         await deleteToken(room, actor, tokenId);
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        broadcastRoomTokens(io, room);
         return { ok: true };
       });
     });
@@ -343,7 +414,7 @@ export function registerSocketHandlers(io: Server): void {
           tokenId,
           payload?.hidden,
         );
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        broadcastRoomTokens(io, room);
         return { ok: true, token };
       });
     });
@@ -403,6 +474,21 @@ export function registerSocketHandlers(io: Server): void {
 
         await setCombatActive(room, active);
         io.to(room.id).emit('combat:changed', { active });
+        return { ok: true };
+      });
+    });
+
+    socket.on('fear:set', (payload: FearSetPayload, ack?: Ack) => {
+      handleAck(ack, 'Could not update Fear.', async () => {
+        const room = currentRoom(socket);
+        if (!room) {
+          return { ok: false, error: 'Session not found or already ended.' };
+        }
+        if (socket.data.role !== 'gm') {
+          return { ok: false, error: 'Only the GM can change Fear.' };
+        }
+        const fear = await setRoomFear(room, payload?.fear);
+        io.to(room.id).emit('fear:changed', { fear });
         return { ok: true };
       });
     });

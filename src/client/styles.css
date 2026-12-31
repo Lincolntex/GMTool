@@ -1015,7 +1015,7 @@ input[type="file"]::file-selector-button {
   display: grid;
   align-items: end;
   gap: 8px 18px;
-  margin-bottom: 12px;
+  margin-bottom: 40px;
   padding: 4px 2px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
@@ -6308,3 +6308,286 @@ details[open] > summary .ruleset-caret {
   margin-left: 3px;
   vertical-align: middle;
 }
+
+/* Adversary stat blocks, SRD picker, and shared Fear meter. */
+
+.session-header {
+  position: relative;
+}
+
+.session-header .fear-meter {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 50%;
+  z-index: 20;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  transform: translateX(-50%);
+  border-radius: 0 0 10px 10px;
+  border-top: 0;
+  background: #141c26;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.fear-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 9px 5px;
+  border: 1px solid rgba(224, 93, 93, 0.38);
+  border-radius: 0 0 10px 10px;
+  background: #141c26;
+}
+
+.fear-meter-label {
+  color: #f09595;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.fear-slots {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+.fear-slot {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #e05d5d;
+  cursor: pointer;
+}
+
+.fear-slot:disabled {
+  cursor: default;
+}
+
+.fear-slot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fear-slot-icon {
+  display: block;
+  opacity: 0.36;
+  transition:
+    opacity 140ms ease,
+    filter 140ms ease;
+}
+
+.fear-slot.is-empty .fear-slot-icon {
+  color: #b57272;
+}
+
+.fear-slot.is-filled .fear-slot-icon {
+  opacity: 1;
+  filter: drop-shadow(0 0 4px rgba(224, 93, 93, 0.55));
+}
+
+.fear-slot:not(:disabled):hover .fear-slot-icon {
+  opacity: 0.9;
+}
+
+.adversary-picker {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.adversary-picker-error {
+  justify-items: start;
+}
+
+.adversary-picker-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 8px;
+  align-items: end;
+}
+
+.adversary-picker .field {
+  gap: 4px;
+}
+
+.adversary-picker .field > span {
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.adversary-picker input,
+.adversary-picker select {
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+}
+
+.adversary-picker p {
+  margin: 0;
+}
+
+.token-adversary-picker {
+  margin: 0;
+}
+
+.stats-adversary {
+  display: grid;
+  gap: 10px;
+}
+
+.adversary-sheet {
+  display: grid;
+  gap: 12px;
+}
+
+.adversary-sheet-head {
+  display: grid;
+  gap: 4px;
+}
+
+.adversary-sheet-name {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.adversary-intro {
+  margin: 0;
+}
+
+.adversary-sheet-state {
+  margin: 0;
+}
+
+.adversary-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.adversary-stat-grid .vital {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.adversary-attack-value {
+  font-size: 0.86rem !important;
+  line-height: 1.25;
+}
+
+.adversary-block {
+  display: grid;
+  gap: 4px;
+}
+
+.adversary-block p {
+  margin: 0;
+}
+
+.adversary-inline-list {
+  line-height: 1.45;
+}
+
+.adversary-vital-tracks {
+  display: grid;
+  gap: 8px;
+}
+
+.adversary-vital-track {
+  --vital-color: #e37b7b;
+}
+
+.adversary-vital-track-stress {
+  --vital-color: #8fb3d9;
+}
+
+.adversary-vital-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.adversary-feature-list {
+  display: grid;
+  gap: 8px;
+}
+
+.adversary-feature {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.adversary-feature-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.adversary-feature-head strong {
+  font-size: 0.84rem;
+}
+
+.adversary-feature-kind {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.adversary-feature-kind.is-action {
+  border-color: rgba(216, 173, 87, 0.42);
+  background: rgba(216, 173, 87, 0.1);
+  color: var(--accent-strong);
+}
+
+.adversary-feature-kind.is-reaction {
+  border-color: rgba(143, 179, 217, 0.4);
+  background: rgba(143, 179, 217, 0.1);
+  color: #b9d4ee;
+}
+
+.adversary-feature-kind.is-passive {
+  border-color: rgba(120, 211, 159, 0.35);
+  background: rgba(120, 211, 159, 0.08);
+  color: #a9e6c2;
+}
+
+.adversary-feature p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+

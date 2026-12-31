@@ -86,6 +86,35 @@ export function useRoomSocket({
     };
 
     const handleTokensChanged = (tokens: TokenInfo[]) => {
+      if (role === 'gm') {
+        // The GM also receives gm:tokens:changed with adversary HP/Stress.
+        // Preserve known GM-only fields when the player-facing broadcast lands.
+        setRoom((previous) => {
+          if (!previous) return previous;
+          const existing = new Map(
+            previous.tokens.map((token) => [token.id, token]),
+          );
+          return {
+            ...previous,
+            tokens: tokens.map((token) => {
+              const old = existing.get(token.id);
+              return old
+                ? {
+                    ...token,
+                    adversaryId: old.adversaryId,
+                    adversaryHpCurrent: old.adversaryHpCurrent,
+                    adversaryStressCurrent: old.adversaryStressCurrent,
+                  }
+                : token;
+            }),
+          };
+        });
+        return;
+      }
+      setRoom((previous) => (previous ? { ...previous, tokens } : previous));
+    };
+
+    const handleGmTokensChanged = (tokens: TokenInfo[]) => {
       setRoom((previous) => (previous ? { ...previous, tokens } : previous));
     };
 
@@ -111,6 +140,16 @@ export function useRoomSocket({
 
     const handleRestChanged = ({ active }: { active: boolean }) => {
       setRoom((previous) => (previous ? { ...previous, rest: active } : previous));
+    };
+
+    const handleFearChanged = ({ fear }: { fear: number }) => {
+      setRoom((previous) => (previous ? { ...previous, fear } : previous));
+    };
+
+    const handleGmSceneChanged = (nextRoom: PublicRoom) => {
+      setRoom(nextRoom);
+      setPointers({});
+      setPings([]);
     };
 
     const handleParticipants = (payload: ParticipantsUpdate) => {
@@ -179,13 +218,16 @@ export function useRoomSocket({
     nextSocket.on('pointer:end', handlePointerEnd);
     nextSocket.on('pointer:ping', handlePing);
     nextSocket.on('tokens:changed', handleTokensChanged);
+    nextSocket.on('gm:tokens:changed', handleGmTokensChanged);
     nextSocket.on('characters:changed', handleCharactersChanged);
     nextSocket.on('inventory:changed', handleInventoryChanged);
     nextSocket.on('grid:changed', handleGridChanged);
     nextSocket.on('spotlight:changed', handleSpotlightChanged);
     nextSocket.on('combat:changed', handleCombatChanged);
     nextSocket.on('rest:changed', handleRestChanged);
+    nextSocket.on('fear:changed', handleFearChanged);
     nextSocket.on('scene:changed', handleSceneChanged);
+    nextSocket.on('gm:scene:changed', handleGmSceneChanged);
     nextSocket.on('session:ended', handleEnded);
     nextSocket.on('participant:kicked', handleKicked);
     nextSocket.on('room:error', handleRoomError);

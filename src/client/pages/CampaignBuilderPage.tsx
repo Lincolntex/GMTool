@@ -6,6 +6,7 @@ import { CharacterSection } from '../components/CharacterSection';
 import { GridEditor } from '../components/GridEditor';
 import { ScenePreview } from '../components/ScenePreview';
 import { api } from '../lib/api';
+import { prefetchAdversaryCatalog } from '../lib/adversaryCatalog';
 import { gridGeometry } from '../../shared/grid';
 import { GM_TOKEN_COLORS, gmTokenShape } from '../../shared/shapes';
 import type {
@@ -15,6 +16,7 @@ import type {
   PresetId,
   TokenInfo,
 } from '../../shared/types';
+import type { DaggerheartAdversary } from '../../shared/adversaries/types';
 
 interface SessionCheck {
   authenticated: boolean;
@@ -85,6 +87,10 @@ export function CampaignBuilderPage() {
 
   const currentSnapshot = useMemo(() => campaignSnapshot(name, scenes), [name, scenes]);
   const hasUnsavedChanges = currentSnapshot !== baselineSnapshot.current;
+
+  useEffect(() => {
+    prefetchAdversaryCatalog();
+  }, []);
 
   useEffect(() => {
     if (!savedAt) return;
@@ -174,23 +180,106 @@ export function CampaignBuilderPage() {
     );
   }
 
-  function addSceneToken(kind: 'enemy' | 'npc', name: string): void {
+  function addSceneToken(
+    kind: 'enemy' | 'npc',
+    name: string,
+    adversary?: DaggerheartAdversary | null,
+  ): void {
     if (!currentScene.grid) return;
     const count = currentScene.tokens.filter((token) => token.kind === kind).length + 1;
     const token: TokenInfo = {
       id: crypto.randomUUID(),
       kind,
-      label: name.trim() || `${kind === 'enemy' ? 'Enemy' : 'NPC'} ${count}`,
+      label:
+        name.trim() ||
+        (adversary
+          ? adversary.name.slice(0, 24)
+          : `${kind === 'enemy' ? 'Enemy' : 'NPC'} ${count}`),
       color: GM_TOKEN_COLORS[kind],
       shape: gmTokenShape(kind),
       ownerId: null,
       cell: null,
       hidden: false,
+      adversaryId: adversary?.id ?? null,
+      adversaryHpCurrent: adversary?.hp ?? null,
+      adversaryStressCurrent: adversary?.stress ?? null,
     };
     setScenes((previous) =>
       previous.map((scene, index) =>
         index === currentIndex
           ? { ...scene, tokens: [...scene.tokens, token] }
+          : scene,
+      ),
+    );
+  }
+
+  function assignSceneTokenAdversary(
+    tokenId: string,
+    adversary: DaggerheartAdversary | null,
+  ): void {
+    setScenes((previous) =>
+      previous.map((scene, index) => {
+        if (index !== currentIndex) return scene;
+        return {
+          ...scene,
+          tokens: scene.tokens.map((token) => {
+            if (token.id !== tokenId) return token;
+            const keepState =
+              Boolean(adversary) &&
+              token.adversaryId === adversary!.id &&
+              token.adversaryHpCurrent !== null &&
+              token.adversaryHpCurrent !== undefined;
+            const label =
+              adversary &&
+              (token.label === '' ||
+                /^(Enemy|NPC) \d+$/.test(token.label))
+                ? adversary.name.slice(0, 24)
+                : token.label;
+            return {
+              ...token,
+              label,
+              adversaryId: adversary?.id ?? null,
+              adversaryHpCurrent: adversary
+                ? keepState
+                  ? token.adversaryHpCurrent ?? adversary.hp
+                  : adversary.hp
+                : null,
+              adversaryStressCurrent: adversary
+                ? keepState
+                  ? token.adversaryStressCurrent ?? adversary.stress
+                  : adversary.stress
+                : null,
+            };
+          }),
+        };
+      }),
+    );
+  }
+
+  function updateSceneTokenAdversaryVital(
+    tokenId: string,
+    stat: 'hp' | 'stress',
+    current: number,
+  ): void {
+    setScenes((previous) =>
+      previous.map((scene, index) =>
+        index === currentIndex
+          ? {
+              ...scene,
+              tokens: scene.tokens.map((token) =>
+                token.id === tokenId
+                  ? {
+                      ...token,
+                      adversaryHpCurrent:
+                        stat === 'hp' ? current : token.adversaryHpCurrent ?? null,
+                      adversaryStressCurrent:
+                        stat === 'stress'
+                          ? current
+                          : token.adversaryStressCurrent ?? null,
+                    }
+                  : token,
+              ),
+            }
           : scene,
       ),
     );
@@ -518,6 +607,8 @@ export function CampaignBuilderPage() {
                 onRename={renameSceneToken}
                 onToggleHidden={toggleSceneTokenHidden}
                 onDelete={deleteSceneToken}
+                onAssignAdversary={assignSceneTokenAdversary}
+                onUpdateAdversaryVital={updateSceneTokenAdversaryVital}
               />
 
               <div className="builder-stepper-wrap">

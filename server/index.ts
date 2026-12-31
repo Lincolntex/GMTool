@@ -30,7 +30,6 @@ import {
   publicParticipant,
   publicParticipants,
   publicRoom,
-  publicTokens,
   refreshCharacterInRoom,
   removeParticipant,
   setParticipantCharacter,
@@ -96,6 +95,7 @@ import {
 } from './participantAuth';
 import { getRoomCharacter, listRoomCharacters } from './roomCharacters';
 import { registerSocketHandlers } from './socket';
+import { broadcastRoomTokens } from './tokenEvents';
 import { playerCharacterBody } from './playerCharacterBody';
 import {
   backgroundImageUpload,
@@ -174,7 +174,7 @@ function broadcastParticipantsAndTokens(room: Room): void {
     participants: publicParticipants(room),
     gmConnected: Boolean(room.gmSocketId),
   });
-  io.to(room.id).emit('tokens:changed', publicTokens(room));
+  broadcastRoomTokens(io, room);
 }
 
 function activeRoomForGmRequest(req: Request, res: Response): Room | null {
@@ -240,7 +240,7 @@ app.get('/api/rooms/active', requireGm, (_req, res) => {
     res.json({ room: null });
     return;
   }
-  res.json({ room: publicRoom(room), pin: room.pin });
+  res.json({ room: publicRoom(room, { includeAdversaryState: true }), pin: room.pin });
 });
 
 app.post(
@@ -275,7 +275,11 @@ app.post(
 
     room.pointers.clear();
     io.to(room.id).emit('scene:changed', publicRoom(room));
-    res.json({ room: publicRoom(room) });
+    io.to(`${room.id}:gm`).emit(
+      'gm:scene:changed',
+      publicRoom(room, { includeAdversaryState: true }),
+    );
+    res.json({ room: publicRoom(room, { includeAdversaryState: true }) });
   }),
 );
 
@@ -437,7 +441,10 @@ app.post(
         title: scene.title,
         background: scene.background,
         grid: scene.grid,
-        tokens: scene.tokens,
+        tokens: scene.tokens.map((token) => ({
+          ...token,
+          campaignTokenId: token.id,
+        })),
       })),
     });
 
@@ -445,9 +452,13 @@ app.post(
       previous.ended = true;
       io.to(previous.id).emit('session:ended');
       io.socketsLeave(previous.id);
+      io.socketsLeave(`${previous.id}:gm`);
     }
 
-    res.status(201).json({ room: publicRoom(room), pin: room.pin });
+    res.status(201).json({
+      room: publicRoom(room, { includeAdversaryState: true }),
+      pin: room.pin,
+    });
   }),
 );
 
@@ -534,7 +545,7 @@ app.put(
           participants: publicParticipants(room),
           gmConnected: Boolean(room.gmSocketId),
         });
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        broadcastRoomTokens(io, room);
       }
 
       io.to(room.id).emit('characters:changed', {
@@ -569,7 +580,7 @@ app.delete(
           participants: publicParticipants(room),
           gmConnected: Boolean(room.gmSocketId),
         });
-        io.to(room.id).emit('tokens:changed', publicTokens(room));
+        broadcastRoomTokens(io, room);
       }
 
       io.to(room.id).emit('characters:changed', {
@@ -1239,7 +1250,7 @@ app.post(
       const color = String(req.body?.color || '');
       const shape = req.body?.shape;
       const { token } = await addParticipant(room, name, color, shape);
-      io.to(room.id).emit('tokens:changed', publicTokens(room));
+      broadcastRoomTokens(io, room);
       res.json({ participantToken: token, room: publicRoom(room) });
     } catch (error) {
       res.status(400).json({
@@ -1281,10 +1292,13 @@ app.delete(
         participants: publicParticipants(room),
         gmConnected: Boolean(room.gmSocketId),
       });
-      io.to(room.id).emit('tokens:changed', publicTokens(room));
+      broadcastRoomTokens(io, room);
       io.to(room.id).emit('pointer:end', { participantId: participant.id });
 
-      res.json({ ok: true, room: publicRoom(room) });
+      res.json({
+        ok: true,
+        room: publicRoom(room, { includeAdversaryState: true }),
+      });
     } catch (error) {
       res.status(400).json({
         error:
@@ -1308,6 +1322,7 @@ app.post(
     clearRoomLevelUpDrafts(room.id);
     io.to(room.id).emit('session:ended');
     io.socketsLeave(room.id);
+    io.socketsLeave(`${room.id}:gm`);
     res.json({ ok: true });
   }),
 );

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { GM_TOKEN_COLORS, gmTokenShape } from '../../shared/shapes';
 import type { TokenInfo } from '../../shared/types';
+import type { DaggerheartAdversary } from '../../shared/adversaries/types';
+import { AdversaryPicker } from './AdversaryPicker';
+import { AdversarySheet } from './AdversarySheet';
 import { tokenInitials, tokenShapeForToken } from '../lib/tokens';
 import { TokenGlyph } from './ShapeIcon';
 
@@ -8,11 +11,24 @@ interface CampaignTokenEditorProps {
   tokens: TokenInfo[];
   hasGrid: boolean;
   placingTokenId: string | null;
-  onAdd: (kind: 'enemy' | 'npc', name: string) => void;
+  onAdd: (
+    kind: 'enemy' | 'npc',
+    name: string,
+    adversary?: DaggerheartAdversary | null,
+  ) => void;
   onStartPlacement: (tokenId: string) => void;
   onRename: (tokenId: string, name: string) => void;
   onToggleHidden: (tokenId: string, hidden: boolean) => void;
   onDelete: (tokenId: string) => void;
+  onAssignAdversary: (
+    tokenId: string,
+    adversary: DaggerheartAdversary | null,
+  ) => void;
+  onUpdateAdversaryVital: (
+    tokenId: string,
+    stat: 'hp' | 'stress',
+    current: number,
+  ) => void;
 }
 
 export function CampaignTokenEditor({
@@ -24,8 +40,12 @@ export function CampaignTokenEditor({
   onRename,
   onToggleHidden,
   onDelete,
+  onAssignAdversary,
+  onUpdateAdversaryVital,
 }: CampaignTokenEditorProps) {
   const [tokenName, setTokenName] = useState('');
+  const [selectedAdversary, setSelectedAdversary] =
+    useState<DaggerheartAdversary | null>(null);
   const [editingTokenId, setEditingTokenId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [statsTokenId, setStatsTokenId] = useState<string | null>(null);
@@ -62,7 +82,7 @@ export function CampaignTokenEditor({
   }
 
   function add(kind: 'enemy' | 'npc'): void {
-    onAdd(kind, tokenName);
+    onAdd(kind, tokenName, selectedAdversary);
     setTokenName('');
   }
 
@@ -96,6 +116,13 @@ export function CampaignTokenEditor({
           placeholder="Optional — defaults to Enemy 1 / NPC 1"
         />
       </label>
+
+      <div className="token-adversary-picker">
+        <AdversaryPicker
+          value={selectedAdversary?.id ?? null}
+          onChange={setSelectedAdversary}
+        />
+      </div>
 
       <div className="token-sources">
         <button
@@ -160,11 +187,29 @@ export function CampaignTokenEditor({
                 {statsToken.kind === 'enemy' ? 'Enemy' : 'NPC'}
               </span>
               <strong>{statsToken.label}</strong>
-              <p className="muted small">
-                Daggerheart stats and abilities will appear here in a later pass.
-              </p>
             </div>
           </div>
+          <AdversaryPicker
+            value={statsToken.adversaryId ?? null}
+            onChange={(adversary) =>
+              onAssignAdversary(statsToken.id, adversary)
+            }
+          />
+          {statsToken.adversaryId ? (
+            <AdversarySheet
+              adversaryId={statsToken.adversaryId}
+              hpCurrent={statsToken.adversaryHpCurrent ?? null}
+              stressCurrent={statsToken.adversaryStressCurrent ?? null}
+              onUpdateVital={(stat, current) =>
+                onUpdateAdversaryVital(statsToken.id, stat, current)
+              }
+            />
+          ) : (
+            <p className="muted small">
+              Generic token. Choose an SRD adversary above to view its stat
+              block and actions.
+            </p>
+          )}
         </div>
       ) : null}
 

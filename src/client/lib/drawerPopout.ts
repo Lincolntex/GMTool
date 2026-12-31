@@ -16,10 +16,26 @@ export interface PopoutState {
 }
 
 export type PopoutAction =
-  | { type: 'create-token'; kind: 'enemy' | 'npc'; name: string }
+  | {
+      type: 'create-token';
+      kind: 'enemy' | 'npc';
+      name: string;
+      adversaryId?: string | null;
+    }
   | { type: 'rename-token'; tokenId: string; name: string }
   | { type: 'delete-token'; tokenId: string }
   | { type: 'toggle-hidden'; tokenId: string; hidden: boolean }
+  | {
+      type: 'assign-adversary';
+      tokenId: string;
+      adversaryId: string | null;
+    }
+  | {
+      type: 'update-adversary-vital';
+      tokenId: string;
+      stat: 'hp' | 'stress';
+      current: number;
+    }
   | { type: 'select-scene'; index: number }
   | { type: 'start-placement'; tokenId: string }
   | { type: 'ping-token'; tokenId: string };

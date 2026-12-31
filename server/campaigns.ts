@@ -11,6 +11,8 @@ import type {
 } from '../src/shared/types';
 import { clampCellsAcross, gridGeometry, wrapOffset } from '../src/shared/grid';
 import { GM_TOKEN_COLORS, gmTokenShape } from '../src/shared/shapes';
+import { DAGGERHEART_ADVERSARIES } from '../src/shared/adversaries/data';
+import { findAdversaryById } from '../src/shared/adversaries/helpers';
 import { db, type Transaction } from './db/client';
 import {
   campaignCharacters,
@@ -74,6 +76,57 @@ function cleanGrid(value: unknown): GridSettings | null {
   };
 }
 
+function cleanTokenAdversaryState(candidate: Partial<TokenInfo>): {
+  adversaryId: string | null;
+  adversaryHpCurrent: number | null;
+  adversaryStressCurrent: number | null;
+} {
+  const rawId = candidate.adversaryId;
+  if (rawId === undefined || rawId === null || rawId === '') {
+    return {
+      adversaryId: null,
+      adversaryHpCurrent: null,
+      adversaryStressCurrent: null,
+    };
+  }
+  if (typeof rawId !== 'string') {
+    throw new Error('Invalid adversary assignment.');
+  }
+  const adversary = findAdversaryById(DAGGERHEART_ADVERSARIES, rawId.trim());
+  if (!adversary) {
+    throw new Error('Unknown SRD adversary.');
+  }
+  const hpValue =
+    candidate.adversaryHpCurrent === undefined ||
+    candidate.adversaryHpCurrent === null
+      ? adversary.hp
+      : Number(candidate.adversaryHpCurrent);
+  if (!Number.isInteger(hpValue) || hpValue < 0 || hpValue > adversary.hp) {
+    throw new Error(
+      `Adversary HP must be a whole number between 0 and ${adversary.hp}.`,
+    );
+  }
+  let stressValue: number | null = null;
+  if (adversary.stress !== null) {
+    const rawStress = candidate.adversaryStressCurrent;
+    const value =
+      rawStress === undefined || rawStress === null
+        ? adversary.stress
+        : Number(rawStress);
+    if (!Number.isInteger(value) || value < 0 || value > adversary.stress) {
+      throw new Error(
+        `Adversary Stress must be a whole number between 0 and ${adversary.stress}.`,
+      );
+    }
+    stressValue = value;
+  }
+  return {
+    adversaryId: adversary.id,
+    adversaryHpCurrent: hpValue,
+    adversaryStressCurrent: stressValue,
+  };
+}
+
 function cleanTokens(value: unknown, grid: GridSettings | null): TokenInfo[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error('Invalid scene tokens.');
@@ -133,6 +186,7 @@ function cleanTokens(value: unknown, grid: GridSettings | null): TokenInfo[] {
       ownerId: null,
       cell,
       hidden: Boolean(candidate.hidden),
+      ...cleanTokenAdversaryState(candidate),
     });
   }
 
@@ -206,6 +260,13 @@ async function insertSceneTree(
       cellCol: token.cell?.col ?? null,
       cellRow: token.cell?.row ?? null,
       hidden: token.hidden,
+      adversaryId: token.adversaryId ?? null,
+      adversaryHpCurrent: token.adversaryId
+        ? token.adversaryHpCurrent ?? null
+        : null,
+      adversaryStressCurrent: token.adversaryId
+        ? token.adversaryStressCurrent ?? null
+        : null,
     })),
   );
 
@@ -254,6 +315,9 @@ async function loadCampaign(id: string): Promise<Campaign | null> {
           ? null
           : { col: token.cellCol, row: token.cellRow },
       hidden: token.hidden,
+      adversaryId: token.adversaryId ?? null,
+      adversaryHpCurrent: token.adversaryHpCurrent ?? null,
+      adversaryStressCurrent: token.adversaryStressCurrent ?? null,
     });
     tokensByScene.set(token.sceneId, list);
   }
@@ -261,6 +325,7 @@ async function loadCampaign(id: string): Promise<Campaign | null> {
   return {
     id: row.id,
     name: row.name,
+    fear: row.fear,
     scenes: sceneRows.map((scene) => ({
       id: scene.id,
       title: scene.title,
@@ -387,6 +452,7 @@ export async function copyCampaign(id: string): Promise<Campaign | null> {
     await tx.insert(campaigns).values({
       id: copyId,
       name: `${source.name} Copy`,
+      fear: source.fear,
       createdAt: now,
       updatedAt: now,
     });
