@@ -39,7 +39,7 @@ import {
 
 export const PANICKING_ERROR = PROGRESSION_PANICKING_ERROR;
 export const ARMOR_COMBAT_ERROR =
-  'Armor cannot be equipped while Combat is active.';
+  'Armor cannot be equipped or unequipped while Combat is active.';
 export const EQUIPPED_TRANSFER_ERROR =
   'Unequip this item before transferring it.';
 export const EQUIPPED_DELETE_ERROR =
@@ -760,6 +760,9 @@ export async function unequipInventoryItem(
     }
     if (!lockedItem.equippedSlot) {
       return mapInventoryRow(lockedItem);
+    }
+    if (lockedItem.equippedSlot === 'armor' && room.combat) {
+      throw new EquipmentServiceError(409, ARMOR_COMBAT_ERROR);
     }
 
     const [updatedItem] = await tx

@@ -88,6 +88,14 @@ function cardLabel(cardId: string): string {
   return `${card.name} — ${domainName(card.domainId)} · level ${card.level} · ${card.recallCost} recall`;
 }
 
+function subclassRankLabel(rank: 'foundation' | 'specialization' | 'mastery'): string {
+  return rank === 'foundation'
+    ? 'Foundation'
+    : rank === 'specialization'
+      ? 'Specialization'
+      : 'Mastery';
+}
+
 function draftOnly(state: SharedLevelUpDraft): LevelUpDraft {
   return {
     level: state.level,
@@ -366,6 +374,24 @@ export function LevelUpDialog({
     draft.advancements.find((choice) => choice.kind === 'multiclass')
       ?.multiclass ?? currentState.progression.multiclass;
   const existingMulticlass = currentState.progression.multiclass;
+  const primarySubclass = DAGGERHEART_CATALOG.subclasses.find(
+    (entry) => entry.id === currentState.subclassId,
+  );
+  const draftSubclassUpgrades = draft.advancements.filter(
+    (choice) => choice.kind === 'subclass',
+  ).length;
+  let nextSubclassRank: 'foundation' | 'specialization' | 'mastery' =
+    currentState.progression.subclassRank;
+  for (let index = 0; index <= draftSubclassUpgrades; index += 1) {
+    nextSubclassRank =
+      nextSubclassRank === 'foundation' ? 'specialization' : 'mastery';
+  }
+  const subclassUpgradeFeatures =
+    nextSubclassRank === 'specialization'
+      ? primarySubclass?.specializationFeatures ?? []
+      : nextSubclassRank === 'mastery'
+        ? primarySubclass?.masteryFeatures ?? []
+        : [];
 
   function accessibleCards(options: {
     maxLevel?: number;
@@ -956,7 +982,8 @@ export function LevelUpDialog({
                                   kind === 'traits' ||
                                   kind === 'experiences' ||
                                   kind === 'domain' ||
-                                  kind === 'multiclass'
+                                  kind === 'multiclass' ||
+                                  kind === 'subclass'
                                 ) {
                                   updateDraft({
                                     activeOption: isActive
@@ -986,6 +1013,53 @@ export function LevelUpDialog({
                       </div>
                       {draft.activeOption?.kind === kind ? (
                         <div className="level-up-option-config">
+                          {kind === 'subclass' ? (
+                            <>
+                              <p>
+                                <strong>
+                                  {primarySubclass?.name ?? 'Subclass'} —{' '}
+                                  {subclassRankLabel(
+                                    currentState.progression.subclassRank,
+                                  )}{' '}
+                                  → {subclassRankLabel(nextSubclassRank)}
+                                </strong>
+                              </p>
+                              {primarySubclass?.summary ? (
+                                <p className="muted small">
+                                  {primarySubclass.summary}
+                                </p>
+                              ) : null}
+                              <p className="muted small">
+                                Upgrading your subclass grants its{' '}
+                                {subclassRankLabel(
+                                  nextSubclassRank,
+                                ).toLowerCase()}{' '}
+                                feature
+                                {subclassUpgradeFeatures.length === 1
+                                  ? ''
+                                  : 's'}
+                                :
+                              </p>
+                              {subclassUpgradeFeatures.map((feature) => (
+                                <p key={feature.name} className="muted small">
+                                  <strong>{feature.name}:</strong>{' '}
+                                  {feature.summary}
+                                </p>
+                              ))}
+                              <button
+                                className="button primary small"
+                                type="button"
+                                onClick={() =>
+                                  addChoiceFromDraft(
+                                    kind,
+                                    draft.activeOption!.tier,
+                                  )
+                                }
+                              >
+                                Add upgraded subclass
+                              </button>
+                            </>
+                          ) : null}
                           {kind === 'traits' ? (
                             <>
                               <p className="muted small">

@@ -1,9 +1,13 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import {
+  GOLD_TRACK_KEYS,
+  GOLD_TRACK_SLOTS,
   INVENTORY_DESCRIPTION_MAX,
   INVENTORY_NAME_MAX,
   findInventoryCatalogEntry,
   sortInventoryItems,
+  type CharacterGold,
+  type GoldTrackKey,
   type InventoryCharacterTab,
   type InventoryItem,
   type InventorySnapshot,
@@ -52,6 +56,18 @@ function mapItem(row: typeof inventoryItems.$inferSelect): InventoryItem {
     equippedSlot: (row.equippedSlot as EquipmentSlot | null) ?? null,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime(),
+  };
+}
+
+function mapGold(row: {
+  goldHandfuls: number;
+  goldBags: number;
+  goldChests: number;
+}): CharacterGold {
+  return {
+    handfuls: row.goldHandfuls,
+    bags: row.goldBags,
+    chests: row.goldChests,
   };
 }
 
@@ -131,12 +147,22 @@ function requireGmActor(actor: InventoryActor, action: string): void {
 async function findCharacterInCampaign(
   campaignId: string,
   characterId: string,
-): Promise<{ id: string; name: string; imageUrl: string | null } | null> {
+): Promise<{
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  goldHandfuls: number;
+  goldBags: number;
+  goldChests: number;
+} | null> {
   const [row] = await db
     .select({
       id: campaignCharacters.id,
       name: campaignCharacters.name,
       imageUrl: campaignCharacters.imageUrl,
+      goldHandfuls: campaignCharacters.goldHandfuls,
+      goldBags: campaignCharacters.goldBags,
+      goldChests: campaignCharacters.goldChests,
     })
     .from(campaignCharacters)
     .where(
@@ -228,7 +254,10 @@ export async function listRoomInventory(
     }
 
     const tab: InventoryCharacterTab = {
-      ...character,
+      id: character.id,
+      name: character.name,
+      imageUrl: character.imageUrl,
+      gold: mapGold(character),
       assignedTo: assignments.get(character.id) ?? null,
       items: sortInventoryItems(
         items.filter((item) => item.characterId === character.id),
@@ -247,6 +276,9 @@ export async function listRoomInventory(
       id: campaignCharacters.id,
       name: campaignCharacters.name,
       imageUrl: campaignCharacters.imageUrl,
+      goldHandfuls: campaignCharacters.goldHandfuls,
+      goldBags: campaignCharacters.goldBags,
+      goldChests: campaignCharacters.goldChests,
     })
     .from(campaignCharacters)
     .where(eq(campaignCharacters.campaignId, campaignId))
@@ -268,7 +300,10 @@ export async function listRoomInventory(
   return {
     party,
     characters: characterRows.map((character) => ({
-      ...character,
+      id: character.id,
+      name: character.name,
+      imageUrl: character.imageUrl,
+      gold: mapGold(character),
       assignedTo: assignments.get(character.id) ?? null,
       items: sortInventoryItems(
         items.filter((item) => item.characterId === character.id),
@@ -277,6 +312,65 @@ export async function listRoomInventory(
     selfCharacterId: null,
     isGm: true,
   };
+}
+
+export async function updateInventoryCharacterGold(
+  room: Room,
+  characterId: string,
+  stat: unknown,
+  current: unknown,
+  actor: InventoryActor,
+): Promise<CharacterGold> {
+  const campaignId = requireCampaignId(room);
+  if (!actor.gm && actor.characterId !== characterId) {
+    throw new InventoryServiceError(
+      403,
+      "You can only update your own character's gold.",
+    );
+  }
+  await requireCharacterInCampaign(campaignId, characterId);
+  if (
+    typeof stat !== 'string' ||
+    !GOLD_TRACK_KEYS.includes(stat as GoldTrackKey)
+  ) {
+    throw new InventoryServiceError(422, 'Invalid gold denomination.');
+  }
+  const denomination = stat as GoldTrackKey;
+  const value = typeof current === 'number' ? current : Number.NaN;
+  if (
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > GOLD_TRACK_SLOTS
+  ) {
+    throw new InventoryServiceError(
+      422,
+      `Gold ${denomination} must be a whole number between 0 and ${GOLD_TRACK_SLOTS}.`,
+    );
+  }
+  const goldValues =
+    denomination === 'handfuls'
+      ? { goldHandfuls: value }
+      : denomination === 'bags'
+        ? { goldBags: value }
+        : { goldChests: value };
+  const [row] = await db
+    .update(campaignCharacters)
+    .set({ ...goldValues, updatedAt: new Date() })
+    .where(
+      and(
+        eq(campaignCharacters.id, characterId),
+        eq(campaignCharacters.campaignId, campaignId),
+      ),
+    )
+    .returning({
+      goldHandfuls: campaignCharacters.goldHandfuls,
+      goldBags: campaignCharacters.goldBags,
+      goldChests: campaignCharacters.goldChests,
+    });
+  if (!row) {
+    throw new InventoryServiceError(404, 'Character not found.');
+  }
+  return mapGold(row);
 }
 
 export async function createInventoryItem(

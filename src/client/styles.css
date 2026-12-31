@@ -5326,6 +5326,100 @@ details[open] > summary .ruleset-caret {
   margin: 0;
 }
 
+.gold-tracker {
+  display: grid;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(216, 173, 87, 0.045);
+}
+
+.gold-tracker-head,
+.gold-meter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.gold-meters {
+  display: grid;
+  gap: 8px;
+}
+
+.gold-meter {
+  --gold-color: #e3bd63;
+  display: grid;
+  gap: 6px;
+}
+
+.gold-meter-bags {
+  --gold-color: #d9a94b;
+}
+
+.gold-meter-chests {
+  --gold-color: #c89135;
+}
+
+.gold-meter-label {
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gold-meter-count {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gold-slots {
+  display: grid;
+  grid-template-columns: repeat(9, 20px);
+  gap: 4px;
+}
+
+.gold-slot {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.gold-slot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.gold-slot-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  color: var(--gold-color);
+  opacity: 0.5;
+  transition:
+    opacity 140ms ease,
+    filter 140ms ease;
+}
+
+.gold-slot.is-filled .gold-slot-icon {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px rgba(216, 173, 87, 0.45));
+}
+
+.gold-slot:hover .gold-slot-icon {
+  opacity: 0.9;
+}
+
 .inventory-catalog,
 .inventory-form {
   display: grid;
@@ -5721,8 +5815,15 @@ details[open] > summary .ruleset-caret {
   gap: 12px;
 }
 
+.gm-party-trigger-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .gm-party-trigger {
   display: inline-flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -5759,9 +5860,11 @@ details[open] > summary .ruleset-caret {
 
 .gm-party-row-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 
 .gm-party-foot {

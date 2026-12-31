@@ -21,6 +21,27 @@ import type {
 
 export const INVENTORY_NAME_MAX = 80;
 export const INVENTORY_DESCRIPTION_MAX = 2000;
+export const GOLD_TRACK_SLOTS = 9;
+
+export type GoldTrackKey = 'handfuls' | 'bags' | 'chests';
+
+export const GOLD_TRACK_KEYS: readonly GoldTrackKey[] = [
+  'handfuls',
+  'bags',
+  'chests',
+];
+
+export interface CharacterGold {
+  handfuls: number;
+  bags: number;
+  chests: number;
+}
+
+export const EMPTY_GOLD: CharacterGold = {
+  handfuls: 0,
+  bags: 0,
+  chests: 0,
+};
 
 export interface InventoryItem {
   id: string;
@@ -54,6 +75,7 @@ export interface InventoryCharacterTab {
   id: string;
   name: string;
   imageUrl: string | null;
+  gold: CharacterGold;
   assignedTo: { participantId: string; participantName: string } | null;
   items: InventoryItem[];
 }

@@ -1149,6 +1149,7 @@ async function checkDatabaseLevelFlows(): Promise<void> {
       updateCharacterVitals,
     } = await import('../server/characters');
     const {
+      cancelPendingLevelUp,
       completeCharacterLevelUp,
       moveCharacterDomainCard,
       triggerPartyLevelUp,
@@ -1485,6 +1486,49 @@ async function checkDatabaseLevelFlows(): Promise<void> {
         characterId: levelOne.id,
       });
       assert.equal(equipped.equippedSlot, 'primary');
+
+      // GM can cancel a pending level-up before its changes are saved.
+      await triggerPartyLevelUp(campaign.id);
+      const pendingLevelOne = await getCampaignCharacter(
+        campaign.id,
+        levelOne.id,
+      );
+      assert.deepEqual(pendingLevelOne?.pendingLevelUps, [3]);
+      const cancelled = await cancelPendingLevelUp(campaign.id, levelOne.id);
+      assert.equal(cancelled?.level, 2);
+      assert.deepEqual(cancelled?.progression.pendingLevelUps, []);
+      await assert.rejects(
+        () => cancelPendingLevelUp(campaign.id, levelOne.id),
+        (error: unknown) => {
+          assert.ok(error instanceof LevelUpServiceError);
+          assert.equal(error.status, 409);
+          assert.match(error.message, /No pending level-up/);
+          return true;
+        },
+      );
+      await assert.rejects(
+        () =>
+          completeCharacterLevelUp(
+            campaign.id,
+            levelOne.id,
+            {
+              level: 3,
+              advancements: [
+                { kind: 'hp', cost: 1, tier: 2 },
+                { kind: 'stress', cost: 1, tier: 2 },
+              ],
+              acquiredCardId: pickCard('domain:codex', 3, 0).id,
+              acquiredCardLocation: 'vault',
+            },
+            'gm',
+          ),
+        (error: unknown) => {
+          assert.ok(error instanceof LevelUpServiceError);
+          assert.equal(error.status, 422);
+          assert.match(error.message, /matching pending level-up/);
+          return true;
+        },
+      );
       void item;
     } finally {
       await deleteCampaign(campaign.id);
@@ -1506,7 +1550,7 @@ async function main(): Promise<void> {
   await checkDatabaseLevelFlows();
   console.log('Level-up rules check passed.');
   console.log(
-    'Verified levels 2-10 progression, tier achievements, advancement slots and caps, trait marks, multiclass/subclass rules, domain card loadout/recall/Rest waiver/Panicking, GM level editing, party trigger for inactive characters, and equipment tier enforcement.',
+    'Verified levels 2-10 progression, tier achievements, advancement slots and caps, trait marks, multiclass/subclass rules, domain card loadout/recall/Rest waiver/Panicking, GM level editing, party trigger for inactive characters, GM cancellation of unsaved pending level-ups, and equipment tier enforcement.',
   );
 }
 
