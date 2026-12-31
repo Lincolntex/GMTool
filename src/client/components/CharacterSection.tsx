@@ -1,17 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { deriveEquipmentEffects } from '../../shared/daggerheart';
 import type { CampaignCharacter, CharacterInput } from '../../shared/daggerheart/types';
 import type { GmCharacterListItem } from '../../shared/types';
 import { api } from '../lib/api';
 import { characterSummaryLine } from '../lib/characters';
 import { CharacterAvatar } from './CharacterAvatar';
 import { CharacterEditorDialog } from './CharacterEditorDialog';
-import {
-  DamageThresholds,
-  EquipmentStats,
-  ProficiencyTracker,
-} from './EquipmentStats';
-import { StatModifierIcons } from './ModifierIcon';
 
 interface CharacterSectionProps {
   campaignId: string | null;
@@ -195,73 +188,46 @@ export function CharacterSection({ campaignId }: CharacterSectionProps) {
           {characters.map((item) => {
             const busy =
               loadingCharacterId === item.id || deletingId === item.id;
-            const equipmentEffects = deriveEquipmentEffects(item.equippedItems);
             return (
               <article className="character-row" key={item.id}>
-                <CharacterAvatar name={item.name} imageUrl={item.imageUrl} />
-                <div className="character-row-main">
-                  <div className="character-row-title">
-                    <strong>{item.name}</strong>
-                    <span className={`badge source-${item.source}`}>
-                      {item.source === 'gm' ? 'GM' : 'Player'}
-                    </span>
-                    <span
-                      className={
-                        item.selectable
-                          ? 'badge selectable-badge'
-                          : 'badge selectable-badge off'
-                      }
-                    >
-                      {item.selectable ? 'Selectable' : 'Not selectable'}
-                    </span>
-                    <span className="badge">Level {item.level}</span>
-                    {item.pendingLevelUps.length > 0 ? (
-                      <span className="badge level-up-badge">
-                        Level up needed
+                <div className="character-row-head">
+                  <CharacterAvatar
+                    name={item.name}
+                    imageUrl={item.imageUrl}
+                    size="lg"
+                  />
+                  <div className="character-row-main">
+                    <div className="character-row-title">
+                      <strong>{item.name}</strong>
+                      <span className={`badge source-${item.source}`}>
+                        {item.source === 'gm' ? 'GM' : 'Player'}
                       </span>
-                    ) : null}
-                  </div>
-                  <p className="character-row-meta">
-                    {characterSummaryLine(item)}
-                  </p>
-                  <div className="character-row-stats">
-                    <span>
-                      Evasion {item.evasion}{' '}
-                      <StatModifierIcons
-                        effects={equipmentEffects}
-                        stats={['evasion']}
-                        size={10}
-                      />
-                    </span>
-                    <DamageThresholds
-                      major={item.damageThresholds.major}
-                      severe={item.damageThresholds.severe}
-                      level={item.level}
-                      compact
-                      modifiers={
-                        <StatModifierIcons
-                          effects={equipmentEffects}
-                          stats={['majorThreshold', 'severeThreshold']}
-                          size={10}
-                        />
-                      }
-                    />
-                  </div>
-                  <ProficiencyTracker
-                    proficiency={item.proficiency}
-                    compact
-                  />
-                  <EquipmentStats
-                    equippedItems={item.equippedItems}
-                    proficiency={item.proficiency}
-                    compact
-                  />
-                  {item.assignedTo ? (
-                    <p className="character-row-assignment">
-                      Selected by {item.assignedTo.participantName} in the live
-                      session
+                    </div>
+                    <p className="character-row-meta">
+                      {characterSummaryLine(item)} · Level {item.level}
                     </p>
-                  ) : null}
+                    <div className="character-row-badges">
+                      <span
+                        className={
+                          item.selectable
+                            ? 'badge selectable-badge'
+                            : 'badge selectable-badge off'
+                        }
+                      >
+                        {item.selectable ? 'Selectable' : 'Not selectable'}
+                      </span>
+                      {item.pendingLevelUps.length > 0 ? (
+                        <span className="badge level-up-badge">
+                          Level up needed
+                        </span>
+                      ) : null}
+                      {item.assignedTo ? (
+                        <span className="badge selected-badge">
+                          Selected by {item.assignedTo.participantName}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
                 <div className="character-row-actions">
                   <button
