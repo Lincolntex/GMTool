@@ -1,4 +1,12 @@
-import { useMemo, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react';
 import type { DaggerheartAdversary } from '../../shared/adversaries/types';
 import { filterAdversaries } from '../../shared/adversaries/helpers';
 import { useAdversaryCatalog } from '../hooks/useAdversaryCatalog';
@@ -14,22 +22,126 @@ export function AdversaryPicker({
 }) {
   const { catalog, loading, error, retry } = useAdversaryCatalog();
   const [query, setQuery] = useState('');
+  const [filtering, setFiltering] = useState(false);
   const [tier, setTier] = useState<'all' | 1 | 2 | 3 | 4>('all');
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const listboxId = useId();
 
   const selected = useMemo(
     () => catalog?.find((entry) => entry.id === value) ?? null,
     [catalog, value],
   );
   const filtered = useMemo(
-    () => filterAdversaries(catalog ?? [], query, tier),
-    [catalog, query, tier],
+    () =>
+      filterAdversaries(
+        catalog ?? [],
+        filtering ? query : '',
+        tier,
+      ),
+    [catalog, filtering, query, tier],
   );
-  const options = useMemo(() => {
-    if (!selected || filtered.some((entry) => entry.id === selected.id)) {
-      return filtered;
+  const options = useMemo<(DaggerheartAdversary | null)[]>(
+    () => [null, ...filtered],
+    [filtered],
+  );
+
+  useEffect(() => {
+    if (!open) {
+      setQuery(selected?.name ?? '');
+      setFiltering(false);
     }
-    return [selected, ...filtered];
-  }, [filtered, selected]);
+  }, [open, selected?.id, selected?.name]);
+
+  useEffect(() => {
+    if (disabled && open) setOpen(false);
+  }, [disabled, open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: MouseEvent): void {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const active = document.getElementById(`${listboxId}-option-${activeIndex}`);
+    active?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, listboxId, open]);
+
+  function openList(selectText = false): void {
+    if (disabled || loading) return;
+    setOpen(true);
+    setFiltering(false);
+    setActiveIndex(0);
+    if (selectText) {
+      window.requestAnimationFrame(() => inputRef.current?.select());
+    }
+  }
+
+  function closeList(): void {
+    setOpen(false);
+    setFiltering(false);
+    setQuery(selected?.name ?? '');
+    setActiveIndex(0);
+  }
+
+  function choose(adversary: DaggerheartAdversary | null): void {
+    onChange(adversary);
+    setOpen(false);
+    setFiltering(false);
+    setQuery(adversary?.name ?? '');
+    setActiveIndex(0);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!open) {
+        openList();
+        return;
+      }
+      setActiveIndex((current) => (current + 1) % options.length);
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!open) {
+        openList();
+        return;
+      }
+      setActiveIndex(
+        (current) => (current - 1 + options.length) % options.length,
+      );
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (!open) return;
+      event.preventDefault();
+      choose(options[activeIndex] ?? null);
+      return;
+    }
+    if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      closeList();
+    }
+  }
+
+  function handleBlur(event: FocusEvent<HTMLDivElement>): void {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      closeList();
+    }
+  }
 
   if (error) {
     return (
@@ -47,28 +159,110 @@ export function AdversaryPicker({
   return (
     <div className="adversary-picker">
       <div className="adversary-picker-filters">
-        <label className="field">
-          <span>Search adversaries</span>
-          <input
-            type="search"
-            value={query}
-            placeholder="Search name, type, or tier"
-            disabled={loading || disabled}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+        <div className="field adversary-picker-search">
+          <label htmlFor={inputId}>Search &amp; select adversary stat block</label>
+          <div
+            className="adversary-combobox"
+            ref={rootRef}
+            onBlur={handleBlur}
+          >
+            <input
+              ref={inputRef}
+              id={inputId}
+              type="search"
+              role="combobox"
+              autoComplete="off"
+              aria-expanded={open}
+              aria-controls={open ? listboxId : undefined}
+              aria-autocomplete="list"
+              aria-activedescendant={
+                open ? `${listboxId}-option-${activeIndex}` : undefined
+              }
+              value={query}
+              placeholder={
+                loading ? 'Loading adversary catalog…' : 'Search adversaries…'
+              }
+              disabled={loading || disabled}
+              onFocus={() => openList(true)}
+              onClick={() => {
+                if (!open) openList(true);
+              }}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setFiltering(true);
+                setActiveIndex(0);
+                setOpen(true);
+              }}
+              onKeyDown={handleKeyDown}
+            />
+            {open ? (
+              <div
+                className="adversary-options"
+                id={listboxId}
+                role="listbox"
+                aria-label="Adversary stat blocks"
+              >
+                {options.map((adversary, index) => {
+                  const isSelected =
+                    (adversary?.id ?? null) === (value ?? null);
+                  const isActive = index === activeIndex;
+                  return (
+                    <button
+                      key={adversary?.id ?? 'generic'}
+                      id={`${listboxId}-option-${index}`}
+                      className={[
+                        'adversary-option',
+                        isActive ? 'is-active' : '',
+                        isSelected ? 'is-selected' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => choose(adversary)}
+                    >
+                      {adversary ? (
+                        <>
+                          <strong>{adversary.name}</strong>
+                          <small>
+                            Tier {adversary.tier} {adversary.type} · HP{' '}
+                            {adversary.hp}
+                          </small>
+                        </>
+                      ) : (
+                        <>
+                          <strong>Generic token</strong>
+                          <small>No stat block</small>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+                {filtered.length === 0 ? (
+                  <p className="adversary-option-empty" role="status">
+                    No stat blocks match your search or tier filter.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
         <label className="field adversary-picker-tier">
           <span>Tier</span>
           <select
             value={tier}
             disabled={loading || disabled}
-            onChange={(event) =>
-              setTier(
+            onChange={(event) => {
+              const next =
                 event.target.value === 'all'
                   ? 'all'
-                  : (Number(event.target.value) as 1 | 2 | 3 | 4),
-              )
-            }
+                  : (Number(event.target.value) as 1 | 2 | 3 | 4);
+              setTier(next);
+              setActiveIndex(0);
+              if (!disabled && !loading) setOpen(true);
+            }}
           >
             <option value="all">All</option>
             <option value="1">Tier 1</option>
@@ -78,28 +272,6 @@ export function AdversaryPicker({
           </select>
         </label>
       </div>
-      <label className="field">
-        <span>Adversary stat block</span>
-        <select
-          value={value ?? ''}
-          disabled={loading || disabled}
-          onChange={(event) => {
-            const id = event.target.value;
-            const chosen = catalog?.find((entry) => entry.id === id) ?? null;
-            onChange(chosen);
-          }}
-        >
-          <option value="">
-            {loading ? 'Loading adversary catalog…' : 'Generic token (no stat block)'}
-          </option>
-          {options.map((adversary) => (
-            <option key={adversary.id} value={adversary.id}>
-              {adversary.name} — Tier {adversary.tier} {adversary.type} (HP{' '}
-              {adversary.hp})
-            </option>
-          ))}
-        </select>
-      </label>
       {loading ? (
         <p className="muted small">Loading SRD adversary catalog…</p>
       ) : null}
