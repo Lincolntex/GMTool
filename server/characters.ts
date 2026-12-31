@@ -5,7 +5,10 @@ import {
   isValidCharacterImageUrl,
   validateCharacterInput,
 } from '../src/shared/daggerheart/derive';
-import { emptyEquippedItems } from '../src/shared/daggerheart/equipment';
+import {
+  emptyEquippedItems,
+  maxDomainLoadoutForEquipped,
+} from '../src/shared/daggerheart/equipment';
 import {
   cloneProgression,
   createDefaultProgression,
@@ -72,6 +75,7 @@ function storedProgression(
     traitMarks: progression.traitMarks ?? [],
     records: progression.records ?? [],
     pendingLevelUps: progression.pendingLevelUps ?? [],
+    vitalityBenefits: progression.vitalityBenefits ?? [],
   };
 }
 
@@ -375,9 +379,11 @@ export async function updateCampaignCharacter(
 ): Promise<CampaignCharacter | null> {
   const existing = await findCharacterRow(campaignId, characterId);
   if (!existing) return null;
+  const existingEquipped = await loadEquippedItemsForCharacter(characterId);
 
   const normalized = validateCharacterInput(input, undefined, undefined, {
     allowAdvanced: true,
+    maxDomainLoadout: maxDomainLoadoutForEquipped(existingEquipped),
   });
   const nextProgression = cloneProgression(
     normalized.progression ?? createDefaultProgression(),
@@ -386,7 +392,6 @@ export async function updateCampaignCharacter(
     (level) => level > normalized.level,
   );
   normalized.progression = nextProgression;
-  const existingEquipped = await loadEquippedItemsForCharacter(characterId);
   const provisional = deriveCharacterSheet(normalized, existingEquipped);
   const preservedStress = preservedVitalCurrent(
     existing.stressCurrent,

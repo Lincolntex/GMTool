@@ -4,6 +4,7 @@ import {
   findWeapon,
   findWeaponByName,
 } from './catalog';
+import { MAX_DOMAIN_LOADOUT } from './progression';
 import type {
   CharacterDamageThresholds,
   CharacterEquipment,
@@ -31,6 +32,9 @@ export type EquipmentModifierStat =
   | 'armorScore'
   | 'majorThreshold'
   | 'severeThreshold'
+  | 'hp'
+  | 'stress'
+  | 'experience'
   | CharacterTrait;
 
 export type EquipmentModifierIcon =
@@ -49,7 +53,9 @@ export interface EquipmentFeatureModifier {
 export interface EquipmentDynamicModifier {
   stat: EquipmentModifierStat;
   /** Trait value source. `'spellcast'` uses the character's Spellcast trait. */
-  trait: CharacterTrait | 'spellcast';
+  trait?: CharacterTrait | 'spellcast';
+  /** Add the character's tier (for Attuned thresholds). */
+  tier?: true;
 }
 
 export interface EquipmentFeatureInfo {
@@ -421,6 +427,18 @@ const FEATURE_DEFINITIONS: Record<string, EquipmentFeatureDefinition> = {
     automated: false,
     modifiers: [],
   },
+  Attuned: {
+    description:
+      'The maximum number of domain cards in your loadout is reduced by one, but you gain a bonus to your damage thresholds equal to your tier.',
+    icon: 'star',
+    applicableTo: ARMOR_ONLY,
+    automated: true,
+    modifiers: [],
+    dynamicModifiers: [
+      { stat: 'majorThreshold', tier: true },
+      { stat: 'severeThreshold', tier: true },
+    ],
+  },
 };
 
 export type EquipmentEffectSource =
@@ -454,6 +472,9 @@ export interface EquipmentEffects {
   armorScore: number;
   majorThreshold: number;
   severeThreshold: number;
+  hp: number;
+  stress: number;
+  experience: number;
   traits: Partial<Record<CharacterTrait, number>>;
   applications: AppliedEquipmentModifier[];
 }
@@ -1009,6 +1030,14 @@ export function armorDefinitionForEquipped(
   return resolveArmorDefinition(item);
 }
 
+/** Current maximum loadout size after equipped modifiers such as Attuned. */
+export function maxDomainLoadoutForEquipped(equipped: EquippedItems): number {
+  const armor = armorDefinitionForEquipped(equipped.armor);
+  const info = armor ? equipmentFeatureInfo(armor.feature) : null;
+  const delta = info?.name === 'Attuned' ? -1 : 0;
+  return Math.max(0, MAX_DOMAIN_LOADOUT + delta);
+}
+
 /** @deprecated Use weaponDefinitionForSlot for catalog and custom items. */
 export function weaponCatalogForSlot(
   item: EquippedItemInfo | null | undefined,
@@ -1041,6 +1070,15 @@ function addEffectAmount(
       break;
     case 'severeThreshold':
       effects.severeThreshold += amount;
+      break;
+    case 'hp':
+      effects.hp += amount;
+      break;
+    case 'stress':
+      effects.stress += amount;
+      break;
+    case 'experience':
+      effects.experience += amount;
       break;
     default:
       effects.traits[stat] = (effects.traits[stat] ?? 0) + amount;
@@ -1115,12 +1153,15 @@ function applyDynamicModifiers(
 
   for (const { slot, item, info } of slotFeatures) {
     for (const dynamic of info.dynamicModifiers) {
-      const amount =
-        dynamic.trait === 'spellcast'
+      const amount = dynamic.tier
+        ? (context.tier ?? 1)
+        : dynamic.trait === 'spellcast'
           ? context.spellcastTrait
             ? effectiveTraits[context.spellcastTrait]
             : 0
-          : effectiveTraits[dynamic.trait];
+          : dynamic.trait
+            ? effectiveTraits[dynamic.trait]
+            : 0;
       if (!info.automated || amount === 0) continue;
       addEffectAmount(effects, dynamic.stat, amount);
       const applied: AppliedEquipmentModifier = {
@@ -1166,6 +1207,9 @@ export function deriveEquipmentEffects(
     armorScore: 0,
     majorThreshold: 0,
     severeThreshold: 0,
+    hp: 0,
+    stress: 0,
+    experience: 0,
     traits: {},
     applications: [],
   };

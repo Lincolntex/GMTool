@@ -1,4 +1,5 @@
 import { deriveCharacterSheet } from '../src/shared/daggerheart/derive';
+import { maxDomainLoadoutForEquipped } from '../src/shared/daggerheart/equipment';
 import { createDefaultProgression } from '../src/shared/daggerheart/progression';
 import type {
   CharacterInput,
@@ -19,6 +20,7 @@ export function storedProgressionFromRow(
     traitMarks: progression.traitMarks ?? [],
     records: progression.records ?? [],
     pendingLevelUps: progression.pendingLevelUps ?? [],
+    vitalityBenefits: progression.vitalityBenefits ?? [],
   };
 }
 
@@ -36,6 +38,39 @@ export function rowDomainCards(row: Pick<CharacterRow, 'domainCardIds' | 'domain
     loadout,
     vault,
     all: Array.from(new Set([...loadout, ...vault])),
+  };
+}
+
+export interface DomainLoadoutCapUpdate {
+  domainLoadoutIds: string[];
+  domainVaultIds: string[];
+  domainCardIds: string[];
+  movedToVaultIds: string[];
+}
+
+/**
+ * When equipped modifiers reduce the loadout cap (Attuned armor), move the
+ * last loadout card(s) to the vault so play can continue without blocking the
+ * equipment change.
+ */
+export function enforceDomainLoadoutCap(
+  row: Pick<
+    CharacterRow,
+    'domainCardIds' | 'domainLoadoutIds' | 'domainVaultIds'
+  >,
+  equipped: EquippedItems,
+): DomainLoadoutCapUpdate | null {
+  const cards = rowDomainCards(row);
+  const maxLoadout = maxDomainLoadoutForEquipped(equipped);
+  if (cards.loadout.length <= maxLoadout) return null;
+  const movedToVaultIds = cards.loadout.slice(maxLoadout);
+  const domainLoadoutIds = cards.loadout.slice(0, maxLoadout);
+  const domainVaultIds = [...cards.vault, ...movedToVaultIds];
+  return {
+    domainLoadoutIds,
+    domainVaultIds,
+    domainCardIds: Array.from(new Set([...domainLoadoutIds, ...domainVaultIds])),
+    movedToVaultIds,
   };
 }
 

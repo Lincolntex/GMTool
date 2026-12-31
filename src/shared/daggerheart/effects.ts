@@ -3,20 +3,33 @@ import {
   armorBaseEvasionModifier,
   armorDefinitionForEquipped,
   deriveEquipmentEffects,
+  parseEquipmentFeature,
+  weaponDefinitionForSlot,
   type AppliedEquipmentModifier,
   type EquipmentEffectSource,
   type EquipmentEffects,
   type EquipmentModifierIcon,
   type EquipmentModifierStat,
 } from './equipment';
+import {
+  PURPOSE_DESIGN_ANCESTRY_ID,
+  PURPOSE_DESIGN_BONUS_AMOUNT,
+  VITALITY_CARD_ID,
+  MASTER_OF_THE_CRAFT_CARD_ID,
+  activeExperienceBonuses,
+  vitalityBenefitsForProgression,
+  type ExperienceBonusContext,
+} from './choices';
 import { tierForLevel } from './progression';
 import type {
   CharacterDamageThresholds,
+  CharacterExperience,
   CharacterTrait,
   CharacterTraits,
   DaggerheartDomainCard,
   EquippedItems,
   SubclassRank,
+  VitalityBenefit,
 } from './types';
 
 const TRAIT_KEYS: readonly CharacterTrait[] = [
@@ -76,6 +89,15 @@ function addEffectAmount(
       break;
     case 'severeThreshold':
       effects.severeThreshold += amount;
+      break;
+    case 'hp':
+      effects.hp += amount;
+      break;
+    case 'stress':
+      effects.stress += amount;
+      break;
+    case 'experience':
+      effects.experience += amount;
       break;
     default:
       effects.traits[stat] = (effects.traits[stat] ?? 0) + amount;
@@ -164,7 +186,19 @@ export interface CharacterSheetStatsParams {
   subclassRank: SubclassRank;
   multiclassSubclassId?: string | null;
   domainLoadoutIds: readonly string[];
+  ownedDomainCardIds?: readonly string[];
+  experiences?: readonly CharacterExperience[];
+  vitalityBenefits?: readonly VitalityBenefit[];
   stressCurrent?: number;
+}
+
+export interface RollModifier {
+  id: string;
+  stat: 'attack' | 'spellcast' | 'damage';
+  label: string;
+  value: number;
+  source: string;
+  note?: string;
 }
 
 export interface CharacterSheetStats {
@@ -176,6 +210,7 @@ export interface CharacterSheetStats {
   hpBonus: number;
   stressBonus: number;
   spellcastTrait: CharacterTrait | null;
+  rollModifiers: RollModifier[];
 }
 
 /**
@@ -195,6 +230,16 @@ export function deriveCharacterSheetStats(
     .map((id) => findCard(id))
     .filter((card): card is DaggerheartDomainCard => Boolean(card));
   const loadoutIds = new Set(loadoutCards.map((card) => card.id));
+  const ownedDomainCardIds = Array.from(
+    new Set([
+      ...params.domainLoadoutIds,
+      ...(params.ownedDomainCardIds ?? []),
+    ]),
+  );
+  const experienceContext: ExperienceBonusContext = {
+    ancestryId: params.ancestryId,
+    ownedDomainCardIds,
+  };
 
   const primarySubclass = findSubclass(params.subclassId);
   const multiclassSubclass = params.multiclassSubclassId
@@ -239,6 +284,183 @@ export function deriveCharacterSheetStats(
   }
 
   const stressCurrent = Math.max(0, params.stressCurrent ?? 0);
+
+  const rollModifiers: RollModifier[] = [];
+  const addRollModifier = (modifier: RollModifier): void => {
+    if (modifier.value === 0) return;
+    if (
+      rollModifiers.some(
+        (existing) =>
+          existing.id === modifier.id &&
+          existing.source === modifier.source &&
+          existing.value === modifier.value,
+      )
+    ) {
+      return;
+    }
+    rollModifiers.push(modifier);
+  };
+
+  // Read-only deterministic roll modifiers from equipped items.
+  const primaryWeapon = weaponDefinitionForSlot(
+    params.equipped.primaryWeapon,
+    'primary',
+  );
+  const secondaryWeapon =
+    primaryWeapon?.burden === 'two-handed'
+      ? undefined
+      : weaponDefinitionForSlot(params.equipped.secondaryWeapon, 'secondary');
+  const equippedSlotItems: Array<{
+    slot: string;
+    name: string;
+    feature: string | null;
+  }> = [];
+  if (primaryWeapon && params.equipped.primaryWeapon) {
+    equippedSlotItems.push({
+      slot: 'primary',
+      name: params.equipped.primaryWeapon.name,
+      feature: primaryWeapon.feature,
+    });
+  }
+  if (secondaryWeapon && params.equipped.secondaryWeapon) {
+    equippedSlotItems.push({
+      slot: 'secondary',
+      name: params.equipped.secondaryWeapon.name,
+      feature: secondaryWeapon.feature,
+    });
+  }
+  if (armor && params.equipped.armor) {
+    equippedSlotItems.push({
+      slot: 'armor',
+      name: params.equipped.armor.name,
+      feature: armor.feature,
+    });
+  }
+  for (const slotItem of equippedSlotItems) {
+    const parsed = parseEquipmentFeature(slotItem.feature);
+    if (!parsed) continue;
+    const idBase = `${slotItem.slot}:${slotItem.name}:${parsed.name}`;
+    if (parsed.name === 'Reliable') {
+      addRollModifier({
+        id: `attack:${idBase}`,
+        stat: 'attack',
+        label: 'Attack rolls',
+        value: 1,
+        source: slotItem.name,
+      });
+    } else if (parsed.name === 'Trusty') {
+      addRollModifier({
+        id: `attack:${idBase}`,
+        stat: 'attack',
+        label: 'Attack rolls',
+        value: 1,
+        source: slotItem.name,
+        note: 'primary weapon',
+      });
+    } else if (parsed.name === 'Channeling') {
+      addRollModifier({
+        id: `spellcast:${idBase}`,
+        stat: 'spellcast',
+        label: 'Spellcast rolls',
+        value: 1,
+        source: slotItem.name,
+      });
+    } else if (parsed.name === 'Bonded') {
+      addRollModifier({
+        id: `damage:${idBase}`,
+        stat: 'damage',
+        label: 'Damage rolls',
+        value: level,
+        source: slotItem.name,
+      });
+    } else if (parsed.name === 'Sharpwing') {
+      addRollModifier({
+        id: `damage:${idBase}`,
+        stat: 'damage',
+        label: 'Damage rolls',
+        value: effectiveTraits.agility,
+        source: slotItem.name,
+      });
+    }
+  }
+
+  // Choice-based permanent benefits stored on the character.
+  const vitalityBenefits = vitalityBenefitsForProgression({
+    vitalityBenefits: params.vitalityBenefits ? [...params.vitalityBenefits] : [],
+  });
+  if (
+    ownedDomainCardIds.includes(VITALITY_CARD_ID) &&
+    vitalityBenefits.length === 2
+  ) {
+    const source: EffectSource = {
+      feature: 'Vitality',
+      icon: 'star',
+      itemName: 'Vitality',
+      itemId: VITALITY_CARD_ID,
+      source: 'domain',
+    };
+    for (const benefit of vitalityBenefits) {
+      if (benefit === 'hp') {
+        addStatModifier(effects, 'hp', 1, { ...source, icon: 'heart' });
+      } else if (benefit === 'stress') {
+        addStatModifier(effects, 'stress', 1, { ...source, icon: 'star' });
+      } else if (benefit === 'thresholds') {
+        addStatModifier(effects, 'majorThreshold', 2, {
+          ...source,
+          icon: 'heart',
+        });
+        addStatModifier(effects, 'severeThreshold', 2, {
+          ...source,
+          icon: 'heart',
+        });
+      }
+    }
+  }
+
+  const experiences = params.experiences ?? [];
+  const masterOwned = ownedDomainCardIds.includes(
+    MASTER_OF_THE_CRAFT_CARD_ID,
+  );
+  if (masterOwned) {
+    let masterBonus = 0;
+    for (const experience of experiences) {
+      for (const bonus of activeExperienceBonuses(
+        experience,
+        experienceContext,
+      )) {
+        if (bonus.source === 'master-of-the-craft') {
+          masterBonus += bonus.amount;
+        }
+      }
+    }
+    if (masterBonus > 0) {
+      addStatModifier(effects, 'experience', masterBonus, {
+        feature: 'Master of the Craft',
+        icon: 'star',
+        itemName: 'Master of the Craft',
+        itemId: MASTER_OF_THE_CRAFT_CARD_ID,
+        source: 'domain',
+      });
+    }
+  }
+
+  const purposefulDesignActive = experiences.some((experience) =>
+    activeExperienceBonuses(experience, experienceContext).some(
+      (bonus) => bonus.source === 'purposeful-design',
+    ),
+  );
+  if (
+    params.ancestryId === PURPOSE_DESIGN_ANCESTRY_ID &&
+    purposefulDesignActive
+  ) {
+    addStatModifier(effects, 'experience', PURPOSE_DESIGN_BONUS_AMOUNT, {
+      feature: 'Purposeful Design',
+      icon: 'star',
+      itemName: 'Clank',
+      itemId: params.ancestryId,
+      source: 'ancestry',
+    });
+  }
 
   let baseArmorScore = armor?.baseScore ?? 0;
   let baseMajor = armor ? armor.majorThreshold + level : level;
@@ -516,6 +738,32 @@ export function deriveCharacterSheetStats(
     );
   }
 
+  const arcanaTouched = activeTouchedCard(
+    loadoutCards,
+    'card:arcana-touched',
+    'domain:arcana',
+  );
+  if (arcanaTouched) {
+    addRollModifier({
+      id: `spellcast:${arcanaTouched.id}`,
+      stat: 'spellcast',
+      label: 'Spellcast rolls',
+      value: 1,
+      source: arcanaTouched.name,
+    });
+  }
+  // Blade-Touched's threshold bonus is applied above; its attack bonus is a
+  // read-only roll modifier until dice rolling exists.
+  if (bladeTouched) {
+    addRollModifier({
+      id: `attack:${bladeTouched.id}`,
+      stat: 'attack',
+      label: 'Attack rolls',
+      value: 2,
+      source: bladeTouched.name,
+    });
+  }
+
   const armorScore = Math.max(
     0,
     Math.min(12, baseArmorScore + effects.armorScore),
@@ -537,8 +785,9 @@ export function deriveCharacterSheetStats(
     evasion,
     armorScore,
     damageThresholds: { major, severe },
-    hpBonus,
-    stressBonus,
+    hpBonus: hpBonus + effects.hp,
+    stressBonus: stressBonus + effects.stress,
     spellcastTrait,
+    rollModifiers,
   };
 }

@@ -10,7 +10,8 @@ here.
 | `types.ts` | Catalog, character, and derived-sheet types |
 | `catalog.ts` | `DAGGERHEART_CATALOG` and the enabled `PHASE_ONE_CATALOG` ids |
 | `derive.ts` | `validateCharacterInput` and `deriveCharacterSheet` |
-| `effects.ts` | Dynamic sheet modifiers from ancestry, subclass, domain cards, and equipment |
+| `effects.ts` | Dynamic sheet modifiers and read-only roll modifiers from ancestry, subclass, domain cards, and equipment |
+| `choices.ts` | Passive domain cards, choice-based benefits, and Experience bonus sources |
 | `validate.ts` | `validateDaggerheartCatalog` startup/catalog integrity checks |
 | `attribution.ts` | DPCGL attribution text |
 | `index.ts` | Stable public exports |
@@ -46,11 +47,13 @@ The catalog is bundled into both the client and server. There is no catalog API.
 suggested armor score, the fixed Stress/Hope starting values, the fixed +2
 experience modifier, and the class's suggested equipment. It also automates
 permanent ancestry bonuses, permanent subclass features, passive domain-card
-effects in the loadout, and passive/dynamic equipment features such as Enchanted
-and Magnificent. Triggered abilities, dice rolls, and situational combat effects
-remain text prompts for the table. The server recalculates the sheet on every
-character, equipment, loadout, and vital change and ignores client-supplied
-derived stats.
+effects in the loadout, choice-based benefits such as Clank Purposeful Design,
+Vitality, and Master of the Craft, and passive/dynamic equipment features such
+as Enchanted, Magnificent, and Attuned (including its reduced loadout cap).
+Deterministic roll modifiers are displayed read-only. Triggered abilities, dice
+rolls, and situational combat effects remain text prompts for the table. The
+server recalculates the sheet on every character, equipment, loadout, choice,
+and vital change and ignores client-supplied derived stats.
 
 ## Licensing
 

@@ -1,5 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { DAGGERHEART_CATALOG } from '../../shared/daggerheart';
+import {
+  DAGGERHEART_CATALOG,
+  EXPERIENCE_BONUS_SOURCE_LABELS,
+  PURPOSE_DESIGN_ANCESTRY_ID,
+  activeExperienceBonuses,
+  effectiveExperienceModifier,
+} from '../../shared/daggerheart';
 import { CHARACTER_TRAIT_KEYS } from '../../shared/daggerheart/derive';
 import type { CharacterTrait } from '../../shared/daggerheart/types';
 import {
@@ -11,6 +17,7 @@ import {
   type CharacterDraft,
 } from '../lib/characters';
 import { CharacterEquipmentSelector } from './CharacterEquipmentSelector';
+import { ModifierIcon } from './ModifierIcon';
 import {
   DamageThresholds,
   EquipmentStats,
@@ -276,6 +283,27 @@ export function CharacterDetailsStep({
   const domainCards = classDomainCards(draft.classId);
   const experienceFields = draft.experiences.map((_, index) => index);
   const levelOne = draft.level <= 1;
+  const experienceBonusContext = {
+    ancestryId: draft.ancestryId,
+    ownedDomainCardIds: draft.domainCardIds,
+  };
+
+  function setPurposefulDesign(index: number): void {
+    const experiences = draft.experiences.map((entry, entryIndex) => {
+      const bonuses = (entry.bonuses ?? []).filter(
+        (bonus) => bonus.source !== 'purposeful-design',
+      );
+      if (entryIndex === index) {
+        bonuses.push({ source: 'purposeful-design', amount: 1 });
+      }
+      return {
+        name: entry.name,
+        modifier: entry.modifier,
+        ...(bonuses.length > 0 ? { bonuses } : {}),
+      };
+    });
+    onPatch({ experiences });
+  }
 
   function traitLabel(value: number): string {
     return value > 0 ? `+${value}` : String(value);
@@ -372,26 +400,79 @@ export function CharacterDetailsStep({
 
       <fieldset className="character-fieldset">
         <legend>Experiences</legend>
-        {experienceFields.map((index) => (
-          <label key={index} className="character-experience-row">
-            <span>Experience {index + 1}</span>
-            <input
-              value={draft.experiences[index]?.name ?? ''}
-              onChange={(event) =>
-                onExperienceChange(index, event.target.value.slice(0, 60))
-              }
-              maxLength={60}
-              placeholder="e.g. Sailed the Shattered Coast"
-              name={`experience-${index + 1}`}
-            />
-            <span className="character-experience-modifier">
-              {draft.experiences[index]?.modifier && draft.experiences[index].modifier >= 0
-                ? '+'
-                : ''}
-              {draft.experiences[index]?.modifier ?? 2}
-            </span>
-          </label>
-        ))}
+        {experienceFields.map((index) => {
+          const experience = draft.experiences[index];
+          if (!experience) return null;
+          const bonuses = activeExperienceBonuses(
+            experience,
+            experienceBonusContext,
+          );
+          const effective = effectiveExperienceModifier(
+            experience,
+            experienceBonusContext,
+          );
+          return (
+            <label key={index} className="character-experience-row">
+              <span>Experience {index + 1}</span>
+              <input
+                value={experience.name}
+                onChange={(event) =>
+                  onExperienceChange(index, event.target.value.slice(0, 60))
+                }
+                maxLength={60}
+                placeholder="e.g. Sailed the Shattered Coast"
+                name={`experience-${index + 1}`}
+              />
+              <span className="character-experience-modifier">
+                {bonuses.map((bonus) => (
+                  <ModifierIcon
+                    key={bonus.source}
+                    icon="star"
+                    tone="buff"
+                    size={11}
+                    label={`${EXPERIENCE_BONUS_SOURCE_LABELS[bonus.source]}: +${bonus.amount}`}
+                  />
+                ))}
+                {effective >= 0 ? '+' : ''}
+                {effective}
+              </span>
+            </label>
+          );
+        })}
+        {draft.ancestryId === PURPOSE_DESIGN_ANCESTRY_ID ? (
+          <div className="purposeful-design-picker">
+            <p className="muted small">
+              <strong>Purposeful Design:</strong> choose one Experience to gain
+              a permanent +1 bonus.
+            </p>
+            <div className="level-up-check-grid">
+              {draft.experiences.map((experience, index) => {
+                const selected = (experience.bonuses ?? []).some(
+                  (bonus) => bonus.source === 'purposeful-design',
+                );
+                return (
+                  <label
+                    key={index}
+                    className={
+                      selected ? 'level-up-check selected' : 'level-up-check'
+                    }
+                  >
+                    <input
+                      type="radio"
+                      name="purposeful-design"
+                      checked={selected}
+                      onChange={() => setPurposefulDesign(index)}
+                    />
+                    <span>
+                      Experience {index + 1}
+                      {experience.name ? `: ${experience.name}` : ''}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
       </fieldset>
 
       <fieldset className="character-fieldset">

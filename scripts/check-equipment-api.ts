@@ -364,11 +364,12 @@ function checkSharedDerivations(): void {
       `${armor.name} evasion modifier matches catalog`,
     );
     assert.equal(stats.armorScore, armor.baseScore, `${armor.name} armor score`);
+    const attunedTierBonus = armor.feature?.startsWith('Attuned:') ? 1 : 0;
     assert.deepEqual(
       stats.damageThresholds,
       {
-        major: armor.majorThreshold + 1,
-        severe: armor.severeThreshold + 1,
+        major: armor.majorThreshold + 1 + attunedTierBonus,
+        severe: armor.severeThreshold + 1 + attunedTierBonus,
       },
       `${armor.name} thresholds`,
     );

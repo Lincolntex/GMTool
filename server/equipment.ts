@@ -32,6 +32,7 @@ import type { Room } from './rooms';
 import {
   deriveCharacterSheetFromRow,
   derivedColumnsFromSheet,
+  enforceDomainLoadoutCap,
   type CharacterDerivedColumns,
   type CharacterRow,
 } from './characterDerive';
@@ -172,10 +173,25 @@ async function resyncCharacterRow(
     stressCurrent?: number;
     now: Date;
     equipmentInitialized?: boolean;
+    domainLoadoutIds?: string[];
+    domainVaultIds?: string[];
+    domainCardIds?: string[];
   },
 ): Promise<CharacterRow> {
   const nextStress = options.stressCurrent ?? row.stressCurrent;
-  const columns = deriveCharacterEquipmentColumns(row, equipped, {
+  const deriveRow =
+    options.domainLoadoutIds !== undefined ||
+    options.domainVaultIds !== undefined ||
+    options.domainCardIds !== undefined
+      ? {
+          ...row,
+          domainLoadoutIds:
+            options.domainLoadoutIds ?? row.domainLoadoutIds ?? [],
+          domainVaultIds: options.domainVaultIds ?? row.domainVaultIds ?? [],
+          domainCardIds: options.domainCardIds ?? row.domainCardIds ?? [],
+        }
+      : row;
+  const columns = deriveCharacterEquipmentColumns(deriveRow, equipped, {
     stressCurrent: nextStress,
   });
   const armorCurrent =
@@ -189,6 +205,13 @@ async function resyncCharacterRow(
       hpCurrent: Math.min(row.hpCurrent, columns.hpMax),
       stressCurrent: Math.min(Math.max(nextStress, 0), columns.stressMax),
       armorCurrent,
+      ...(options.domainLoadoutIds !== undefined
+        ? {
+            domainLoadoutIds: options.domainLoadoutIds,
+            domainVaultIds: options.domainVaultIds ?? [],
+            domainCardIds: options.domainCardIds ?? [],
+          }
+        : {}),
       ...(options.equipmentInitialized === undefined
         ? {}
         : { equipmentInitialized: options.equipmentInitialized }),
@@ -223,7 +246,16 @@ export async function syncEquippedCharacterState(
   if (!row) return;
 
   const equipped = await loadEquippedItemsForCharacter(characterId);
-  const columns = deriveCharacterEquipmentColumns(row, equipped);
+  const capUpdate = enforceDomainLoadoutCap(row, equipped);
+  const deriveRow = capUpdate
+    ? {
+        ...row,
+        domainLoadoutIds: capUpdate.domainLoadoutIds,
+        domainVaultIds: capUpdate.domainVaultIds,
+        domainCardIds: capUpdate.domainCardIds,
+      }
+    : row;
+  const columns = deriveCharacterEquipmentColumns(deriveRow, equipped);
   const now = new Date();
   await db.transaction(async (tx) => {
     await tx
@@ -233,6 +265,13 @@ export async function syncEquippedCharacterState(
         hpCurrent: Math.min(row.hpCurrent, columns.hpMax),
         stressCurrent: Math.min(row.stressCurrent, columns.stressMax),
         armorCurrent: Math.min(row.armorCurrent, columns.armorMax),
+        ...(capUpdate
+          ? {
+              domainLoadoutIds: capUpdate.domainLoadoutIds,
+              domainVaultIds: capUpdate.domainVaultIds,
+              domainCardIds: capUpdate.domainCardIds,
+            }
+          : {}),
         updatedAt: now,
       })
       .where(eq(campaignCharacters.id, row.id));
@@ -340,7 +379,16 @@ export async function resyncAllCharacterDerivedStats(): Promise<number> {
 
   for (const row of rows) {
     const equipped = await loadEquippedItemsForCharacter(row.id);
-    const sheet = deriveCharacterSheetFromRow(row, equipped);
+    const capUpdate = enforceDomainLoadoutCap(row, equipped);
+    const deriveRow = capUpdate
+      ? {
+          ...row,
+          domainLoadoutIds: capUpdate.domainLoadoutIds,
+          domainVaultIds: capUpdate.domainVaultIds,
+          domainCardIds: capUpdate.domainCardIds,
+        }
+      : row;
+    const sheet = deriveCharacterSheetFromRow(deriveRow, equipped);
     const columns = derivedColumnsFromSheet(sheet);
     const hpCurrent = Math.min(row.hpCurrent, columns.hpMax);
     const stressCurrent = Math.min(row.stressCurrent, columns.stressMax);
@@ -354,6 +402,7 @@ export async function resyncAllCharacterDerivedStats(): Promise<number> {
       row.armorMax !== columns.armorMax ||
       row.armorName !== columns.armorName ||
       JSON.stringify(row.equipment) !== JSON.stringify(columns.equipment) ||
+      Boolean(capUpdate) ||
       row.hpCurrent !== hpCurrent ||
       row.stressCurrent !== stressCurrent ||
       row.armorCurrent !== armorCurrent;
@@ -367,6 +416,13 @@ export async function resyncAllCharacterDerivedStats(): Promise<number> {
           hpCurrent,
           stressCurrent,
           armorCurrent,
+          ...(capUpdate
+            ? {
+                domainLoadoutIds: capUpdate.domainLoadoutIds,
+                domainVaultIds: capUpdate.domainVaultIds,
+                domainCardIds: capUpdate.domainCardIds,
+              }
+            : {}),
           updatedAt: now,
         })
         .where(eq(campaignCharacters.id, row.id));
@@ -608,11 +664,19 @@ export async function equipInventoryItem(
       slot !== 'armor' && room.combat
         ? character.stressCurrent + 1
         : character.stressCurrent;
+    const capUpdate = enforceDomainLoadoutCap(character, equipped);
 
     await resyncCharacterRow(tx, character, equipped, {
       now,
       armorCurrent: slot === 'armor' ? 'full' : undefined,
       stressCurrent,
+      ...(capUpdate
+        ? {
+            domainLoadoutIds: capUpdate.domainLoadoutIds,
+            domainVaultIds: capUpdate.domainVaultIds,
+            domainCardIds: capUpdate.domainCardIds,
+          }
+        : {}),
     });
 
     return mapInventoryRow(updatedItem);

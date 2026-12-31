@@ -5,6 +5,7 @@ import {
   DAGGERHEART_CATALOG,
   PHASE_ONE_CATALOG,
   cloneProgression,
+  cloneExperiences,
   createDefaultProgression,
   deriveCharacterSheet,
   isValidTraitSpread,
@@ -139,7 +140,7 @@ export function characterToDraft(character: CampaignCharacter): CharacterDraft {
     level: character.level,
     proficiency: character.proficiency,
     traits: editableTraits(character),
-    experiences: character.experiences.map((entry) => ({ ...entry })),
+    experiences: cloneExperiences(character.experiences),
     equipment: { ...character.equipment },
     domainCardIds: [...character.domainCardIds],
     domainLoadoutIds: [...character.domainLoadoutIds],
@@ -191,6 +192,9 @@ export function draftToInput(draft: CharacterDraft): CharacterInput {
     experiences: draft.experiences.map((entry) => ({
       name: entry.name.trim(),
       modifier: entry.modifier,
+      ...(entry.bonuses && entry.bonuses.length > 0
+        ? { bonuses: entry.bonuses.map((bonus) => ({ ...bonus })) }
+        : {}),
     })),
     domainCardIds: [...draft.domainCardIds],
     equipment: { ...draft.equipment },
@@ -213,10 +217,7 @@ export function characterToInput(character: CampaignCharacter): CharacterInput {
     level: character.level,
     proficiency: character.proficiency,
     traits: { ...character.traits },
-    experiences: character.experiences.map((entry) => ({
-      name: entry.name,
-      modifier: entry.modifier,
-    })),
+    experiences: cloneExperiences(character.experiences),
     domainCardIds: [...character.domainCardIds],
     equipment: { ...character.equipment },
     domainLoadoutIds: [...character.domainLoadoutIds],

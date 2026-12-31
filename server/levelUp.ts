@@ -1,13 +1,24 @@
 import { and, eq } from 'drizzle-orm';
 import { deriveCharacterSheet } from '../src/shared/daggerheart/derive';
 import { findCard } from '../src/shared/daggerheart/catalog';
-import { loadEquippedItemsForCharacter } from './equipment';
+import {
+  loadEquippedItemsForCharacter,
+} from './equipment';
+import { maxDomainLoadoutForEquipped } from '../src/shared/daggerheart/equipment';
+import {
+  MASTER_OF_THE_CRAFT_CARD_ID,
+  VITALITY_BENEFIT_OPTIONS,
+  VITALITY_CARD_ID,
+  applyExperienceBonuses,
+  cloneExperiences,
+  isPassiveDomainCard,
+  stripExperienceBonusSource,
+} from '../src/shared/daggerheart/choices';
 import {
   deriveCharacterSheetFromRow,
   derivedColumnsFromSheet,
 } from './characterDerive';
 import {
-  MAX_DOMAIN_LOADOUT,
   MAX_LEVEL,
   PANICKING_ERROR,
   cloneProgression,
@@ -19,6 +30,7 @@ import type {
   CampaignCharacter,
   CharacterInput,
   CharacterProgression,
+  VitalityBenefit,
 } from '../src/shared/daggerheart/types';
 import {
   getCampaignCharacter,
@@ -225,9 +237,11 @@ export async function completeCharacterLevelUp(
       .for('update');
     if (!row) return;
     const state = levelUpStateFromRow(row);
+    const equipped = await loadEquippedItemsForCharacter(row.id, tx);
     const resolution = resolveLevelUp(state, choices, {
       completedBy,
       completedAt: now.getTime(),
+      maxDomainLoadout: maxDomainLoadoutForEquipped(equipped),
     });
     if (!resolution.ok || !resolution.state) {
       throw new LevelUpServiceError(
@@ -285,6 +299,7 @@ export async function moveCharacterDomainCard(
       .for('update');
     if (!row) return;
     const cards = rowDomainCards(row);
+    const equipped = await loadEquippedItemsForCharacter(row.id, tx);
     let loadout = cards.loadout;
     let vault = cards.vault;
     let stressCurrent = row.stressCurrent;
@@ -302,15 +317,22 @@ export async function moveCharacterDomainCard(
       if (!vault.includes(cardId)) {
         throw new LevelUpServiceError(409, 'That card is not in your vault.');
       }
-      if (loadout.length >= MAX_DOMAIN_LOADOUT) {
-        throw new LevelUpServiceError(
-          409,
-          `Your loadout is already full (${MAX_DOMAIN_LOADOUT} cards). Move a card to your vault first.`,
-        );
-      }
       const card = findCard(cardId);
       if (!card) {
         throw new LevelUpServiceError(404, 'Domain card not found.');
+      }
+      if (isPassiveDomainCard(cardId)) {
+        throw new LevelUpServiceError(
+          409,
+          `${card.name} is a passive domain card and cannot be equipped.`,
+        );
+      }
+      const maxLoadout = maxDomainLoadoutForEquipped(equipped);
+      if (loadout.length >= maxLoadout) {
+        throw new LevelUpServiceError(
+          409,
+          `Your loadout is already full (${maxLoadout} cards). Move a card to your vault first.`,
+        );
       }
       const recallCost = card.recallCost;
       if (!room.rest && recallCost > 0) {
@@ -331,7 +353,6 @@ export async function moveCharacterDomainCard(
       domainCardIds: allCards,
       stressCurrent,
     };
-    const equipped = await loadEquippedItemsForCharacter(row.id, tx);
     const sheet = deriveCharacterSheetFromRow(nextRow, equipped, {
       stressCurrent,
     });
@@ -345,6 +366,172 @@ export async function moveCharacterDomainCard(
         stressCurrent: sheet.stress.current,
         ...columns,
         hpCurrent: Math.min(row.hpCurrent, columns.hpMax),
+        armorCurrent: Math.min(row.armorCurrent, columns.armorMax),
+        updatedAt: now,
+      })
+      .where(eq(campaignCharacters.id, row.id));
+    await tx
+      .update(campaigns)
+      .set({ updatedAt: now })
+      .where(eq(campaigns.id, row.campaignId));
+  });
+
+  return getCampaignCharacter(room.campaignId, characterId);
+}
+
+
+export async function setCharacterDomainCardChoice(
+  room: Room,
+  characterId: string,
+  input: unknown,
+  actor: { gm: boolean; characterId: string | null },
+): Promise<CampaignCharacter | null> {
+  if (!room.campaignId) {
+    throw new LevelUpServiceError(
+      400,
+      'This session is not linked to a campaign.',
+    );
+  }
+  if (!actor.gm && actor.characterId !== characterId) {
+    throw new LevelUpServiceError(
+      403,
+      "You can only manage your own character's domain card choices.",
+    );
+  }
+  if (!isRecord(input)) {
+    throw new LevelUpServiceError(422, 'Domain card choice is required.');
+  }
+  const cardId = typeof input.cardId === 'string' ? input.cardId.trim() : '';
+  if (!cardId) {
+    throw new LevelUpServiceError(422, 'Choose a domain card.');
+  }
+  if (
+    cardId !== VITALITY_CARD_ID &&
+    cardId !== MASTER_OF_THE_CRAFT_CARD_ID
+  ) {
+    throw new LevelUpServiceError(
+      422,
+      'That domain card has no options to configure.',
+    );
+  }
+
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(campaignCharacters)
+      .where(
+        and(
+          eq(campaignCharacters.id, characterId),
+          eq(campaignCharacters.campaignId, room.campaignId!),
+        ),
+      )
+      .for('update');
+    if (!row) return;
+
+    const cards = rowDomainCards(row);
+    const allCards = Array.from(new Set([...cards.loadout, ...cards.vault]));
+    if (!allCards.includes(cardId)) {
+      throw new LevelUpServiceError(
+        409,
+        'You can only configure choices for an owned domain card.',
+      );
+    }
+    if (cardId === VITALITY_CARD_ID && cards.loadout.includes(cardId)) {
+      throw new LevelUpServiceError(
+        409,
+        'Vitality is a passive domain card and cannot be equipped.',
+      );
+    }
+
+    const nextProgression = cloneProgression(rowProgression(row));
+    let nextExperiences = cloneExperiences(row.experiences);
+
+    if (cardId === VITALITY_CARD_ID) {
+      const rawBenefits = input.benefits;
+      if (!Array.isArray(rawBenefits)) {
+        throw new LevelUpServiceError(
+          422,
+          'Choose exactly two Vitality benefits.',
+        );
+      }
+      const unique = Array.from(new Set(rawBenefits));
+      if (
+        unique.length !== 2 ||
+        unique.some(
+          (benefit) =>
+            typeof benefit !== 'string' ||
+            !VITALITY_BENEFIT_OPTIONS.includes(benefit as VitalityBenefit),
+        )
+      ) {
+        throw new LevelUpServiceError(
+          422,
+          'Choose exactly two Vitality benefits.',
+        );
+      }
+      nextProgression.vitalityBenefits = VITALITY_BENEFIT_OPTIONS.filter(
+        (benefit) => unique.includes(benefit),
+      );
+    } else {
+      const indexesRaw = input.experienceIndexes;
+      const amount = input.experienceAmount;
+      if (!Array.isArray(indexesRaw)) {
+        throw new LevelUpServiceError(
+          422,
+          'Choose which Experiences receive the Master of the Craft bonus.',
+        );
+      }
+      const indexes = indexesRaw.map((value) => Number(value));
+      if (
+        indexes.some(
+          (index) =>
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= nextExperiences.length,
+        ) ||
+        new Set(indexes).size !== indexes.length
+      ) {
+        throw new LevelUpServiceError(
+          422,
+          'Choose valid Experiences for Master of the Craft.',
+        );
+      }
+      const validAmount =
+        (indexes.length === 1 && amount === 3) ||
+        (indexes.length === 2 && amount === 2);
+      if (!validAmount) {
+        throw new LevelUpServiceError(
+          422,
+          'Master of the Craft must grant +3 to one Experience or +2 to two Experiences.',
+        );
+      }
+      const baseExperiences = stripExperienceBonusSource(
+        nextExperiences,
+        'master-of-the-craft',
+      );
+      nextExperiences = applyExperienceBonuses(
+        baseExperiences,
+        'master-of-the-craft',
+        indexes.map((index) => ({ index, amount: amount as 2 | 3 })),
+      );
+    }
+
+    const nextRow = {
+      ...row,
+      experiences: nextExperiences,
+      progression: nextProgression,
+    };
+    const equipped = await loadEquippedItemsForCharacter(row.id, tx);
+    const sheet = deriveCharacterSheetFromRow(nextRow, equipped);
+    const columns = derivedColumnsFromSheet(sheet);
+    await tx
+      .update(campaignCharacters)
+      .set({
+        experiences: nextExperiences,
+        progression: nextProgression,
+        ...columns,
+        hpCurrent: Math.min(row.hpCurrent, columns.hpMax),
+        stressCurrent: Math.min(row.stressCurrent, columns.stressMax),
         armorCurrent: Math.min(row.armorCurrent, columns.armorMax),
         updatedAt: now,
       })

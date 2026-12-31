@@ -1,5 +1,6 @@
 export * from './attribution';
 export * from './catalog';
+export * from './choices';
 export * from './derive';
 export * from './effects';
 export * from './equipment';

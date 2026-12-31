@@ -6172,3 +6172,36 @@ details[open] > summary .ruleset-caret {
   background: var(--accent-strong, #d8ad57);
   box-shadow: 0 0 5px rgba(216, 173, 87, 0.5);
 }
+
+.purposeful-design-picker,
+.domain-card-choice-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.domain-card-choice-controls p {
+  margin: 0;
+}
+
+.sheet-experience-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.character-experience-modifier {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.source-modifier-icons {
+  margin-left: 3px;
+  vertical-align: middle;
+}
