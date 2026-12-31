@@ -12,10 +12,20 @@ import {
 } from '../lib/drawerPopout';
 
 interface MainPopoutHandlers {
-  onCreateToken: (kind: 'enemy' | 'npc', name: string) => void;
+  onCreateToken: (
+    kind: 'enemy' | 'npc',
+    name: string,
+    adversaryId?: string | null,
+  ) => void;
   onRenameToken: (tokenId: string, name: string) => void;
   onDeleteToken: (tokenId: string) => void;
   onToggleHidden: (tokenId: string, hidden: boolean) => void;
+  onAssignAdversary: (tokenId: string, adversaryId: string | null) => void;
+  onUpdateAdversaryVital: (
+    tokenId: string,
+    stat: 'hp' | 'stress',
+    current: number,
+  ) => void;
   onSelectScene: (index: number) => void;
   onStartPlacement: (tokenId: string) => void;
   onPingToken?: (token: TokenInfo) => void;
@@ -97,7 +107,7 @@ export function useMainPopoutBridge({
 
         switch (action.type) {
           case 'create-token':
-            handler.onCreateToken(action.kind, action.name);
+            handler.onCreateToken(action.kind, action.name, action.adversaryId);
             break;
           case 'rename-token':
             handler.onRenameToken(action.tokenId, action.name);
@@ -108,6 +118,16 @@ export function useMainPopoutBridge({
             break;
           case 'toggle-hidden':
             handler.onToggleHidden(action.tokenId, action.hidden);
+            break;
+          case 'assign-adversary':
+            handler.onAssignAdversary(action.tokenId, action.adversaryId);
+            break;
+          case 'update-adversary-vital':
+            handler.onUpdateAdversaryVital(
+              action.tokenId,
+              action.stat,
+              action.current,
+            );
             break;
           case 'select-scene':
             handler.onSelectScene(action.index);

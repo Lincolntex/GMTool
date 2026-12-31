@@ -23,6 +23,7 @@
     "check:inventory-api": "tsx scripts/check-inventory-api.ts",
     "check:equipment-api": "tsx scripts/check-equipment-api.ts",
     "check:rest-api": "tsx scripts/check-rest-api.ts",
+    "check:adversary-api": "tsx scripts/check-adversary-api.ts",
     "check:level-up": "tsx scripts/check-level-up.ts",
     "check:player-character-images": "tsx scripts/check-player-character-images.ts",
     "check:dynamic-sheet": "tsx scripts/check-dynamic-sheet.ts"

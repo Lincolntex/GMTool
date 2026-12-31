@@ -4,10 +4,12 @@ import { ParticipantStrip } from '../components/ParticipantStrip';
 import { SceneStage } from '../components/SceneStage';
 import { SessionDrawers } from '../components/SessionDrawers';
 import { CombatControl } from '../components/CombatControl';
+import { FearMeter } from '../components/FearMeter';
 import { RestControl } from '../components/RestControl';
 import { SpotlightControl } from '../components/SpotlightControl';
 import { useRoomSocket } from '../hooks/useRoomSocket';
 import { api } from '../lib/api';
+import { prefetchAdversaryCatalog } from '../lib/adversaryCatalog';
 import type {
   PublicParticipant,
   PublicRoom,
@@ -155,11 +157,16 @@ function SessionPanel({
   const [spotlightBusy, setSpotlightBusy] = useState(false);
   const [combatBusy, setCombatBusy] = useState(false);
   const [restBusy, setRestBusy] = useState(false);
+  const [fearBusy, setFearBusy] = useState(false);
   const [placingTokenId, setPlacingTokenId] = useState<string | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const joinUrl = `${window.location.origin}/join/${room.id}`;
+
+  useEffect(() => {
+    prefetchAdversaryCatalog();
+  }, []);
 
   useEffect(() => {
     setPlacingTokenId(null);
@@ -193,12 +200,60 @@ function SessionPanel({
     }
   }
 
-  async function createToken(kind: 'enemy' | 'npc', name: string): Promise<void> {
+  async function createToken(
+    kind: 'enemy' | 'npc',
+    name: string,
+    adversaryId?: string | null,
+  ): Promise<void> {
     setLocalError(null);
-    const response = await request('token:create', { kind, name });
+    const response = await request('token:create', {
+      kind,
+      name,
+      adversaryId: adversaryId ?? null,
+    });
     if (!response.ok) {
       setLocalError(response.error ?? 'Could not add token.');
     }
+  }
+
+  async function assignAdversary(
+    tokenId: string,
+    adversaryId: string | null,
+  ): Promise<void> {
+    setLocalError(null);
+    const response = await request('token:adversary', {
+      tokenId,
+      adversaryId,
+    });
+    if (!response.ok) {
+      throw new Error(response.error ?? 'Could not assign adversary.');
+    }
+  }
+
+  async function updateAdversaryVital(
+    tokenId: string,
+    stat: 'hp' | 'stress',
+    current: number,
+  ): Promise<void> {
+    const response = await request('token:adversary-vital', {
+      tokenId,
+      stat,
+      current,
+    });
+    if (!response.ok) {
+      throw new Error(response.error ?? 'Could not update adversary stat.');
+    }
+  }
+
+  async function updateFear(fear: number): Promise<void> {
+    if (fearBusy) return;
+    setFearBusy(true);
+    setLocalError(null);
+    const response = await request('fear:set', { fear });
+    if (!response.ok) {
+      setLocalError(response.error ?? 'Could not change Fear.');
+    }
+    setFearBusy(false);
   }
 
   async function placeToken(tokenId: string, col: number, row: number): Promise<void> {
@@ -436,6 +491,12 @@ function SessionPanel({
             {ending ? 'Ending...' : 'End session'}
           </button>
         </div>
+        <FearMeter
+          fear={room.fear}
+          canEdit
+          busy={fearBusy || !connected}
+          onChange={(fear) => void updateFear(fear)}
+        />
       </header>
 
       <JoinDialog
@@ -478,7 +539,11 @@ function SessionPanel({
           inventoryVersion={inventoryVersion}
           connected={connected}
           onStartPlacement={setPlacingTokenId}
-          onCreateToken={(kind, name) => void createToken(kind, name)}
+          onCreateToken={(kind, name, adversaryId) =>
+            void createToken(kind, name, adversaryId)
+          }
+          onAssignAdversary={assignAdversary}
+          onUpdateAdversaryVital={updateAdversaryVital}
           onRenameToken={(tokenId, name) => void renameToken(tokenId, name)}
           onDeleteToken={(tokenId) => void deleteToken(tokenId)}
           onToggleHidden={(tokenId, hidden) => void toggleTokenHidden(tokenId, hidden)}

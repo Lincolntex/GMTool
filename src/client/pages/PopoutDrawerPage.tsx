@@ -154,8 +154,39 @@ export function PopoutDrawerPage() {
     bridge.sendAction({ type: 'start-placement', tokenId });
   }
 
-  function relayCreateToken(kind: 'enemy' | 'npc', name: string): void {
-    bridge.sendAction({ type: 'create-token', kind, name });
+  function relayCreateToken(
+    kind: 'enemy' | 'npc',
+    name: string,
+    adversaryId?: string | null,
+  ): void {
+    bridge.sendAction({
+      type: 'create-token',
+      kind,
+      name,
+      adversaryId: adversaryId ?? null,
+    });
+  }
+
+  function relayAssignAdversary(
+    tokenId: string,
+    adversaryId: string | null,
+  ): Promise<void> {
+    bridge.sendAction({ type: 'assign-adversary', tokenId, adversaryId });
+    return Promise.resolve();
+  }
+
+  function relayUpdateAdversaryVital(
+    tokenId: string,
+    stat: 'hp' | 'stress',
+    current: number,
+  ): Promise<void> {
+    bridge.sendAction({
+      type: 'update-adversary-vital',
+      tokenId,
+      stat,
+      current,
+    });
+    return Promise.resolve();
   }
 
   function relayRenameToken(tokenId: string, name: string): void {
@@ -261,6 +292,8 @@ export function PopoutDrawerPage() {
         connected={bridge.mainSocketConnected}
         onStartPlacement={relayStartPlacement}
         onCreateToken={relayCreateToken}
+        onAssignAdversary={relayAssignAdversary}
+        onUpdateAdversaryVital={relayUpdateAdversaryVital}
         onRenameToken={relayRenameToken}
         onDeleteToken={relayDeleteToken}
         onToggleHidden={relayToggleHidden}

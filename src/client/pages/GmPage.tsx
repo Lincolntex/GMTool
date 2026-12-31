@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
+import { prefetchAdversaryCatalog } from '../lib/adversaryCatalog';
 import type { CampaignSummary, PublicRoom } from '../../shared/types';
 
 interface ActiveResponse {
@@ -49,7 +50,10 @@ export function GmPage() {
         if (cancelled) return;
         setAuthenticated(session.authenticated);
         setDefaultPassphrase(session.defaultPassphrase);
-        if (session.authenticated) await loadDashboard();
+        if (session.authenticated) {
+          prefetchAdversaryCatalog();
+          await loadDashboard();
+        }
       } catch (bootError) {
         if (!cancelled) setError(errorMessage(bootError));
       } finally {

@@ -62,11 +62,17 @@ export interface TokenInfo {
   ownerId: string | null;
   cell: TokenCell | null;
   hidden: boolean;
+  /** GM-only linked SRD adversary; omitted from player-facing token payloads. */
+  adversaryId?: string | null;
+  adversaryHpCurrent?: number | null;
+  adversaryStressCurrent?: number | null;
 }
 
 export interface Campaign {
   id: string;
   name: string;
+  /** Shared GM Fear pool (0–12), persisted across sessions. */
+  fear: number;
   scenes: CampaignScene[];
   createdAt: number;
   updatedAt: number;
@@ -104,6 +110,8 @@ export interface PublicRoom {
   spotlight: SpotlightMode;
   combat: boolean;
   rest: boolean;
+  /** Shared GM Fear pool (0–12), visible to all participants. */
+  fear: number;
   tokens: TokenInfo[];
   participants: PublicParticipant[];
   gmConnected: boolean;

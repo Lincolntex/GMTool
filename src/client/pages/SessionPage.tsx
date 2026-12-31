@@ -7,6 +7,7 @@ import {
 } from '../components/SceneStage';
 import { SessionDrawers } from '../components/SessionDrawers';
 import { CombatBadge } from '../components/CombatControl';
+import { FearMeter } from '../components/FearMeter';
 import { RestBadge } from '../components/RestControl';
 import { LevelUpDialog } from '../components/LevelUpDialog';
 import { SpotlightBadge } from '../components/SpotlightControl';
@@ -263,6 +264,7 @@ function PlayerSession({ roomId, token }: { roomId: string; token: string }) {
             <CombatBadge combat={room.combat} />
             <RestBadge rest={room.rest} />
           </div>
+          <FearMeter fear={room.fear} />
         </header>
 
         {error || localError ? (

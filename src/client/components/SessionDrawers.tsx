@@ -15,6 +15,7 @@ import {
   type Icon as PhosphorIcon,
 } from '@phosphor-icons/react';
 import type { PublicRoom, Role, TokenInfo } from '../../shared/types';
+import type { DaggerheartAdversary } from '../../shared/adversaries/types';
 import type { DomainCardChoiceInput } from '../../shared/daggerheart';
 import type { CharacterVitalKey } from '../../shared/daggerheart/types';
 import { gmTokenShape } from '../../shared/shapes';
@@ -47,6 +48,8 @@ import {
 } from '../lib/useDrawerWidth';
 import { getParticipantToken } from '../lib/storage';
 import { GM_TOKEN_COLORS, tokenInitials, tokenShapeForToken } from '../lib/tokens';
+import { AdversaryPicker } from './AdversaryPicker';
+import { AdversarySheet } from './AdversarySheet';
 import { CharacterAvatar } from './CharacterAvatar';
 import { CharacterDomainCards } from './CharacterDomainCards';
 import { CharacterImageField } from './CharacterImageField';
@@ -86,10 +89,23 @@ interface SessionDrawersProps {
   inventoryVersion: number;
   connected?: boolean;
   onStartPlacement: (tokenId: string) => void;
-  onCreateToken: (kind: 'enemy' | 'npc', name: string) => void;
+  onCreateToken: (
+    kind: 'enemy' | 'npc',
+    name: string,
+    adversaryId?: string | null,
+  ) => void;
   onRenameToken: (tokenId: string, name: string) => void;
   onDeleteToken: (tokenId: string) => void;
   onToggleHidden: (tokenId: string, hidden: boolean) => void;
+  onAssignAdversary?: (
+    tokenId: string,
+    adversaryId: string | null,
+  ) => Promise<void>;
+  onUpdateAdversaryVital?: (
+    tokenId: string,
+    stat: 'hp' | 'stress',
+    current: number,
+  ) => Promise<void>;
   onPingToken?: (token: TokenInfo) => void;
   onSelectScene: (index: number) => void;
   popout?: SessionDrawersPopout;
@@ -167,6 +183,8 @@ export function SessionDrawers({
   onRenameToken,
   onDeleteToken,
   onToggleHidden,
+  onAssignAdversary,
+  onUpdateAdversaryVital,
   onPingToken,
   onSelectScene,
   popout,
@@ -187,7 +205,12 @@ export function SessionDrawers({
       : null,
   );
   const [tokenName, setTokenName] = useState('');
+  const [selectedAdversary, setSelectedAdversary] =
+    useState<DaggerheartAdversary | null>(null);
   const [editingTokenId, setEditingTokenId] = useState<string | null>(null);
+  const [statsAdversaryError, setStatsAdversaryError] = useState<string | null>(
+    null,
+  );
   const [draftName, setDraftName] = useState('');
   const [statsTokenId, setStatsTokenId] = useState<string | null>(
     popout?.drawer === 'stats' ? popout.statsTokenId ?? null : null,
@@ -258,6 +281,12 @@ export function SessionDrawers({
       onToggleHidden,
       onSelectScene,
       onStartPlacement,
+      onAssignAdversary: (tokenId, adversaryId) => {
+        void onAssignAdversary?.(tokenId, adversaryId);
+      },
+      onUpdateAdversaryVital: (tokenId, stat, current) => {
+        void onUpdateAdversaryVital?.(tokenId, stat, current);
+      },
       onPingToken,
       getToken: (tokenId) =>
         room.tokens.find((token) => token.id === tokenId) ?? null,
@@ -319,6 +348,10 @@ export function SessionDrawers({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  useEffect(() => {
+    setStatsAdversaryError(null);
+  }, [statsTokenId]);
 
   useLayoutEffect(() => {
     const topbar = document.querySelector<HTMLElement>('.topbar');
@@ -916,13 +949,24 @@ export function SessionDrawers({
                   <small className="muted">Initials appear on the token.</small>
                 </label>
 
+                <div className="token-adversary-picker">
+                  <AdversaryPicker
+                    value={selectedAdversary?.id ?? null}
+                    onChange={setSelectedAdversary}
+                  />
+                </div>
+
                 <div className="token-sources">
                   <button
                     className="token-source"
                     type="button"
                     disabled={!hasGrid}
                     onClick={() => {
-                      onCreateToken('enemy', tokenName);
+                      onCreateToken(
+                        'enemy',
+                        tokenName,
+                        selectedAdversary?.id ?? null,
+                      );
                       setTokenName('');
                     }}
                   >
@@ -947,7 +991,11 @@ export function SessionDrawers({
                     type="button"
                     disabled={!hasGrid}
                     onClick={() => {
-                      onCreateToken('npc', tokenName);
+                      onCreateToken(
+                        'npc',
+                        tokenName,
+                        selectedAdversary?.id ?? null,
+                      );
                       setTokenName('');
                     }}
                   >
@@ -1469,9 +1517,60 @@ export function SessionDrawers({
                     <p className="muted small">No character selected.</p>
                   )}
                 </>
+              ) : role === 'gm' ? (
+                <div className="stats-adversary">
+                  <div className="drawer-subhead">
+                    <span className="header-label">Adversary stat block</span>
+                  </div>
+                  <AdversaryPicker
+                    value={statsToken.adversaryId ?? null}
+                    disabled={!onAssignAdversary}
+                    onChange={(adversary) => {
+                      setStatsAdversaryError(null);
+                      if (!onAssignAdversary) return;
+                      void onAssignAdversary(
+                        statsToken.id,
+                        adversary?.id ?? null,
+                      ).catch((assignError: unknown) => {
+                        setStatsAdversaryError(
+                          assignError instanceof Error
+                            ? assignError.message
+                            : 'Could not assign that adversary.',
+                        );
+                      });
+                    }}
+                  />
+                  {statsAdversaryError ? (
+                    <p className="notice error small" role="alert">
+                      {statsAdversaryError}
+                    </p>
+                  ) : null}
+                  {statsToken.adversaryId ? (
+                    <AdversarySheet
+                      adversaryId={statsToken.adversaryId}
+                      hpCurrent={statsToken.adversaryHpCurrent ?? null}
+                      stressCurrent={statsToken.adversaryStressCurrent ?? null}
+                      onUpdateVital={
+                        onUpdateAdversaryVital
+                          ? (stat, current) =>
+                              onUpdateAdversaryVital(
+                                statsToken.id,
+                                stat,
+                                current,
+                              )
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <p className="muted small">
+                      Generic token. Choose an SRD adversary above to view its
+                      stat block and manage HP and Stress.
+                    </p>
+                  )}
+                </div>
               ) : (
                 <p className="muted small">
-                  Enemy and NPC tokens do not have character sheets.
+                  Adversary stats are only available to the GM.
                 </p>
               )}
             </div>

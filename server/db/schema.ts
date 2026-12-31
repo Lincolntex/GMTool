@@ -52,16 +52,23 @@ export const roomStatusEnum = pgEnum('room_status', ['active', 'ended']);
 export const spotlightModeEnum = pgEnum('spotlight_mode', ['players', 'gm']);
 export const characterSourceEnum = pgEnum('character_source', ['gm', 'player']);
 
-export const campaigns = pgTable('campaigns', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const campaigns = pgTable(
+  'campaigns',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    fear: integer('fear').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check('campaigns_fear_check', sql`${table.fear} between 0 and 12`),
+  ],
+);
 
 export const campaignScenes = pgTable(
   'campaign_scenes',
@@ -98,6 +105,9 @@ export const campaignTokens = pgTable(
     cellCol: integer('cell_col'),
     cellRow: integer('cell_row'),
     hidden: boolean('hidden').notNull().default(false),
+    adversaryId: text('adversary_id'),
+    adversaryHpCurrent: integer('adversary_hp_current'),
+    adversaryStressCurrent: integer('adversary_stress_current'),
   },
   (table) => [
     uniqueIndex('campaign_tokens_cell_unique')
@@ -114,6 +124,14 @@ export const campaignTokens = pgTable(
     check(
       'campaign_tokens_color_check',
       sql`${table.color} ~ '^#[0-9a-fA-F]{6}$'`,
+    ),
+    check(
+      'campaign_tokens_adversary_id_check',
+      sql`${table.adversaryId} is null or ${table.adversaryId} ~ '^adversary:[a-z0-9-]+$'`,
+    ),
+    check(
+      'campaign_tokens_adversary_state_check',
+      sql`(${table.adversaryId} is null and ${table.adversaryHpCurrent} is null and ${table.adversaryStressCurrent} is null) or (${table.adversaryId} is not null and ${table.adversaryHpCurrent} is not null and ${table.adversaryHpCurrent} >= 0 and (${table.adversaryStressCurrent} is null or ${table.adversaryStressCurrent} >= 0))`,
     ),
   ],
 );
@@ -370,6 +388,13 @@ export const roomTokens = pgTable(
     cellCol: integer('cell_col'),
     cellRow: integer('cell_row'),
     hidden: boolean('hidden').notNull().default(false),
+    campaignTokenId: uuid('campaign_token_id').references(
+      () => campaignTokens.id,
+      { onDelete: 'set null' },
+    ),
+    adversaryId: text('adversary_id'),
+    adversaryHpCurrent: integer('adversary_hp_current'),
+    adversaryStressCurrent: integer('adversary_stress_current'),
   },
   (table) => [
     uniqueIndex('room_tokens_visible_cell_unique')
@@ -395,6 +420,18 @@ export const roomTokens = pgTable(
     check(
       'room_tokens_color_check',
       sql`${table.color} ~ '^#[0-9a-fA-F]{6}$'`,
+    ),
+    check(
+      'room_tokens_campaign_token_check',
+      sql`${table.kind} <> 'player' or ${table.campaignTokenId} is null`,
+    ),
+    check(
+      'room_tokens_adversary_id_check',
+      sql`${table.adversaryId} is null or ${table.adversaryId} ~ '^adversary:[a-z0-9-]+$'`,
+    ),
+    check(
+      'room_tokens_adversary_state_check',
+      sql`(${table.adversaryId} is null and ${table.adversaryHpCurrent} is null and ${table.adversaryStressCurrent} is null) or (${table.adversaryId} is not null and ${table.adversaryHpCurrent} is not null and ${table.adversaryHpCurrent} >= 0 and (${table.adversaryStressCurrent} is null or ${table.adversaryStressCurrent} >= 0))`,
     ),
   ],
 );

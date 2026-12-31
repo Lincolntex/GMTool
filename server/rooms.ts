@@ -13,9 +13,14 @@ import type {
 } from '../src/shared/types';
 import { gridGeometry } from '../src/shared/grid';
 import { GM_TOKEN_COLORS, gmTokenShape, isPlayerShape } from '../src/shared/shapes';
+import { DAGGERHEART_ADVERSARIES } from '../src/shared/adversaries/data';
+import { findAdversaryById } from '../src/shared/adversaries/helpers';
+import type { DaggerheartAdversary } from '../src/shared/adversaries/types';
 import { db, type Transaction } from './db/client';
 import {
   campaignCharacters,
+  campaignTokens,
+  campaigns,
   roomParticipants,
   roomScenes,
   roomTokens,
@@ -51,6 +56,8 @@ export interface Room {
   spotlight: SpotlightMode;
   combat: boolean;
   rest: boolean;
+  /** Shared GM Fear pool (0–12), stored at campaign level when linked. */
+  fear: number;
   participants: Map<string, ServerParticipant>;
   pointers: Map<string, PointerInfo>;
   gmSocketId: string | null;
@@ -59,7 +66,7 @@ export interface Room {
 }
 
 export interface RoomSceneInput extends SceneInfo {
-  tokens?: TokenInfo[];
+  tokens?: Array<TokenInfo & { campaignTokenId?: string | null }>;
 }
 
 export interface TokenActor {
@@ -148,7 +155,20 @@ function mapRoomToken(row: typeof roomTokens.$inferSelect): TokenInfo {
         ? null
         : { col: row.cellCol, row: row.cellRow },
     hidden: row.hidden,
+    adversaryId: row.adversaryId ?? null,
+    adversaryHpCurrent: row.adversaryHpCurrent ?? null,
+    adversaryStressCurrent: row.adversaryStressCurrent ?? null,
   };
+}
+
+function resolveAdversary(rawId: unknown): DaggerheartAdversary | null {
+  if (rawId === undefined || rawId === null || rawId === '') return null;
+  if (typeof rawId !== 'string') {
+    throw new Error('Invalid adversary assignment.');
+  }
+  const adversary = findAdversaryById(DAGGERHEART_ADVERSARIES, rawId.trim());
+  if (!adversary) throw new Error('Unknown SRD adversary.');
+  return adversary;
 }
 
 type ParticipantCharacterRow = {
@@ -274,6 +294,16 @@ async function loadRoomAggregate(
     tokens: tokensByScene.get(scene.id) ?? [],
   }));
 
+  let fear = 0;
+  if (row.campaignId) {
+    const [campaignRow] = await db
+      .select({ fear: campaigns.fear })
+      .from(campaigns)
+      .where(eq(campaigns.id, row.campaignId))
+      .limit(1);
+    fear = campaignRow?.fear ?? 0;
+  }
+
   const participants = new Map<string, ServerParticipant>();
   for (const { participant, character } of participantRows) {
     participants.set(
@@ -296,6 +326,7 @@ async function loadRoomAggregate(
     spotlight: row.spotlight,
     combat: row.combat,
     rest: row.rest,
+    fear,
     participants,
     pointers: new Map(),
     gmSocketId: null,
@@ -354,6 +385,14 @@ export async function createRoom(input: {
       cellCol: token.cell?.col ?? null,
       cellRow: token.cell?.row ?? null,
       hidden: token.hidden,
+      campaignTokenId: token.campaignTokenId ?? null,
+      adversaryId: token.adversaryId ?? null,
+      adversaryHpCurrent: token.adversaryId
+        ? token.adversaryHpCurrent ?? null
+        : null,
+      adversaryStressCurrent: token.adversaryId
+        ? token.adversaryStressCurrent ?? null
+        : null,
     })),
   );
 
@@ -805,11 +844,29 @@ export function publicParticipants(room: Room): PublicParticipant[] {
     .map(publicParticipant);
 }
 
-export function publicTokens(room: Room): TokenInfo[] {
-  return activeScene(room).tokens.map((token) => ({
-    ...token,
-    cell: token.cell ? { ...token.cell } : null,
-  }));
+export function publicTokens(
+  room: Room,
+  options: { includeAdversaryState?: boolean } = {},
+): TokenInfo[] {
+  return activeScene(room).tokens.map((token) => {
+    const base: TokenInfo = {
+      id: token.id,
+      kind: token.kind,
+      label: token.label,
+      color: token.color,
+      shape: token.shape,
+      ownerId: token.ownerId,
+      cell: token.cell ? { ...token.cell } : null,
+      hidden: token.hidden,
+    };
+    if (!options.includeAdversaryState) return base;
+    return {
+      ...base,
+      adversaryId: token.adversaryId ?? null,
+      adversaryHpCurrent: token.adversaryHpCurrent ?? null,
+      adversaryStressCurrent: token.adversaryStressCurrent ?? null,
+    };
+  });
 }
 
 /**
@@ -895,26 +952,34 @@ export async function createGmToken(
   room: Room,
   kind: 'enemy' | 'npc',
   name?: unknown,
+  rawAdversaryId?: unknown,
 ): Promise<TokenInfo> {
   const scene = activeScene(room);
   if (!scene.grid) {
     throw new Error('Add a grid to this scene before placing tokens.');
   }
+  const adversary = resolveAdversary(rawAdversaryId);
 
   const count =
     scene.tokens.filter((token) => token.kind === kind).length + 1;
   const cleanedName =
     typeof name === 'string' ? name.trim().slice(0, 24) : '';
+  const fallbackName = `${kind === 'enemy' ? 'Enemy' : 'NPC'} ${count}`;
 
   const token: TokenInfo = {
     id: crypto.randomUUID(),
     kind,
-    label: cleanedName || `${kind === 'enemy' ? 'Enemy' : 'NPC'} ${count}`,
+    label:
+      cleanedName ||
+      (adversary ? adversary.name.slice(0, 24) : fallbackName),
     color: GM_TOKEN_COLORS[kind],
     shape: gmTokenShape(kind),
     ownerId: null,
     cell: null,
     hidden: false,
+    adversaryId: adversary?.id ?? null,
+    adversaryHpCurrent: adversary?.hp ?? null,
+    adversaryStressCurrent: adversary?.stress ?? null,
   };
 
   await db.transaction(async (tx) => {
@@ -932,10 +997,155 @@ export async function createGmToken(
       cellCol: null,
       cellRow: null,
       hidden: false,
+      campaignTokenId: null,
+      adversaryId: token.adversaryId ?? null,
+      adversaryHpCurrent: token.adversaryHpCurrent ?? null,
+      adversaryStressCurrent: token.adversaryStressCurrent ?? null,
     });
   });
 
   scene.tokens.push(token);
+  return token;
+}
+
+export async function setTokenAdversary(
+  room: Room,
+  actor: TokenActor,
+  tokenId: string,
+  rawAdversaryId: unknown,
+): Promise<TokenInfo> {
+  if (actor.role !== 'gm') {
+    throw new Error('Only the GM can assign adversaries to tokens.');
+  }
+  const scene = activeScene(room);
+  const token = scene.tokens.find((candidate) => candidate.id === tokenId);
+  if (!token) throw new Error('Token not found on this scene.');
+  if (token.kind === 'player') {
+    throw new Error('Player tokens cannot be linked to adversaries.');
+  }
+  const adversary = resolveAdversary(rawAdversaryId);
+  const preserveState =
+    Boolean(adversary) &&
+    token.adversaryId === adversary!.id &&
+    token.adversaryHpCurrent !== null &&
+    token.adversaryHpCurrent !== undefined;
+  const nextHp = adversary
+    ? preserveState
+      ? token.adversaryHpCurrent ?? adversary.hp
+      : adversary.hp
+    : null;
+  const nextStress = adversary
+    ? preserveState
+      ? token.adversaryStressCurrent ?? adversary.stress
+      : adversary.stress
+    : null;
+  const nextAdversaryId = adversary?.id ?? null;
+
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(roomTokens)
+      .where(eq(roomTokens.id, tokenId))
+      .for('update');
+    if (!row || row.sceneId !== scene.id) {
+      throw new Error('Token not found on this scene.');
+    }
+    await tx
+      .update(roomTokens)
+      .set({
+        adversaryId: nextAdversaryId,
+        adversaryHpCurrent: nextHp,
+        adversaryStressCurrent: nextStress,
+      })
+      .where(eq(roomTokens.id, tokenId));
+    if (row.campaignTokenId) {
+      await tx
+        .update(campaignTokens)
+        .set({
+          adversaryId: nextAdversaryId,
+          adversaryHpCurrent: nextHp,
+          adversaryStressCurrent: nextStress,
+        })
+        .where(eq(campaignTokens.id, row.campaignTokenId));
+    }
+  });
+
+  token.adversaryId = nextAdversaryId;
+  token.adversaryHpCurrent = nextHp;
+  token.adversaryStressCurrent = nextStress;
+  return token;
+}
+
+export async function updateAdversaryVital(
+  room: Room,
+  actor: TokenActor,
+  tokenId: string,
+  stat: unknown,
+  current: unknown,
+): Promise<TokenInfo> {
+  if (actor.role !== 'gm') {
+    throw new Error('Only the GM can update adversary stats.');
+  }
+  if (stat !== 'hp' && stat !== 'stress') {
+    throw new Error('Invalid adversary stat.');
+  }
+  const scene = activeScene(room);
+  const token = scene.tokens.find((candidate) => candidate.id === tokenId);
+  if (!token) throw new Error('Token not found on this scene.');
+  if (!token.adversaryId) {
+    throw new Error('This token has no assigned adversary.');
+  }
+  const adversary = findAdversaryById(
+    DAGGERHEART_ADVERSARIES,
+    token.adversaryId,
+  );
+  if (!adversary) {
+    throw new Error('Unknown SRD adversary.');
+  }
+  if (stat === 'stress' && adversary.stress === null) {
+    throw new Error('This adversary does not track Stress.');
+  }
+  const max = stat === 'hp' ? adversary.hp : (adversary.stress ?? 0);
+  const value = typeof current === 'number' ? current : Number.NaN;
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    throw new Error(
+      `Adversary ${stat === 'hp' ? 'HP' : 'Stress'} must be a whole number between 0 and ${max}.`,
+    );
+  }
+  let nextHp = token.adversaryHpCurrent ?? adversary.hp;
+  let nextStress = token.adversaryStressCurrent ?? adversary.stress;
+  if (stat === 'hp') nextHp = value;
+  else nextStress = value;
+
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(roomTokens)
+      .where(eq(roomTokens.id, tokenId))
+      .for('update');
+    if (!row || row.sceneId !== scene.id) {
+      throw new Error('Token not found on this scene.');
+    }
+    await tx
+      .update(roomTokens)
+      .set({
+        adversaryHpCurrent: nextHp,
+        adversaryStressCurrent: nextStress,
+      })
+      .where(eq(roomTokens.id, tokenId));
+    if (row.campaignTokenId) {
+      await tx
+        .update(campaignTokens)
+        .set({
+          adversaryHpCurrent: nextHp,
+          adversaryStressCurrent: nextStress,
+        })
+        .where(eq(campaignTokens.id, row.campaignTokenId));
+    }
+  });
+
+  token.adversaryHpCurrent = nextHp;
+  token.adversaryStressCurrent = nextStress;
   return token;
 }
 
@@ -1247,7 +1457,10 @@ export async function setRestActive(
   }
 }
 
-export function publicRoom(room: Room): PublicRoom {
+export function publicRoom(
+  room: Room,
+  options: { includeAdversaryState?: boolean } = {},
+): PublicRoom {
   const scene = activeScene(room);
   const sceneInfo: SceneInfo = {
     title: scene.title,
@@ -1269,9 +1482,25 @@ export function publicRoom(room: Room): PublicRoom {
     spotlight: room.spotlight,
     combat: room.combat,
     rest: room.rest,
-    tokens: publicTokens(room),
+    fear: room.fear,
+    tokens: publicTokens(room, options),
     participants: publicParticipants(room),
     gmConnected: Boolean(room.gmSocketId),
     createdAt: room.createdAt,
   };
+}
+
+export async function setRoomFear(room: Room, fear: unknown): Promise<number> {
+  const value = typeof fear === 'number' ? fear : Number.NaN;
+  if (!Number.isInteger(value) || value < 0 || value > 12) {
+    throw new Error('Fear must be a whole number between 0 and 12.');
+  }
+  if (room.campaignId) {
+    await db
+      .update(campaigns)
+      .set({ fear: value, updatedAt: new Date() })
+      .where(eq(campaigns.id, room.campaignId));
+  }
+  room.fear = value;
+  return value;
 }
