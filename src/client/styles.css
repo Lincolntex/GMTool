@@ -6425,7 +6425,9 @@ details[open] > summary .ruleset-caret {
   gap: 4px;
 }
 
-.adversary-picker .field > span {
+.adversary-picker .field > span,
+.adversary-picker .field > label {
+  display: block;
   color: var(--muted);
   font-size: 0.64rem;
   font-weight: 800;
@@ -6435,10 +6437,97 @@ details[open] > summary .ruleset-caret {
 
 .adversary-picker input,
 .adversary-picker select {
+  width: 100%;
   min-height: 34px;
   padding: 6px 8px;
   border-radius: 8px;
   font-size: 0.78rem;
+}
+
+.adversary-picker-search {
+  min-width: 0;
+}
+
+.adversary-combobox {
+  position: relative;
+  min-width: 0;
+}
+
+.adversary-combobox input {
+  padding-right: 28px;
+}
+
+.adversary-combobox::after {
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  width: 0;
+  height: 0;
+  border-top: 5px solid var(--muted);
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+  content: '';
+  pointer-events: none;
+  transform: translateY(-35%);
+}
+
+.adversary-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  max-height: 232px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: #111923;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+}
+
+.adversary-option {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.adversary-option:hover,
+.adversary-option.is-active {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.adversary-option.is-selected {
+  background: rgba(216, 173, 87, 0.12);
+}
+
+.adversary-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.adversary-option strong {
+  font-size: 0.78rem;
+}
+
+.adversary-option small {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.adversary-option-empty {
+  padding: 8px;
+  color: var(--muted);
+  font-size: 0.76rem;
 }
 
 .adversary-picker p {
