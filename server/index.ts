@@ -43,6 +43,7 @@ import {
   deleteInventoryItem,
   listRoomInventory,
   transferInventoryItem,
+  updateInventoryCharacterGold,
   updateInventoryItem,
   type InventoryActor,
 } from './inventory';
@@ -76,6 +77,7 @@ import {
 } from './characters';
 import {
   LevelUpServiceError,
+  cancelPendingLevelUp,
   completeCharacterLevelUp,
   moveCharacterDomainCard,
   setCharacterDomainCardChoice,
@@ -786,6 +788,52 @@ app.post(
   }),
 );
 
+app.delete(
+  '/api/rooms/:id/characters/:characterId/level-up',
+  requireGm,
+  asyncHandler(async (req, res) => {
+    const room = activeRoomForGmRequest(req, res);
+    if (!room) return;
+    if (!room.campaignId) {
+      res.status(400).json({
+        error: 'This session is not linked to a campaign.',
+      });
+      return;
+    }
+    const character = await getRoomCharacter(room, req.params.characterId);
+    if (!character) {
+      res.status(404).json({ error: 'Character not found.' });
+      return;
+    }
+    try {
+      const updated = await cancelPendingLevelUp(
+        room.campaignId,
+        character.id,
+      );
+      if (!updated) {
+        res.status(404).json({ error: 'Character not found.' });
+        return;
+      }
+      clearLevelUpDraft(room.id, updated.id);
+      io.to(room.id).emit('level-up:cleared', { characterId: updated.id });
+      io.to(room.id).emit('characters:changed', {
+        characterId: updated.id,
+        reason: 'level-up-cancelled',
+      });
+      res.json({ character: updated });
+    } catch (error) {
+      if (error instanceof LevelUpServiceError) {
+        res.status(error.status).json({
+          error: error.message,
+          errors: error.errors,
+        });
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
 app.post(
   '/api/rooms/:id/characters/:characterId/level-up',
   requireParticipantOrGm,
@@ -945,6 +993,23 @@ app.get(
       inventoryActorFromContext(participant, gmReader),
     );
     res.json({ inventory });
+  }),
+);
+
+app.put(
+  '/api/rooms/:id/inventory/characters/:characterId/gold',
+  requireParticipantOrGm,
+  asyncHandler(async (req, res) => {
+    const { room, participant, gmReader } = getParticipantContext(req);
+    const gold = await updateInventoryCharacterGold(
+      room,
+      req.params.characterId,
+      req.body?.stat,
+      req.body?.current,
+      inventoryActorFromContext(participant, gmReader),
+    );
+    broadcastInventoryChanged(room, 'gold-updated');
+    res.json({ gold });
   }),
 );
 

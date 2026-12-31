@@ -109,6 +109,7 @@ async function main(): Promise<void> {
       deleteInventoryItem,
       listRoomInventory,
       transferInventoryItem,
+      updateInventoryCharacterGold,
       updateInventoryItem,
     } = await import('../server/inventory');
 
@@ -229,6 +230,100 @@ async function main(): Promise<void> {
         [char1.id],
       );
       assert.deepEqual(aliceInitial.party, []);
+      assert.deepEqual(gmInitial.characters[0]?.gold, {
+        handfuls: 0,
+        bags: 0,
+        chests: 0,
+      });
+      assert.deepEqual(aliceInitial.characters[0]?.gold, {
+        handfuls: 0,
+        bags: 0,
+        chests: 0,
+      });
+
+      // Per-character gold tracker: owner and GM can update, other players
+      // and out-of-range values are rejected, and snapshots stay in sync.
+      const aliceGold = await updateInventoryCharacterGold(
+        room,
+        char1.id,
+        'handfuls',
+        4,
+        aliceActor,
+      );
+      assert.deepEqual(aliceGold, { handfuls: 4, bags: 0, chests: 0 });
+      const gmGold = await updateInventoryCharacterGold(
+        room,
+        char1.id,
+        'bags',
+        2,
+        gm,
+      );
+      assert.deepEqual(gmGold, { handfuls: 4, bags: 2, chests: 0 });
+      const gmGoldChests = await updateInventoryCharacterGold(
+        room,
+        char1.id,
+        'chests',
+        9,
+        gm,
+      );
+      assert.deepEqual(gmGoldChests, { handfuls: 4, bags: 2, chests: 9 });
+      await expectInventoryError(
+        () =>
+          updateInventoryCharacterGold(
+            room,
+            char2.id,
+            'handfuls',
+            1,
+            aliceActor,
+          ),
+        403,
+      );
+      await expectInventoryError(
+        () =>
+          updateInventoryCharacterGold(
+            room,
+            char1.id,
+            'coins',
+            1,
+            aliceActor,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          updateInventoryCharacterGold(
+            room,
+            char1.id,
+            'bags',
+            10,
+            aliceActor,
+          ),
+        422,
+      );
+      await expectInventoryError(
+        () =>
+          updateInventoryCharacterGold(
+            room,
+            char1.id,
+            'bags',
+            1.5,
+            gm,
+          ),
+        422,
+      );
+      const goldSnapshot = await listRoomInventory(room, aliceActor);
+      assert.deepEqual(goldSnapshot.characters[0]?.gold, {
+        handfuls: 4,
+        bags: 2,
+        chests: 9,
+      });
+      await updateInventoryCharacterGold(
+        room,
+        char1.id,
+        'handfuls',
+        0,
+        aliceActor,
+      );
 
       // GM creates Party items; lists sort alphabetically.
       const zephyr = await createInventoryItem(
@@ -696,6 +791,12 @@ async function main(): Promise<void> {
         .from(campaignCharacters)
         .where(eq(campaignCharacters.campaignId, copy.id));
       const copiedCharIds = new Set(copiedCharacters.map((row) => row.id));
+      const copiedSourceCharacter = copiedCharacters.find(
+        (row) => row.name === 'Bard One',
+      );
+      assert.equal(copiedSourceCharacter?.goldHandfuls, 0);
+      assert.equal(copiedSourceCharacter?.goldBags, 2);
+      assert.equal(copiedSourceCharacter?.goldChests, 9);
       const copiedCharRows = copiedRows.filter(
         (row) => row.characterId !== null,
       );
@@ -764,7 +865,7 @@ async function main(): Promise<void> {
 
       console.log('Inventory API check passed.');
       console.log(
-        'Catalog defaults, alphabetical ordering, GM-only create/edit, instance-level edits, transfer/delete permissions, character-bound selection switching, atomic concurrent transfers, campaign copy, and cascades verified.',
+        'Catalog defaults, alphabetical ordering, per-character gold tracker permissions and limits, GM-only create/edit, instance-level edits, transfer/delete permissions, character-bound selection switching, atomic concurrent transfers, campaign copy, and cascades verified.',
       );
     } finally {
       if (copyId) await deleteCampaign(copyId);

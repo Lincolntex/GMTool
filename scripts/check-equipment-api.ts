@@ -971,10 +971,15 @@ async function main(): Promise<void> {
         gambeson.id,
       );
 
-      await unequipInventoryItem(room, gambeson.id, aliceActor);
-      const unarmoredInCombat = await getCampaignCharacter(campaign.id, bard.id);
-      assert.equal(unarmoredInCombat?.armor.max, 0);
-      assert.equal(unarmoredInCombat?.armor.current, 0);
+      await expectEquipmentError(
+        () => unequipInventoryItem(room, gambeson.id, aliceActor),
+        409,
+        ARMOR_COMBAT_ERROR,
+      );
+      const armoredInCombat = await getCampaignCharacter(campaign.id, bard.id);
+      assert.equal(armoredInCombat?.equippedItems.armor?.itemId, gambeson.id);
+      assert.equal(armoredInCombat?.armor.max, 3);
+      assert.equal(armoredInCombat?.armor.current, 3);
       await expectEquipmentError(
         () => equipInventoryItem(room, leather.id, aliceActor),
         409,
@@ -1020,12 +1025,17 @@ async function main(): Promise<void> {
       combatChar = await getCampaignCharacter(campaign.id, bard.id);
       assert.equal(combatChar?.stress.current, 1);
 
-      // Unequipping armor is allowed in combat; unequipping weapons is free.
+      // Unequipping weapons is free; armor stays equipped through combat.
       await equipInventoryItem(room, smallDagger.id, aliceActor);
       combatChar = await getCampaignCharacter(campaign.id, bard.id);
       assert.equal(combatChar?.stress.current, 2);
 
       await setCombatActive(room, false);
+      await unequipInventoryItem(room, gambeson.id, aliceActor);
+      assert.equal(
+        (await getCampaignCharacter(campaign.id, bard.id))?.armor.max,
+        0,
+      );
       await equipInventoryItem(room, leather.id, aliceActor);
       combatChar = await getCampaignCharacter(campaign.id, bard.id);
       assert.equal(combatChar?.equippedItems.armor?.catalogItemId, 'armor:leather');

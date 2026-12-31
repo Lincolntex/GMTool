@@ -29,12 +29,16 @@ import type {
   EquipmentTier,
 } from '../../shared/daggerheart/types';
 import {
+  EMPTY_GOLD,
+  GOLD_TRACK_SLOTS,
   INVENTORY_DESCRIPTION_MAX,
   INVENTORY_NAME_MAX,
   findInventoryCatalogEntry,
   inventoryCatalogDefaults,
   isEquippableInventoryItem,
   listInventoryCatalogEntries,
+  type CharacterGold,
+  type GoldTrackKey,
   type InventoryCatalogEntry,
   type InventoryItem,
   type InventorySnapshot,
@@ -334,6 +338,162 @@ function messageFromError(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
 }
 
+function isArmorInventoryItem(item: InventoryItem): boolean {
+  if (item.customEquipment) return item.customEquipment.kind === 'armor';
+  return item.catalogItemId?.startsWith('armor:') ?? false;
+}
+
+type GoldIconKind = 'coin' | 'bag' | 'chest';
+
+const GOLD_TRACKS: Array<{
+  key: GoldTrackKey;
+  label: string;
+  icon: GoldIconKind;
+}> = [
+  { key: 'handfuls', label: 'Handfuls', icon: 'coin' },
+  { key: 'bags', label: 'Pursefulls', icon: 'bag' },
+  { key: 'chests', label: 'Chests', icon: 'chest' },
+];
+
+function GoldSlotIcon({
+  kind,
+  filled,
+}: {
+  kind: GoldIconKind;
+  filled: boolean;
+}) {
+  const paint = filled
+    ? { fill: 'currentColor', stroke: 'currentColor' }
+    : { fill: 'none', stroke: 'currentColor' };
+  const detailStroke = filled ? 'rgba(13, 19, 27, 0.62)' : 'currentColor';
+  return (
+    <svg
+      className="gold-slot-icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {kind === 'coin' ? (
+        <>
+          <circle cx="12" cy="12" r="7.5" strokeWidth="1.6" {...paint} />
+          <path
+            d="M12 8.4v7.2M9.7 10.5h4.6M9.7 13.5h4.6"
+            fill="none"
+            stroke={detailStroke}
+            strokeWidth="1.25"
+            strokeLinecap="round"
+          />
+        </>
+      ) : kind === 'bag' ? (
+        <>
+          <path
+            d="M9 9c0-2.3 1.1-3.6 3-3.6s3 1.3 3 3.6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M8.6 9h6.8l2 4.1c1.3 2.6.1 5.8-2.8 6.8-1.8.6-3.4.6-5.2 0-2.9-1-4.1-4.2-2.8-6.8L8.6 9Z"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            {...paint}
+          />
+        </>
+      ) : (
+        <>
+          <path
+            d="M4 10.5h16v8.5H4z"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            {...paint}
+          />
+          <path
+            d="M3.5 10.5V9c0-2 1.5-3.5 3.5-3.5h10c2 0 3.5 1.5 3.5 3.5v1.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M10 12.5h4v3.5h-4z"
+            fill={filled ? 'rgba(13, 19, 27, 0.62)' : 'none'}
+            stroke="currentColor"
+            strokeWidth="1.25"
+          />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function GoldTracker({
+  gold,
+  onChange,
+}: {
+  gold: CharacterGold;
+  onChange: (stat: GoldTrackKey, current: number) => void;
+}) {
+  return (
+    <section className="gold-tracker" aria-label="Gold tracker">
+      <div className="gold-tracker-head">
+        <span className="eyebrow">Gold</span>
+        <span className="muted small">
+          Click a coin, bag, or chest to update the total.
+        </span>
+      </div>
+      <div className="gold-meters">
+        {GOLD_TRACKS.map((track) => {
+          const raw = gold[track.key] ?? 0;
+          const filled = Math.min(Math.max(raw, 0), GOLD_TRACK_SLOTS);
+          return (
+            <div
+              className={`gold-meter gold-meter-${track.key}`}
+              key={track.key}
+            >
+              <div className="gold-meter-head">
+                <span className="gold-meter-label">{track.label}</span>
+                <span className="gold-meter-count">
+                  {filled} / {GOLD_TRACK_SLOTS}
+                </span>
+              </div>
+              <div
+                className="gold-slots"
+                role="group"
+                aria-label={`${track.label}: ${filled} of ${GOLD_TRACK_SLOTS} filled`}
+              >
+                {Array.from({ length: GOLD_TRACK_SLOTS }, (_, index) => {
+                  const isFilled = index < filled;
+                  return (
+                    <button
+                      className={
+                        isFilled
+                          ? 'gold-slot is-filled'
+                          : 'gold-slot is-empty'
+                      }
+                      key={index}
+                      type="button"
+                      aria-label={`${track.label} slot ${index + 1}: ${
+                        isFilled ? 'filled' : 'empty'
+                      }`}
+                      aria-pressed={isFilled}
+                      onClick={() =>
+                        onChange(track.key, isFilled ? index : index + 1)
+                      }
+                    >
+                      <GoldSlotIcon kind={track.icon} filled={isFilled} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function InventoryDrawer({
   role,
   room,
@@ -364,6 +524,7 @@ export function InventoryDrawer({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const goldSaveQueue = useRef<Promise<void>>(Promise.resolve());
 
   const refresh = useCallback(() => {
     setRefreshTick((current) => current + 1);
@@ -834,6 +995,48 @@ export function InventoryDrawer({
     }
   }
 
+  function changeGold(
+    characterId: string,
+    stat: GoldTrackKey,
+    current: number,
+  ): void {
+    setActionError(null);
+    setSnapshot((previous) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        characters: previous.characters.map((character) =>
+          character.id === characterId
+            ? {
+                ...character,
+                gold: { ...character.gold, [stat]: current },
+              }
+            : character,
+        ),
+      };
+    });
+    goldSaveQueue.current = goldSaveQueue.current
+      .then(async () => {
+        await roomRequest(
+          `/api/rooms/${room.id}/inventory/characters/${characterId}/gold`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stat, current }),
+          },
+        );
+      })
+      .catch((error: unknown) => {
+        setActionError(
+          messageFromError(
+            error,
+            'Could not update gold. Refreshing the inventory.',
+          ),
+        );
+        refresh();
+      });
+  }
+
   async function deleteItem(item: InventoryItem): Promise<void> {
     if (pendingDeleteId !== item.id) {
       setPendingDeleteId(item.id);
@@ -1044,6 +1247,15 @@ export function InventoryDrawer({
                 </div>
               ) : null}
             </div>
+
+            {!isPartyView && activeCharacter ? (
+              <GoldTracker
+                gold={activeCharacter.gold ?? EMPTY_GOLD}
+                onChange={(stat, current) =>
+                  changeGold(activeCharacter.id, stat, current)
+                }
+              />
+            ) : null}
 
             {role === 'player' && isPartyView && !selfCharacterId ? (
               <p className="muted small inventory-hint">
@@ -1581,6 +1793,13 @@ export function InventoryDrawer({
                   const equippedLockTitle = isEquipped
                     ? 'Unequip this item before transferring or deleting it.'
                     : undefined;
+                  const armorCombatLocked =
+                    room.combat &&
+                    isArmorInventoryItem(item) &&
+                    (isEquipped ? item.equippedSlot === 'armor' : true);
+                  const equipLockTitle = armorCombatLocked
+                    ? 'Armor cannot be equipped or unequipped while Combat is active.'
+                    : undefined;
                   return (
                     <li
                       className={
@@ -1621,7 +1840,8 @@ export function InventoryDrawer({
                             <button
                               className="button small inventory-action"
                               type="button"
-                              disabled={rowBusy}
+                              disabled={rowBusy || armorCombatLocked}
+                              title={equipLockTitle}
                               onClick={() =>
                                 void changeEquipped(item, !isEquipped)
                               }

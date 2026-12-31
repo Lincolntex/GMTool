@@ -217,6 +217,53 @@ async function persistLevelUpResult(
     .where(eq(campaigns.id, row.campaignId));
 }
 
+export async function cancelPendingLevelUp(
+  campaignId: string,
+  characterId: string,
+): Promise<CampaignCharacter | null> {
+  const now = new Date();
+  const cancelled = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(campaignCharacters)
+      .where(
+        and(
+          eq(campaignCharacters.id, characterId),
+          eq(campaignCharacters.campaignId, campaignId),
+        ),
+      )
+      .for('update');
+    if (!row) return false;
+    const progression = cloneProgression(rowProgression(row));
+    if (progression.pendingLevelUps.length === 0) {
+      throw new LevelUpServiceError(
+        409,
+        'No pending level-up to cancel.',
+      );
+    }
+    const targetLevel =
+      progression.pendingLevelUps[progression.pendingLevelUps.length - 1]!;
+    if (progression.records.some((record) => record.level === targetLevel)) {
+      throw new LevelUpServiceError(
+        409,
+        'That level-up has already been saved and cannot be cancelled.',
+      );
+    }
+    progression.pendingLevelUps = progression.pendingLevelUps.slice(0, -1);
+    await tx
+      .update(campaignCharacters)
+      .set({ progression, updatedAt: now })
+      .where(eq(campaignCharacters.id, row.id));
+    await tx
+      .update(campaigns)
+      .set({ updatedAt: now })
+      .where(eq(campaigns.id, campaignId));
+    return true;
+  });
+  if (!cancelled) return null;
+  return getCampaignCharacter(campaignId, characterId);
+}
+
 export async function completeCharacterLevelUp(
   campaignId: string,
   characterId: string,

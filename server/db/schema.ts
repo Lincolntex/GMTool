@@ -147,6 +147,9 @@ export const campaignCharacters = pgTable(
     armorCurrent: integer('armor_current').notNull(),
     armorMax: integer('armor_max').notNull(),
     armorName: text('armor_name').notNull(),
+    goldHandfuls: integer('gold_handfuls').notNull().default(0),
+    goldBags: integer('gold_bags').notNull().default(0),
+    goldChests: integer('gold_chests').notNull().default(0),
     experiences: jsonb('experiences').$type<CharacterExperience[]>().notNull(),
     equipment: jsonb('equipment').$type<CharacterEquipment>().notNull(),
     domainCardIds: jsonb('domain_card_ids').$type<string[]>().notNull(),
@@ -202,6 +205,10 @@ export const campaignCharacters = pgTable(
     check(
       'campaign_characters_image_url_check',
       sql`${table.imageUrl} is null or ${table.imageUrl} ~ '^/uploads/[0-9a-f-]{36}[.](png|jpg|webp)$'`,
+    ),
+    check(
+      'campaign_characters_gold_check',
+      sql`${table.goldHandfuls} between 0 and 9 and ${table.goldBags} between 0 and 9 and ${table.goldChests} between 0 and 9`,
     ),
   ],
 );

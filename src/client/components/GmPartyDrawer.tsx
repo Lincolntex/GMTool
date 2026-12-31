@@ -34,6 +34,8 @@ export function GmPartyDrawer({
   const [loadingCharacterId, setLoadingCharacterId] = useState<string | null>(
     null,
   );
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancellingAll, setCancellingAll] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -103,6 +105,88 @@ export function GmPartyDrawer({
     }
   }
 
+  async function cancelLevelUp(character: CharacterListItem): Promise<void> {
+    if (cancellingId || cancellingAll) return;
+    const pendingLevel =
+      character.pendingLevelUps[character.pendingLevelUps.length - 1] ?? 0;
+    if (
+      !window.confirm(
+        `Cancel ${character.name}'s pending Level ${pendingLevel} level-up? This only works before the level-up changes are saved.`,
+      )
+    ) {
+      return;
+    }
+    setCancellingId(character.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await api<{ character: CampaignCharacter }>(
+        `/api/rooms/${roomId}/characters/${character.id}/level-up`,
+        { method: 'DELETE' },
+      );
+      setNotice(`Cancelled ${character.name}'s pending level-up.`);
+      if (activeLevelUp?.id === character.id) setActiveLevelUp(null);
+      await load();
+    } catch (cancelError) {
+      setError(errorMessage(cancelError));
+      await load();
+    } finally {
+      setCancellingId(null);
+    }
+  }
+
+  async function cancelAllPendingLevelUps(): Promise<void> {
+    if (cancellingId || cancellingAll) return;
+    const pendingCharacters = characters.filter(
+      (character) => character.pendingLevelUps.length > 0,
+    );
+    const pendingLevelCount = pendingCharacters.reduce(
+      (total, character) => total + character.pendingLevelUps.length,
+      0,
+    );
+    if (pendingLevelCount === 0) return;
+    if (
+      !window.confirm(
+        `Cancel ${pendingLevelCount} pending level-up${pendingLevelCount === 1 ? '' : 's'}? Only level-ups that have not been saved can be cancelled.`,
+      )
+    ) {
+      return;
+    }
+    setCancellingAll(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const results = await Promise.allSettled(
+        pendingCharacters.map(async (character) => {
+          for (
+            let count = 0;
+            count < character.pendingLevelUps.length;
+            count += 1
+          ) {
+            await api<{ character: CampaignCharacter }>(
+              `/api/rooms/${roomId}/characters/${character.id}/level-up`,
+              { method: 'DELETE' },
+            );
+          }
+        }),
+      );
+      const rejected = results.filter(
+        (result): result is PromiseRejectedResult => result.status === 'rejected',
+      );
+      if (rejected.length > 0) {
+        setError(errorMessage(rejected[0]!.reason));
+      } else {
+        setNotice(
+          `Cancelled ${pendingLevelCount} pending level-up${pendingLevelCount === 1 ? '' : 's'}.`,
+        );
+      }
+      setActiveLevelUp(null);
+      await load();
+    } finally {
+      setCancellingAll(false);
+    }
+  }
+
   const pendingCount = characters.filter(
     (character) => character.pendingLevelUps.length > 0,
   ).length;
@@ -114,15 +198,27 @@ export function GmPartyDrawer({
         inactive characters. Players complete their own choices; you can help
         or adjust any character here.
       </p>
-      <button
-        className="button primary small gm-party-trigger"
-        type="button"
-        onClick={() => void triggerPartyLevelUp()}
-        disabled={busy || loading}
-      >
-        <Lightning size={15} weight="fill" aria-hidden="true" />
-        {busy ? 'Triggering...' : 'Level up party'}
-      </button>
+      <div className="gm-party-trigger-row">
+        <button
+          className="button primary small gm-party-trigger"
+          type="button"
+          onClick={() => void triggerPartyLevelUp()}
+          disabled={busy || loading || cancellingAll}
+        >
+          <Lightning size={15} weight="fill" aria-hidden="true" />
+          {busy ? 'Triggering...' : 'Level up party'}
+        </button>
+        {pendingCount > 0 ? (
+          <button
+            className="button ghost small"
+            type="button"
+            onClick={() => void cancelAllPendingLevelUps()}
+            disabled={cancellingAll || Boolean(cancellingId)}
+          >
+            {cancellingAll ? 'Cancelling...' : 'Cancel pending'}
+          </button>
+        ) : null}
+      </div>
       {notice ? (
         <p className="notice success small" role="status">
           {notice}
@@ -176,16 +272,35 @@ export function GmPartyDrawer({
                 </div>
                 <div className="gm-party-row-actions">
                   {pending ? (
-                    <button
-                      className="button primary small"
-                      type="button"
-                      onClick={() => void openLevelUp(character.id)}
-                      disabled={loadingCharacterId === character.id}
-                    >
-                      {loadingCharacterId === character.id
-                        ? 'Loading...'
-                        : 'Help level up'}
-                    </button>
+                    <>
+                      <button
+                        className="button primary small"
+                        type="button"
+                        onClick={() => void openLevelUp(character.id)}
+                        disabled={
+                          loadingCharacterId === character.id ||
+                          cancellingId === character.id ||
+                          cancellingAll
+                        }
+                      >
+                        {loadingCharacterId === character.id
+                          ? 'Loading...'
+                          : 'Help level up'}
+                      </button>
+                      <button
+                        className="button ghost small"
+                        type="button"
+                        onClick={() => void cancelLevelUp(character)}
+                        disabled={
+                          cancellingId === character.id || cancellingAll
+                        }
+                        title="Cancel this pending level-up before its changes are saved."
+                      >
+                        {cancellingId === character.id
+                          ? 'Cancelling...'
+                          : 'Cancel level-up'}
+                      </button>
+                    </>
                   ) : null}
                   {onOpenCharacter ? (
                     <button

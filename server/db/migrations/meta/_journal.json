@@ -78,6 +78,13 @@
       "when": 1798661797344,
       "tag": "0010_level_progression",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798744729174,
+      "tag": "0011_demonic_cardiac",
+      "breakpoints": true
     }
   ]
 }
