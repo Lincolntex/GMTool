@@ -20,15 +20,7 @@ export function FearMeter({
       className="fear-meter"
       aria-label={`Fear: ${filled} of ${FEAR_SLOTS} slots filled`}
     >
-      <div className="fear-meter-head">
-        <span className="fear-meter-label">
-          <Skull size={14} weight="fill" aria-hidden="true" />
-          Fear
-        </span>
-        <span className="fear-meter-count">
-          {filled} / {FEAR_SLOTS}
-        </span>
-      </div>
+      <span className="fear-meter-label">Fear</span>
       <div className="fear-slots" role="group" aria-label="Fear slots">
         {Array.from({ length: FEAR_SLOTS }, (_, index) => {
           const isFilled = index < filled;
@@ -44,18 +36,12 @@ export function FearMeter({
                 isFilled ? 'filled' : 'empty'
               }`}
               aria-pressed={isFilled}
-              title={
-                canEdit
-                  ? undefined
-                  : 'Only the GM can change Fear.'
-              }
-              onClick={() =>
-                onChange?.(isFilled ? index : index + 1)
-              }
+              title={canEdit ? undefined : 'Only the GM can change Fear.'}
+              onClick={() => onChange?.(isFilled ? index : index + 1)}
             >
               <Skull
                 className="fear-slot-icon"
-                size={18}
+                size={15}
                 weight={isFilled ? 'fill' : 'regular'}
                 aria-hidden="true"
               />

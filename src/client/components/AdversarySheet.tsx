@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { findAdversaryById } from '../../shared/adversaries/helpers';
 import type { DaggerheartAdversary } from '../../shared/adversaries/types';
 import { useAdversaryCatalog } from '../hooks/useAdversaryCatalog';
-import { SrdAttribution } from './SrdAttribution';
 
 type AdversaryVitalKey = 'hp' | 'stress';
 
@@ -271,8 +270,6 @@ function AdversarySheetContent({
           ))}
         </div>
       </section>
-
-      <SrdAttribution className="adversary-sheet-attribution" />
     </div>
   );
 }

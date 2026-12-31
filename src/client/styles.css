@@ -1015,7 +1015,7 @@ input[type="file"]::file-selector-button {
   display: grid;
   align-items: end;
   gap: 8px 18px;
-  margin-bottom: 12px;
+  margin-bottom: 40px;
   padding: 4px 2px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
@@ -6311,59 +6311,57 @@ details[open] > summary .ruleset-caret {
 
 /* Adversary stat blocks, SRD picker, and shared Fear meter. */
 
+.session-header {
+  position: relative;
+}
+
 .session-header .fear-meter {
-  grid-column: 1 / -1;
-  margin-top: 0;
-  margin-bottom: -14px;
-  border-radius: 10px 10px 0 0;
-  border-bottom: 0;
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 50%;
+  z-index: 20;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  transform: translateX(-50%);
+  border-radius: 0 0 10px 10px;
+  border-top: 0;
+  background: #141c26;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 
 .fear-meter {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 8px 11px;
+  gap: 2px;
+  padding: 3px 9px 5px;
   border: 1px solid rgba(224, 93, 93, 0.38);
-  border-radius: 10px;
-  background: rgba(224, 93, 93, 0.07);
-}
-
-.fear-meter-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  border-radius: 0 0 10px 10px;
+  background: #141c26;
 }
 
 .fear-meter-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   color: #f09595;
-  font-size: 0.7rem;
+  font-size: 0.62rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+  text-align: center;
   text-transform: uppercase;
-}
-
-.fear-meter-count {
-  color: var(--muted);
-  font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .fear-slots {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 2px;
 }
 
 .fear-slot {
   display: grid;
-  width: 22px;
-  height: 22px;
+  width: 17px;
+  height: 17px;
   padding: 0;
   place-items: center;
   border: 0;
@@ -6593,8 +6591,3 @@ details[open] > summary .ruleset-caret {
   white-space: pre-wrap;
 }
 
-.adversary-sheet-attribution {
-  margin: 0;
-  font-size: 0.58rem;
-  text-align: left;
-}
