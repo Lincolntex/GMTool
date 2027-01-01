@@ -61,8 +61,23 @@ The Compose stack also runs **Silo** (S3-compatible object storage) and creates 
 - Default credentials: `gmtool` / `gmtool-silo`
 - Override with `SILO_ROOT_USER`, `SILO_ROOT_PASSWORD`, and `SILO_BUCKET`
 
-Silo data is stored in the `gmtool_silo_data` volume. The application does not use S3 storage
-yet; this local service is ready for the image-storage integration.
+Silo data is stored in the `gmtool_silo_data` volume. The default `.env.example` points the app
+at this local S3 service with `IMAGE_STORAGE_DRIVER=s3`, the `gmtool` bucket, and the local Silo
+credentials. For Cloudflare R2, set the bucket and R2 access keys, remove `R2_ENDPOINT` so the
+endpoint is derived from `R2_ACCOUNT_ID`, and set `R2_REGION=auto`. Set
+`IMAGE_STORAGE_DRIVER=local` to keep using the local `uploads/` directory.
+
+Migrate existing local images to the configured S3 bucket with:
+
+```powershell
+npm run images:migrate -- --dry-run
+npm run images:migrate
+npm run check:image-storage
+```
+
+The migration script preserves the `/uploads/<uuid>.<ext>` URL contract; new and existing
+images are served through the app from S3. Local files are left in place as a fallback until
+you choose to remove them.
 
 `GM_SECRET` is optional. If it is omitted, a random secret is generated each time the server
 starts, which means the GM has to log in again after a restart. Set it to keep the login cookie
@@ -170,6 +185,13 @@ Environment variables:
 | `GM_PASSPHRASE` | Yes | Passphrase for the GM console. The default `gm-alpha` only suits local testing. |
 | `GM_SECRET` | Recommended | Keeps GM login cookies valid across restarts. |
 | `PORT` | No | Server port inside the container. Defaults to `3001`. |
+| `IMAGE_STORAGE_DRIVER` | No | `local` (default when S3 is unconfigured) or `s3`. |
+| `R2_BUCKET` | For S3 | S3/R2 bucket name for uploaded images. |
+| `R2_ACCESS_KEY_ID` | For S3 | S3/R2 access key ID. |
+| `R2_ACCESS_SECRET_KEY` | For S3 | S3/R2 secret access key. |
+| `R2_ENDPOINT` | No | S3-compatible endpoint (for example local Silo). Omit for Cloudflare R2. |
+| `R2_ACCOUNT_ID` | For Cloudflare R2 | R2 account ID used to derive the R2 endpoint. |
+| `R2_REGION` | No | S3 region; defaults to `us-east-1` for a custom endpoint and `auto` for R2. |
 
 Notes:
 
@@ -177,9 +199,10 @@ Notes:
   `DATABASE_URL` needs permission to create and alter tables.
 - `/api/health` reports the database status; the image health check turns healthy once the
   server can reach PostgreSQL.
-- Background and character images are written to `/app/uploads`. Mount a volume there so uploads
-  survive container replacement, and make sure a bind-mounted directory is writable by the
-  image's `node` user (UID 1000).
+- With `IMAGE_STORAGE_DRIVER=s3`, background and character images are written to the configured
+  S3-compatible bucket. With the `local` driver they are written to `/app/uploads`; mount a
+  volume there so uploads survive container replacement, and make sure a bind-mounted directory
+  is writable by the image's `node` user (UID 1000).
 - If the database runs on the Docker host, use an address the container can reach, such as
   `host.docker.internal` on Docker Desktop.
 
