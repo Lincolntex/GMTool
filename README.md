@@ -25,7 +25,7 @@ character sheets, or note storage yet.
 
 - Node.js **20 or newer**
 - npm
-- PostgreSQL **16 or newer**, or Docker Desktop
+- PostgreSQL **16 or newer**, or Docker Desktop / OrbStack
 - A modern desktop browser
 
 The alpha was developed on Windows with Node 20.15, npm 10.7, and PostgreSQL 16.
@@ -37,7 +37,7 @@ The alpha was developed on Windows with Node 20.15, npm 10.7, and PostgreSQL 16.
 ```powershell
 npm install
 Copy-Item .env.example .env
-docker compose up -d db
+docker compose up -d
 npm run db:migrate
 ```
 
@@ -50,8 +50,19 @@ DATABASE_URL=postgres://gmtool:gmtool@localhost:5433/gmtool
 GM_SECRET=replace-with-a-long-random-string
 ```
 
-The included Compose service exposes PostgreSQL on **5433** so it does not conflict with a
+The included Compose stack exposes PostgreSQL on **5433** so it does not conflict with a
 Postgres installation already using 5432. If you use your own database, change `DATABASE_URL`.
+
+The Compose stack also runs **Silo** (S3-compatible object storage) and creates a default
+`gmtool` bucket on startup:
+
+- S3 API: `http://127.0.0.1:9000`
+- Web console: `http://127.0.0.1:9001`
+- Default credentials: `gmtool` / `gmtool-silo`
+- Override with `SILO_ROOT_USER`, `SILO_ROOT_PASSWORD`, and `SILO_BUCKET`
+
+Silo data is stored in the `gmtool_silo_data` volume. The application does not use S3 storage
+yet; this local service is ready for the image-storage integration.
 
 `GM_SECRET` is optional. If it is omitted, a random secret is generated each time the server
 starts, which means the GM has to log in again after a restart. Set it to keep the login cookie
@@ -69,8 +80,13 @@ npm run db:check      # check migration files
 npm run db:studio     # inspect the database
 ```
 
-Stop the database with `docker compose down`. The named `gmtool_pgdata` volume keeps the data.
-Use `docker compose down -v` only when you intentionally want to delete all persisted data.
+Stop the local stack with `docker compose down`. The named `gmtool_pgdata` and
+`gmtool_silo_data` volumes keep the data. Use `docker compose down -v` only when you intentionally
+want to delete all persisted data.
+
+If migrating from an existing Homebrew PostgreSQL database, stop the Homebrew service first
+(`brew services stop postgresql@16`), then dump and restore the `gmtool` database into the Compose
+`db` service before starting the app.
 
 ---
 
