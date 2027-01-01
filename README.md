@@ -157,11 +157,12 @@ docker build -t gmtool .
 Publish a tagged build to the registry (requires `docker login registry.ldlabs.diy`):
 
 ```powershell
-bun run pub --tag 0.0.2
+bun run publish --tag 0.0.3
 ```
 
-This builds and pushes `registry.ldlabs.diy/gmtool:0.0.2`. Set `REGISTRY` or `IMAGE`
-to publish somewhere else, and add `--dry-run` to print the commands without running them.
+This uses Docker buildx to build and push the Linux server image (`linux/amd64` by default) as
+`registry.ldlabs.diy/gmtool:0.0.3`. Set `REGISTRY`, `IMAGE`, or `PLATFORM` to override the
+target, and add `--dry-run` to print the buildx command without running it.
 
 Run it:
 
