@@ -29,7 +29,9 @@
     "check:player-character-images": "tsx scripts/check-player-character-images.ts",
     "check:dynamic-sheet": "tsx scripts/check-dynamic-sheet.ts",
     "images:migrate": "tsx scripts/migrate-images-to-s3.ts",
-    "check:image-storage": "tsx scripts/check-image-storage.ts"
+    "check:image-storage": "tsx scripts/check-image-storage.ts",
+    "images:cleanup": "tsx scripts/cleanup-images.ts",
+    "check:scene-rendering": "tsx scripts/check-scene-rendering.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1200.0",

@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -8,27 +7,29 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { CornersIn, CornersOut, Minus, Plus } from '@phosphor-icons/react';
+import { CornersIn, CornersOut } from '@phosphor-icons/react';
 import {
   cellAtPoint,
   cellCenter,
   gridGeometry,
   tokenDiameterPercent,
 } from '../../shared/grid';
-import type { CampaignScene, TokenCell } from '../../shared/types';
+import type { CampaignScene, TokenCell, TokenInfo } from '../../shared/types';
 import {
-  MAX_SCENE_SCALE,
+  MIN_INTERACTIVE_CELL_PX,
   MIN_SCENE_SCALE,
   SCENE_KEY_ZOOM_FACTOR,
-  SCENE_WHEEL_SENSITIVITY,
-  clampSceneCamera,
-  createDefaultCamera,
-  panSceneCamera,
-  zoomSceneCamera,
-  type SceneCamera,
+  cellScreenWidth,
+  centerCameraOnPoint,
+  isScreenPointVisible,
+  normalizedToScreen,
+  playableScaleForGrid,
 } from '../lib/sceneCamera';
+import { useSceneNavigation } from '../hooks/useSceneNavigation';
 import { tokenInitials, tokenShapeForToken } from '../lib/tokens';
-import { GridOverlay } from './GridOverlay';
+import { SceneMapCanvas } from './SceneMapCanvas';
+import { SceneMinimap } from './SceneMinimap';
+import { SceneNavigationControls } from './SceneNavigationControls';
 import { TokenGlyph } from './ShapeIcon';
 
 interface ScenePreviewProps {
@@ -39,13 +40,6 @@ interface ScenePreviewProps {
   onStartPlacement?: (tokenId: string) => void;
   onPlaceToken?: (tokenId: string, col: number, row: number) => void;
   onCancelPlacement?: () => void;
-}
-
-interface PanState {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  startCamera: SceneCamera;
 }
 
 function clamp(value: number): number {
@@ -63,28 +57,47 @@ export function ScenePreview({
 }: ScenePreviewProps) {
   const [aspect, setAspect] = useState(16 / 9);
   const [hoverCell, setHoverCell] = useState<TokenCell | null>(null);
-  const [camera, setCamera] = useState<SceneCamera>(createDefaultCamera);
-  const [panning, setPanning] = useState(false);
-  const [spaceHeld, setSpaceHeld] = useState(false);
-  const [zoomAnnouncement, setZoomAnnouncement] = useState('');
   const [maximized, setMaximized] = useState(false);
-  const frameRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const maximizeButtonRef = useRef<HTMLButtonElement>(null);
   const wasMaximizedRef = useRef(false);
-  const cameraRef = useRef<SceneCamera>(createDefaultCamera());
-  const panRef = useRef<PanState | null>(null);
-  const spaceHeldRef = useRef(false);
-  const panEndedAtRef = useRef(0);
-  const announceTimerRef = useRef<number | null>(null);
   const aspectCallback = useRef(onAspectChange);
   const background = scene.background;
-  const backgroundKey = background.type === 'upload' ? background.url : background.preset;
+  const backgroundKey =
+    background.type === 'upload' ? background.url : background.preset;
   const geometry = gridGeometry(scene.grid, aspect);
   const selectedToken = placingTokenId
     ? scene.tokens.find((token) => token.id === placingTokenId) ?? null
     : null;
+
+  const nav = useSceneNavigation({
+    viewportRef,
+    aspect,
+    backgroundKey,
+    sceneKey: scene.id,
+  });
+  const {
+    viewportSize,
+    frameSize,
+    frameRect,
+    camera,
+    cameraRef,
+    commitCamera,
+    panning,
+    spaceHeld,
+    setSpaceHeld,
+    releaseSpace,
+    zoomAnnouncement,
+    isPanningRef,
+    zoomAt,
+    resetCamera,
+    panCameraBy,
+    readClientPoint,
+    recentlyPanned,
+    minimapOpen,
+    toggleMinimap,
+  } = nav;
 
   useEffect(() => {
     aspectCallback.current = onAspectChange;
@@ -100,41 +113,6 @@ export function ScenePreview({
     // Reset when a different scene or background is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backgroundKey, scene.id]);
-
-  useLayoutEffect(() => {
-    resetCamera();
-    // Reset the camera when the scene or background changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backgroundKey, scene.id]);
-
-  useLayoutEffect(() => {
-    resetCamera();
-    // Reset when the aspect changes, such as after an uploaded image loads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aspect]);
-
-  useLayoutEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    function updateSize(): void {
-      clampCamera();
-    }
-
-    updateSize();
-    const observer = new ResizeObserver(updateSize);
-    observer.observe(viewport);
-    return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (announceTimerRef.current !== null) {
-        window.clearTimeout(announceTimerRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!maximized) return;
@@ -170,67 +148,12 @@ export function ScenePreview({
   }, [maximized, placingTokenId]);
 
   useEffect(() => {
-    function releaseSpace(): void {
-      if (!spaceHeldRef.current) return;
-      spaceHeldRef.current = false;
-      setSpaceHeld(false);
-    }
-
-    function handleWindowKeyUp(event: KeyboardEvent): void {
-      if (event.code === 'Space') releaseSpace();
-    }
-
-    function handleWindowBlur(): void {
-      releaseSpace();
-      if (panRef.current) finishPan();
-    }
-
-    window.addEventListener('blur', handleWindowBlur);
-    window.addEventListener('keyup', handleWindowKeyUp);
-    return () => {
-      window.removeEventListener('blur', handleWindowBlur);
-      window.removeEventListener('keyup', handleWindowKeyUp);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    const viewportElement = viewport;
-
-    function handleWheel(event: WheelEvent): void {
-      if (!event.shiftKey) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (panRef.current) return;
-
-      event.preventDefault();
-      const raw =
-        Math.abs(event.deltaY) >= Math.abs(event.deltaX)
-          ? event.deltaY
-          : event.deltaX;
-      const pixels =
-        event.deltaMode === 1
-          ? raw * 16
-          : event.deltaMode === 2
-            ? raw * viewportElement.clientHeight
-            : raw;
-      const factor = Math.min(
-        1.18,
-        Math.max(0.85, Math.exp(-pixels * SCENE_WHEEL_SENSITIVITY)),
-      );
-
-      zoomAt(cameraRef.current.scale * factor, event.clientX, event.clientY);
-    }
-
-    viewportElement.addEventListener('wheel', handleWheel, { passive: false });
-    return () => viewportElement.removeEventListener('wheel', handleWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
     setHoverCell(null);
   }, [placingTokenId, scene.id]);
+
+  useEffect(() => {
+    if (panning) setHoverCell(null);
+  }, [panning]);
 
   useEffect(() => {
     if (!placingTokenId) return;
@@ -245,120 +168,6 @@ export function ScenePreview({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [placingTokenId, onCancelPlacement]);
-
-  function commitCamera(next: SceneCamera): void {
-    const current = cameraRef.current;
-    if (
-      next.scale === current.scale &&
-      next.x === current.x &&
-      next.y === current.y
-    ) {
-      return;
-    }
-    cameraRef.current = next;
-    setCamera(next);
-  }
-
-  function getFrameBaseSize(): { width: number; height: number } {
-    const frame = frameRef.current;
-    return frame
-      ? { width: frame.offsetWidth, height: frame.offsetHeight }
-      : { width: 0, height: 0 };
-  }
-
-  function announceZoom(scale: number): void {
-    if (announceTimerRef.current !== null) {
-      window.clearTimeout(announceTimerRef.current);
-    }
-    announceTimerRef.current = window.setTimeout(() => {
-      setZoomAnnouncement(`${Math.round(scale * 100)}% zoom`);
-      announceTimerRef.current = null;
-    }, 300);
-  }
-
-  function zoomAt(scale: number, clientX?: number, clientY?: number): void {
-    const viewport = viewportRef.current;
-    if (!viewport || panRef.current) return;
-
-    const base = getFrameBaseSize();
-    const rect = viewport.getBoundingClientRect();
-    const anchorX = clientX ?? rect.left + rect.width / 2;
-    const anchorY = clientY ?? rect.top + rect.height / 2;
-    const next = zoomSceneCamera(
-      cameraRef.current,
-      scale,
-      { x: anchorX, y: anchorY },
-      {
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      },
-      base.width,
-      base.height,
-    );
-
-    if (next === cameraRef.current) return;
-    setHoverCell(null);
-    commitCamera(next);
-    announceZoom(next.scale);
-  }
-
-  function resetCamera(): void {
-    const next = createDefaultCamera();
-    const current = cameraRef.current;
-    if (
-      current.scale === next.scale &&
-      current.x === next.x &&
-      current.y === next.y
-    ) {
-      return;
-    }
-    setHoverCell(null);
-    commitCamera(next);
-    announceZoom(next.scale);
-  }
-
-  function clampCamera(): void {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    const base = getFrameBaseSize();
-    if (base.width <= 0 || base.height <= 0) return;
-
-    commitCamera(
-      clampSceneCamera(
-        cameraRef.current,
-        base.width,
-        base.height,
-        viewport.clientWidth,
-        viewport.clientHeight,
-      ),
-    );
-  }
-
-  function panCameraBy(deltaX: number, deltaY: number): void {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    const base = getFrameBaseSize();
-    commitCamera(
-      panSceneCamera(
-        cameraRef.current,
-        deltaX,
-        deltaY,
-        base.width,
-        base.height,
-        viewport.clientWidth,
-        viewport.clientHeight,
-      ),
-    );
-  }
-
-  function releaseSpace(): void {
-    if (!spaceHeldRef.current) return;
-    spaceHeldRef.current = false;
-    setSpaceHeld(false);
-  }
 
   function toggleMaximized(): void {
     setMaximized((previous) => !previous);
@@ -403,83 +212,6 @@ export function ScenePreview({
     viewportRef.current?.focus({ preventScroll: true });
   }
 
-  function handleViewportPointerDown(
-    event: ReactPointerEvent<HTMLDivElement>,
-  ): void {
-    if (event.shiftKey) return;
-
-    const middleButton = event.button === 1;
-    const spaceLeftButton = event.button === 0 && spaceHeldRef.current;
-    if (!middleButton && !spaceLeftButton) return;
-    if (middleButton) event.preventDefault();
-    if (cameraRef.current.scale <= MIN_SCENE_SCALE) return;
-
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // Synthetic events and some browsers may not have an active pointer to capture.
-    }
-
-    panRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startCamera: cameraRef.current,
-    };
-    setPanning(true);
-    setHoverCell(null);
-  }
-
-  function finishPan(event?: ReactPointerEvent<HTMLDivElement>): void {
-    const pan = panRef.current;
-    if (!pan) return;
-
-    panRef.current = null;
-    setPanning(false);
-    panEndedAtRef.current = performance.now();
-
-    try {
-      if (event?.currentTarget.hasPointerCapture(pan.pointerId)) {
-        event.currentTarget.releasePointerCapture(pan.pointerId);
-      }
-    } catch {
-      // The browser may have already released capture.
-    }
-  }
-
-  function handleViewportPointerMove(
-    event: ReactPointerEvent<HTMLDivElement>,
-  ): void {
-    const pan = panRef.current;
-    if (!pan || pan.pointerId !== event.pointerId) return;
-
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    event.preventDefault();
-    const base = getFrameBaseSize();
-    commitCamera(
-      panSceneCamera(
-        pan.startCamera,
-        event.clientX - pan.startX,
-        event.clientY - pan.startY,
-        base.width,
-        base.height,
-        viewport.clientWidth,
-        viewport.clientHeight,
-      ),
-    );
-  }
-
-  function handleViewportPointerUp(
-    event: ReactPointerEvent<HTMLDivElement>,
-  ): void {
-    const pan = panRef.current;
-    if (!pan || pan.pointerId !== event.pointerId) return;
-    finishPan(event);
-  }
-
   function handleViewportKeyDown(
     event: ReactKeyboardEvent<HTMLDivElement>,
   ): void {
@@ -496,11 +228,10 @@ export function ScenePreview({
     if (event.ctrlKey || event.metaKey || event.altKey) return;
 
     const zoomIn =
-      event.shiftKey &&
-      (event.key === '+' ||
-        event.key === '=' ||
-        event.code === 'Equal' ||
-        event.code === 'NumpadAdd');
+      event.key === '+' ||
+      event.key === '=' ||
+      event.code === 'Equal' ||
+      event.code === 'NumpadAdd';
     if (zoomIn) {
       event.preventDefault();
       zoomAt(cameraRef.current.scale * SCENE_KEY_ZOOM_FACTOR);
@@ -508,11 +239,10 @@ export function ScenePreview({
     }
 
     const zoomOut =
-      event.shiftKey &&
-      (event.key === '-' ||
-        event.key === '_' ||
-        event.code === 'Minus' ||
-        event.code === 'NumpadSubtract');
+      event.key === '-' ||
+      event.key === '_' ||
+      event.code === 'Minus' ||
+      event.code === 'NumpadSubtract';
     if (zoomOut) {
       event.preventDefault();
       zoomAt(cameraRef.current.scale / SCENE_KEY_ZOOM_FACTOR);
@@ -520,21 +250,25 @@ export function ScenePreview({
     }
 
     const reset =
-      event.shiftKey &&
-      (event.key === '0' ||
-        event.key === ')' ||
-        event.code === 'Digit0' ||
-        event.code === 'Numpad0');
+      event.key === '0' ||
+      event.key === ')' ||
+      event.code === 'Digit0' ||
+      event.code === 'Numpad0';
     if (reset) {
       event.preventDefault();
       resetCamera();
       return;
     }
 
+    if (!event.shiftKey && event.key.toLowerCase() === 'm') {
+      event.preventDefault();
+      toggleMinimap();
+      return;
+    }
+
     if (event.code === 'Space') {
       if (target?.closest('button')) return;
       event.preventDefault();
-      spaceHeldRef.current = true;
       setSpaceHeld(true);
       return;
     }
@@ -581,14 +315,9 @@ export function ScenePreview({
   }
 
   function readPoint(clientX: number, clientY: number): { x: number; y: number } | null {
-    const frame = frameRef.current;
-    if (!frame) return null;
-    const bounds = frame.getBoundingClientRect();
-    if (bounds.width <= 0 || bounds.height <= 0) return null;
-    return {
-      x: clamp((clientX - bounds.left) / bounds.width),
-      y: clamp((clientY - bounds.top) / bounds.height),
-    };
+    const point = readClientPoint(clientX, clientY);
+    if (!point) return null;
+    return { x: clamp(point.x), y: clamp(point.y) };
   }
 
   function tokenAt(cell: TokenCell, ignoreId?: string): boolean {
@@ -600,17 +329,67 @@ export function ScenePreview({
     );
   }
 
+  const cellPx = geometry
+    ? cellScreenWidth(geometry.cellWidth, frameSize.width, camera.scale)
+    : MIN_INTERACTIVE_CELL_PX;
+  const interactive = !geometry || cellPx >= MIN_INTERACTIVE_CELL_PX;
+
+  function focusToken(token: TokenInfo): void {
+    if (!token.cell || !geometry || frameSize.width <= 0 || frameSize.height <= 0) {
+      return;
+    }
+    const targetScale = Math.max(
+      cameraRef.current.scale,
+      playableScaleForGrid(geometry.cellWidth, frameSize.width),
+    );
+    commitCamera(
+      centerCameraOnPoint(
+        cellCenter(geometry, token.cell),
+        targetScale,
+        frameSize.width,
+        frameSize.height,
+        viewportSize.width,
+        viewportSize.height,
+      ),
+    );
+  }
+
+  function isTokenVisible(token: TokenInfo): boolean {
+    if (!token.cell || !geometry || frameRect.width <= 0) return false;
+    const center = normalizedToScreen(
+      cellCenter(geometry, token.cell),
+      camera,
+      frameSize.width,
+      frameSize.height,
+      viewportSize.width,
+      viewportSize.height,
+    );
+    const diameter =
+      (tokenDiameterPercent(geometry, tokenShapeForToken(token)) / 100) *
+      frameRect.width;
+    return isScreenPointVisible(
+      center,
+      diameter / 2,
+      viewportSize.width,
+      viewportSize.height,
+      48,
+    );
+  }
+
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>): void {
-    if (panRef.current) return;
-    if (!placingTokenId || !geometry) return;
+    if (isPanningRef.current) return;
+    if (!placingTokenId || !geometry || !interactive) {
+      setHoverCell(null);
+      return;
+    }
     const point = readPoint(event.clientX, event.clientY);
     setHoverCell(point ? cellAtPoint(geometry, point.x, point.y) : null);
   }
 
   function handleFrameClick(event: ReactMouseEvent<HTMLDivElement>): void {
-    if (performance.now() - panEndedAtRef.current < 200) return;
-    if (spaceHeldRef.current || event.shiftKey) return;
-    if (!placingTokenId || !geometry || !onPlaceToken) return;
+    if (recentlyPanned()) return;
+    if (spaceHeld || event.shiftKey) return;
+    if (!placingTokenId || !geometry || !onPlaceToken || !interactive) return;
     const point = readPoint(event.clientX, event.clientY);
     if (!point) return;
     const cell = cellAtPoint(geometry, point.x, point.y);
@@ -618,16 +397,20 @@ export function ScenePreview({
     onPlaceToken(placingTokenId, cell.col, cell.row);
   }
 
-  function handleTokenClick(event: ReactMouseEvent, tokenId: string): void {
+  function handleTokenClick(event: ReactMouseEvent, token: TokenInfo): void {
     event.stopPropagation();
-    if (performance.now() - panEndedAtRef.current < 200) return;
-    if (spaceHeldRef.current || event.shiftKey) return;
+    if (recentlyPanned()) return;
+    if (spaceHeld || event.shiftKey) return;
+    if (!interactive) {
+      focusToken(token);
+      return;
+    }
     if (!onStartPlacement) return;
-    if (placingTokenId === tokenId) {
+    if (placingTokenId === token.id) {
       onCancelPlacement?.();
       return;
     }
-    onStartPlacement(tokenId);
+    onStartPlacement(token.id);
   }
 
   const previewHeightCap = maximized
@@ -637,11 +420,6 @@ export function ScenePreview({
       : 'min(600px, calc(100dvh - 180px))';
   const ghostOccupied =
     selectedToken && hoverCell ? tokenAt(hoverCell, selectedToken.id) : false;
-  const frameStyle = {
-    '--scene-zoom': camera.scale,
-    '--scene-pan-x': `${camera.x}px`,
-    '--scene-pan-y': `${camera.y}px`,
-  } as CSSProperties;
   const zoomPercent = Math.round(camera.scale * 100);
   const viewportClassName = [
     'scene-preview-viewport',
@@ -651,6 +429,15 @@ export function ScenePreview({
   ]
     .filter(Boolean)
     .join(' ');
+  const frameStyle = {
+    left: `${frameRect.left}px`,
+    top: `${frameRect.top}px`,
+    width: `${frameRect.width}px`,
+    height: `${frameRect.height}px`,
+  } as CSSProperties;
+  const visibleTokens = geometry
+    ? scene.tokens.filter((token) => token.cell && isTokenVisible(token))
+    : [];
 
   return (
     <>
@@ -684,18 +471,29 @@ export function ScenePreview({
           onKeyUp={handleViewportKeyUp}
           onBlur={handleViewportBlur}
           onPointerDownCapture={handleViewportPointerDownCapture}
-          onPointerDown={handleViewportPointerDown}
-          onPointerMove={handleViewportPointerMove}
-          onPointerUp={handleViewportPointerUp}
-          onPointerCancel={(event) => {
-            if (panRef.current) finishPan(event);
-          }}
+          onPointerDown={nav.handleViewportPointerDown}
+          onPointerMove={nav.handleViewportPointerMove}
+          onPointerUp={nav.handleViewportPointerUp}
+          onPointerCancel={nav.handleViewportPointerCancel}
         >
+          <SceneMapCanvas
+            background={background}
+            aspect={aspect}
+            camera={camera}
+            frameWidth={frameSize.width}
+            frameHeight={frameSize.height}
+            viewportWidth={viewportSize.width}
+            viewportHeight={viewportSize.height}
+            grid={scene.grid}
+            showGrid={Boolean(scene.grid)}
+            onImageAspectChange={applyAspect}
+          />
+
           <div
-            ref={frameRef}
             className={[
               'scene-preview-frame',
               placingTokenId ? 'placing-token' : '',
+              interactive ? '' : 'is-overview',
             ]
               .filter(Boolean)
               .join(' ')}
@@ -704,35 +502,9 @@ export function ScenePreview({
             onPointerLeave={() => setHoverCell(null)}
             onClick={handleFrameClick}
           >
-            {background.type === 'upload' ? (
-              <img
-                src={background.url}
-                alt=""
-                draggable={false}
-                onDragStart={(event) => event.preventDefault()}
-                onLoad={(event) => {
-                  const image = event.currentTarget;
-                  if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-                    applyAspect(image.naturalWidth / image.naturalHeight);
-                  }
-                }}
-              />
-            ) : (
-              <div
-                className={`scene-preset preset-${background.preset}`}
-                aria-hidden="true"
-              />
-            )}
-
-            <GridOverlay
-              grid={scene.grid}
-              aspect={aspect}
-              lineWidth={1 / camera.scale}
-            />
-
             {geometry ? (
               <div className="token-layer">
-                {scene.tokens.map((token) => {
+                {visibleTokens.map((token) => {
                   if (!token.cell) return null;
                   const center = cellCenter(geometry, token.cell);
                   const size = tokenDiameterPercent(
@@ -763,7 +535,7 @@ export function ScenePreview({
                         title={token.label}
                         aria-label={`${token.label} token`}
                         style={{ '--token-color': token.color } as CSSProperties}
-                        onClick={(event) => handleTokenClick(event, token.id)}
+                        onClick={(event) => handleTokenClick(event, token)}
                       >
                         <TokenGlyph
                           shape={tokenShapeForToken(token)}
@@ -775,7 +547,7 @@ export function ScenePreview({
                   );
                 })}
 
-                {selectedToken && hoverCell ? (
+                {selectedToken && hoverCell && interactive ? (
                   <div
                     className={
                       ghostOccupied
@@ -810,54 +582,51 @@ export function ScenePreview({
             ) : null}
           </div>
 
-          {selectedToken ? (
+          {!interactive ? (
+            <div className="scene-preview-hint is-overview">
+              Overview — zoom in to edit the scene
+            </div>
+          ) : selectedToken ? (
             <div className="scene-preview-hint">
               Click a square to place {selectedToken.label}. Escape cancels.
             </div>
           ) : null}
 
-          <div className="scene-zoom-controls" role="group" aria-label="Scene zoom">
-            <button
-              className="scene-zoom-button"
-              type="button"
-              aria-label="Zoom out"
-              title="Zoom out (Shift+-)"
-              disabled={camera.scale <= MIN_SCENE_SCALE}
-              onClick={() =>
-                zoomAt(cameraRef.current.scale / SCENE_KEY_ZOOM_FACTOR)
-              }
-            >
-              <Minus size={14} weight="bold" aria-hidden="true" />
-            </button>
+          {minimapOpen ? (
+            <SceneMinimap
+              background={background}
+              aspect={aspect}
+              camera={camera}
+              frameWidth={frameSize.width}
+              frameHeight={frameSize.height}
+              viewportWidth={viewportSize.width}
+              viewportHeight={viewportSize.height}
+              geometry={geometry}
+              tokens={scene.tokens}
+              onCameraChange={commitCamera}
+            />
+          ) : null}
 
-            <button
-              className="scene-zoom-level"
-              type="button"
-              aria-label={`Reset zoom, currently ${zoomPercent}%`}
-              title="Reset zoom to 100% (Shift+0)"
-              onClick={resetCamera}
-            >
-              {zoomPercent}%
-            </button>
-
-            <button
-              className="scene-zoom-button"
-              type="button"
-              aria-label="Zoom in"
-              title="Zoom in (Shift+=)"
-              disabled={camera.scale >= MAX_SCENE_SCALE}
-              onClick={() =>
-                zoomAt(cameraRef.current.scale * SCENE_KEY_ZOOM_FACTOR)
-              }
-            >
-              <Plus size={14} weight="bold" aria-hidden="true" />
-            </button>
-          </div>
+          <SceneNavigationControls
+            zoomPercent={zoomPercent}
+            canZoomIn={nav.canZoomIn}
+            canZoomOut={nav.canZoomOut}
+            onZoomIn={() =>
+              zoomAt(cameraRef.current.scale * SCENE_KEY_ZOOM_FACTOR)
+            }
+            onZoomOut={() =>
+              zoomAt(cameraRef.current.scale / SCENE_KEY_ZOOM_FACTOR)
+            }
+            onFit={resetCamera}
+            minimapOpen={minimapOpen}
+            onToggleMinimap={toggleMinimap}
+          />
         </div>
 
         <p id="scene-preview-zoom-help" className="sr-only">
-          Use Shift plus the mouse wheel, or Shift plus or minus, to zoom. Press
-          Shift+0 to reset. Use the arrow keys to pan when zoomed.
+          Click the scene to focus it, then use the mouse wheel or plus and minus
+          to zoom. Drag to pan, press 0 to fit the scene, M to toggle the
+          minimap, and use the arrow keys to pan when zoomed.
         </p>
 
         <span className="sr-only" aria-live="polite">

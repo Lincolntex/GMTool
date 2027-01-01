@@ -6,6 +6,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -337,5 +338,51 @@ export async function deleteImage(filename: string): Promise<void> {
     );
   } catch (error) {
     if (!isNotFoundError(error)) throw wrapStorageError(error);
+  }
+}
+
+export interface RemoteImageEntry {
+  filename: string;
+  size?: number;
+  lastModified?: Date;
+}
+
+export async function listRemoteImageFilenames(): Promise<RemoteImageEntry[]> {
+  if (getImageStorageDriver() !== 's3') {
+    throw new ImageStorageError('Remote image storage is not enabled.', 500);
+  }
+
+  try {
+    const { client, bucket } = getS3Client();
+    const entries: RemoteImageEntry[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const response = await client.send(
+        new ListObjectsV2Command({
+          Bucket: bucket,
+          Prefix: 'uploads/',
+          ContinuationToken: continuationToken,
+        }),
+      );
+      for (const object of response.Contents ?? []) {
+        const key = object.Key ?? '';
+        if (!key.startsWith('uploads/')) continue;
+        const filename = key.slice('uploads/'.length);
+        if (!IMAGE_FILENAME_PATTERN.test(filename)) continue;
+        entries.push({
+          filename,
+          size: object.Size,
+          lastModified: object.LastModified,
+        });
+      }
+      continuationToken = response.IsTruncated
+        ? response.NextContinuationToken
+        : undefined;
+    } while (continuationToken);
+
+    return entries;
+  } catch (error) {
+    throw wrapStorageError(error);
   }
 }
