@@ -15,5 +15,40 @@ services:
       timeout: 5s
       retries: 10
 
+  silo:
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${SILO_ROOT_USER:-gmtool}
+      MINIO_ROOT_PASSWORD: ${SILO_ROOT_PASSWORD:-gmtool-silo}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - gmtool_silo_data:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  silo-init:
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    depends_on:
+      silo:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${SILO_ROOT_USER:-gmtool}
+      MINIO_ROOT_PASSWORD: ${SILO_ROOT_PASSWORD:-gmtool-silo}
+      SILO_BUCKET: ${SILO_BUCKET:-gmtool}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mcli alias set local http://silo:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mcli mb --ignore-existing "local/$$SILO_BUCKET"
+    restart: "no"
+
 volumes:
   gmtool_pgdata:
+  gmtool_silo_data:
