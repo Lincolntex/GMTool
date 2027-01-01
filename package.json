@@ -26,9 +26,12 @@
     "check:adversary-api": "tsx scripts/check-adversary-api.ts",
     "check:level-up": "tsx scripts/check-level-up.ts",
     "check:player-character-images": "tsx scripts/check-player-character-images.ts",
-    "check:dynamic-sheet": "tsx scripts/check-dynamic-sheet.ts"
+    "check:dynamic-sheet": "tsx scripts/check-dynamic-sheet.ts",
+    "images:migrate": "tsx scripts/migrate-images-to-s3.ts",
+    "check:image-storage": "tsx scripts/check-image-storage.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1200.0",
     "@phosphor-icons/react": "^2.1.10",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",

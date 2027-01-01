@@ -100,8 +100,15 @@ import { playerCharacterBody } from './playerCharacterBody';
 import {
   backgroundImageUpload,
   characterImageUpload,
-  uploadDir,
+  createImageFilename,
+  imageBufferMatchesMime,
 } from './uploads';
+import {
+  getImage,
+  ImageStorageError,
+  IMAGE_CACHE_CONTROL,
+  putImage,
+} from './imageStorage';
 import { pool } from './db/client';
 import { runMigrations } from './db/migrate';
 import { validateDaggerheartCatalog } from '../src/shared/daggerheart/validate';
@@ -283,17 +290,29 @@ app.post(
   }),
 );
 
+async function storeUploadedImage(file: Express.Multer.File): Promise<string> {
+  if (!imageBufferMatchesMime(file.buffer, file.mimetype)) {
+    throw new Error('Image file content does not match its type.');
+  }
+  const filename = createImageFilename(file.mimetype);
+  await putImage(filename, file.buffer, file.mimetype);
+  return `/uploads/${filename}`;
+}
+
 app.post('/api/uploads', requireGm, (req, res, next) => {
   backgroundImageUpload.single('image')(req, res, (error) => {
     if (error) {
       next(error);
       return;
     }
-    if (!req.file) {
+    const file = req.file;
+    if (!file) {
       res.status(400).json({ error: 'An image is required.' });
       return;
     }
-    res.status(201).json({ url: `/uploads/${req.file.filename}` });
+    void storeUploadedImage(file)
+      .then((url) => res.status(201).json({ url }))
+      .catch(next);
   });
 });
 
@@ -316,11 +335,14 @@ function uploadCharacterImageRoute(
       next(error);
       return;
     }
-    if (!req.file) {
+    const file = req.file;
+    if (!file) {
       res.status(400).json({ error: 'An image is required.' });
       return;
     }
-    res.status(201).json({ url: `/uploads/${req.file.filename}` });
+    void storeUploadedImage(file)
+      .then((url) => res.status(201).json({ url }))
+      .catch(next);
   });
 }
 
@@ -1327,14 +1349,30 @@ app.post(
   }),
 );
 
-app.use(
-  '/uploads',
-  express.static(uploadDir, {
-    fallthrough: false,
-    setHeaders: (res) => {
-      res.setHeader('Cache-Control', 'public, max-age=3600');
-      res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    },
+app.get(
+  '/uploads/:filename',
+  asyncHandler(async (req, res) => {
+    const filename = String(req.params.filename ?? '');
+    const image = await getImage(filename);
+    if (!image) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', image.contentType);
+    res.setHeader('Cache-Control', IMAGE_CACHE_CONTROL);
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    if (image.contentLength !== undefined) {
+      res.setHeader('Content-Length', String(image.contentLength));
+    }
+    image.body.on('error', (error) => {
+      console.error('Image stream failed.', error);
+      if (!res.headersSent) {
+        res.status(502).end();
+      } else {
+        res.destroy();
+      }
+    });
+    image.body.pipe(res);
   }),
 );
 
@@ -1380,6 +1418,11 @@ app.use(
         error: error.message,
         errors: error.errors,
       });
+      return;
+    }
+    if (error instanceof ImageStorageError) {
+      if (error.cause) console.error('Image storage error.', error.cause);
+      res.status(error.status).json({ error: error.message });
       return;
     }
     if (error instanceof multer.MulterError) {
