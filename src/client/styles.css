@@ -581,6 +581,7 @@ p {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 9px;
   background: #080c11;
+  touch-action: none;
 }
 
 .scene-preview-viewport:focus-visible {
@@ -588,30 +589,37 @@ p {
   outline-offset: 2px;
 }
 
+.scene-preview-viewport.is-focused {
+  outline: 1px solid rgba(216, 173, 87, 0.35);
+  outline-offset: -1px;
+}
+
 .scene-preview-frame {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  user-select: none;
+}
+
+.scene-map-canvas {
   position: absolute;
   inset: 0;
   z-index: 1;
-  overflow: hidden;
-  background: #05080c;
-  touch-action: none;
-  user-select: none;
-  transform-origin: 50% 50%;
-  transform:
-    translate3d(var(--scene-pan-x, 0px), var(--scene-pan-y, 0px), 0)
-    scale(var(--scene-zoom, 1));
-}
-
-.scene-preview-frame img {
-  position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  pointer-events: none;
 }
 
-.scene-preview-frame .scene-preset {
+.scene-map-preset {
   position: absolute;
+  z-index: 0;
+  background-color: #1b2633;
+  pointer-events: none;
 }
 
 .scene-preview-frame.placing-token {
@@ -1593,6 +1601,19 @@ input[type="file"]::file-selector-button {
   box-shadow: var(--shadow);
 }
 
+.scene-stage.is-maximized {
+  position: fixed;
+  inset: 0;
+  z-index: 1900;
+  border: 0;
+  border-radius: 0;
+  background: #05080c;
+}
+
+.scene-stage.is-maximized .scene-viewport {
+  inset: 12px;
+}
+
 .scene-viewport {
   position: absolute;
   inset: 8px;
@@ -1602,6 +1623,7 @@ input[type="file"]::file-selector-button {
   justify-content: center;
   overflow: hidden;
   border-radius: 8px;
+  touch-action: none;
 }
 
 .scene-viewport:focus-visible {
@@ -1633,24 +1655,26 @@ input[type="file"]::file-selector-button {
 }
 
 .scene-frame {
-  position: relative;
-  z-index: 1;
-  max-width: 100%;
-  max-height: 100%;
-  flex: 0 0 auto;
+  position: absolute;
+  z-index: 2;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 8px;
-  background: #05080c;
+  background: transparent;
   box-shadow: 0 16px 50px rgba(0, 0, 0, 0.45);
   cursor: crosshair;
   touch-action: none;
   user-select: none;
-  transform-origin: 50% 50%;
-  transform:
-    translate3d(var(--scene-pan-x, 0px), var(--scene-pan-y, 0px), 0)
-    scale(var(--scene-zoom, 1));
-  will-change: transform;
+}
+
+.scene-frame.is-overview,
+.scene-preview-frame.is-overview {
+  cursor: grab;
+}
+
+.scene-viewport.is-focused {
+  outline: 1px solid rgba(216, 173, 87, 0.35);
+  outline-offset: -1px;
 }
 
 .scene-zoom-controls {
@@ -1843,6 +1867,86 @@ input[type="file"]::file-selector-button {
   outline-offset: -2px;
 }
 
+.scene-control-icon.is-active {
+  color: var(--accent-strong);
+  background: rgba(216, 173, 87, 0.1);
+}
+
+.scene-control-icon svg {
+  display: block;
+}
+
+.scene-zoom-fit {
+  min-width: 40px;
+  padding: 0 9px;
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.scene-zoom-fit:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--accent-strong);
+}
+
+.scene-minimap-shell {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 6;
+  pointer-events: auto;
+}
+
+.scene-minimap {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #05080c;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.scene-minimap img,
+.scene-minimap-preset {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.scene-minimap-preset {
+  background-color: #1b2633;
+}
+
+.scene-minimap-token {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.scene-minimap-viewport {
+  position: absolute;
+  border: 1.5px solid #f0c36b;
+  background: rgba(240, 195, 107, 0.12);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.scene-preview-hint.is-overview {
+  border-color: rgba(240, 195, 107, 0.42);
+  color: #f4d896;
+}
+
 .scene-image,
 .scene-preset {
   position: absolute;
@@ -2004,19 +2108,19 @@ input[type="file"]::file-selector-button {
   top: -9%;
   right: -9%;
   display: grid;
-  width: 44%;
-  min-width: 18px;
-  max-width: 28px;
+  width: clamp(13px, 38%, 20px);
+  min-width: 0;
+  max-width: 20px;
   aspect-ratio: 1;
   place-items: center;
   padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
   border-radius: 50%;
   background: #b83131;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
   color: #fff;
   cursor: pointer;
-  font-size: 0.95rem;
+  font-size: 0.66rem;
   font-weight: 800;
   line-height: 1;
   pointer-events: auto;

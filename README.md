@@ -67,12 +67,14 @@ credentials. For Cloudflare R2, set the bucket and R2 access keys, remove `R2_EN
 endpoint is derived from `R2_ACCOUNT_ID`, and set `R2_REGION=auto`. Set
 `IMAGE_STORAGE_DRIVER=local` to keep using the local `uploads/` directory.
 
-Migrate existing local images to the configured S3 bucket with:
+Migrate existing local images to the configured S3 bucket and clean up unreferenced objects with:
 
 ```powershell
 npm run images:migrate -- --dry-run
 npm run images:migrate
 npm run check:image-storage
+npm run images:cleanup             # dry run
+npm run images:cleanup -- --delete # remove unreferenced S3 objects
 ```
 
 The migration script preserves the `/uploads/<uuid>.<ext>` URL contract; new and existing
@@ -257,9 +259,12 @@ Notes:
     your chosen shape.
 25. Hold **Shift** and drag to point continuously. A normal click on empty scene space does
     nothing. This is intentional.
-26. Hold **Shift** and scroll over the scene, or press **Shift+=** / **Shift+-**, to zoom your own
-    view. Use the arrow keys, middle-mouse drag, or Space+drag to pan while zoomed. The percentage
-    button resets to 100%.
+26. Click inside the scene to focus it, then scroll to zoom around the cursor or use **+** / **-**
+    and **0** to fit. Drag, middle-mouse drag, Space+drag, or the arrow keys pan while zoomed. The
+    percentage / **Fit** control resets zoom, **M** toggles the minimap, and **H** centers/follows
+    your token (players). Clicking outside the scene returns the mouse wheel to the page. Below
+    ~24 CSS px per grid cell the scene enters read-only overview; zoom in or click a token to
+    focus it before moving tokens.
 27. Zoom the GM view and the player view separately. Each client keeps its own zoom and pan, and
     both reset to 100% when the scene changes.
 28. In the GM header, switch **Spotlight** to **GM**. Players should see the GM spotlight badge, a
@@ -298,9 +303,10 @@ actions.
 - Local GM passphrase.
 - PostgreSQL-backed campaign list with Drizzle migrations.
 - Multi-scene campaign builder with scene stepper and preview.
-- The builder preview uses the same local camera as the live scene: Shift+wheel, Shift+= / Shift+-,
-  Shift+0, arrow-key panning, middle-mouse or Space+drag panning, and the `-` / percentage / `+`
-  control cluster. Zoom stays local to the builder and resets on scene or background changes.
+- The builder preview uses the same local camera and navigation controls as the live scene:
+  focused wheel zoom, drag/Space/middle-mouse/arrow panning, Fit/zoom controls, minimap, and
+  read-only overview below the interactive cell-size threshold. Zoom stays local to the builder
+  and resets on scene or background changes.
   A **Maximize** button opens a near-fullscreen preview, and grid previews default to up to 800px
   tall.
 - Scene background upload or snow/grass/dungeon presets.
@@ -361,8 +367,10 @@ actions.
   a player's marker to remove that player. Their token is deleted on every scene, their color and
   shape are freed, and their client shows a removed-from-session screen.
 - Shift+click ping and Shift+drag pointer, over the scene only.
-- Independent GM/player scene zoom and pan from 100% to 400%. Shift+wheel and Shift+=/− zoom,
-  arrow keys pan, and middle-mouse or Space+drag pan. The map, grid, tokens, pointers, and pings
+- Independent GM/player scene zoom and pan from 100% to 800% using scale-aware canvas map rendering
+  with viewport culling and crisp screen-space DOM/SVG tokens/overlays. Focused wheel/pinch zoom,
+  drag pan, Fit/Play controls, minimap, follow-token, and touch/keyboard navigation are supported.
+  The map, grid, tokens, pointers, and pings
   scale together. The bottom-right controls show the percentage and reset to 100%.
 - Zoom and pan are local to each client, are never broadcast, and reset when the scene changes.
 - Color-plus-shape identification that does not rely on red/green distinction.
@@ -374,7 +382,7 @@ actions.
 - Movement allowance, movement approvals, or turn tracking beyond the Spotlight lock.
 - Multi-square tokens, token images, or token stacking outside the hidden-token case.
 - Daggerheart stats and abilities. The Stats drawers are placeholders.
-- Scene zoom, pan, rotation, or perspective correction for grids.
+- Scene rotation or perspective correction for grids.
 - Character sheets, characters, or character selection.
 - Frames, session history, or snapshots.
 - Notes storage, party journal, Fear, countdowns, or dice. The Notes drawer is a placeholder.

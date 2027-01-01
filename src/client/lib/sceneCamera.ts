@@ -17,7 +17,7 @@ export interface ScenePoint {
 }
 
 export const MIN_SCENE_SCALE = 1;
-export const MAX_SCENE_SCALE = 4;
+export const MAX_SCENE_SCALE = 8;
 export const SCENE_KEY_ZOOM_FACTOR = 1.15;
 export const SCENE_WHEEL_SENSITIVITY = 0.0015;
 
@@ -128,4 +128,188 @@ export function panSceneCamera(
     viewportWidth,
     viewportHeight,
   );
+}
+
+export const MIN_INTERACTIVE_CELL_PX = 24;
+export const PLAYABLE_CELL_PX = 28;
+
+export interface SceneFrameSize {
+  width: number;
+  height: number;
+}
+
+export interface SceneScreenRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface SceneScreenPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * Largest frame that fits inside the viewport while preserving scene aspect.
+ */
+export function fitSceneFrame(
+  viewportWidth: number,
+  viewportHeight: number,
+  aspect: number,
+): SceneFrameSize {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0 ? aspect : 16 / 9;
+  if (viewportWidth <= 0 || viewportHeight <= 0) {
+    return { width: 0, height: 0 };
+  }
+  let width = viewportWidth;
+  let height = width / safeAspect;
+  if (height > viewportHeight) {
+    height = viewportHeight;
+    width = height * safeAspect;
+  }
+  return {
+    width: Math.max(0, Math.floor(width)),
+    height: Math.max(0, Math.floor(height)),
+  };
+}
+
+/**
+ * Screen-space bounds of the scene frame inside its viewport.
+ */
+export function frameScreenRect(
+  camera: SceneCamera,
+  frameWidth: number,
+  frameHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): SceneScreenRect {
+  const width = frameWidth * camera.scale;
+  const height = frameHeight * camera.scale;
+  return {
+    left: (viewportWidth - width) / 2 + camera.x,
+    top: (viewportHeight - height) / 2 + camera.y,
+    width,
+    height,
+  };
+}
+
+/**
+ * Converts a normalized scene point (0..1 on each axis) to viewport CSS pixels.
+ */
+export function normalizedToScreen(
+  point: { x: number; y: number },
+  camera: SceneCamera,
+  frameWidth: number,
+  frameHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): SceneScreenPoint {
+  const rect = frameScreenRect(
+    camera,
+    frameWidth,
+    frameHeight,
+    viewportWidth,
+    viewportHeight,
+  );
+  return {
+    x: rect.left + point.x * rect.width,
+    y: rect.top + point.y * rect.height,
+  };
+}
+
+/**
+ * Converts a client point into normalized scene coordinates using the actual
+ * rendered frame bounds. Returns null when the frame has no measurable size.
+ */
+export function clientPointToNormalized(
+  clientX: number,
+  clientY: number,
+  viewportRect: { left: number; top: number; width: number; height: number },
+  camera: SceneCamera,
+  frameWidth: number,
+  frameHeight: number,
+): { x: number; y: number } | null {
+  const rect = frameScreenRect(
+    camera,
+    frameWidth,
+    frameHeight,
+    viewportRect.width,
+    viewportRect.height,
+  );
+  if (
+    viewportRect.width <= 0 ||
+    viewportRect.height <= 0 ||
+    rect.width <= 0 ||
+    rect.height <= 0
+  ) {
+    return null;
+  }
+  return {
+    x: (clientX - viewportRect.left - rect.left) / rect.width,
+    y: (clientY - viewportRect.top - rect.top) / rect.height,
+  };
+}
+
+export function cellScreenWidth(
+  cellWidthFraction: number,
+  frameWidth: number,
+  scale: number,
+): number {
+  return cellWidthFraction * frameWidth * scale;
+}
+
+export function tokenScreenDiameter(
+  geometry: { cellWidth: number },
+  frameWidth: number,
+  scale: number,
+  diameterRatio: number,
+): number {
+  return geometry.cellWidth * diameterRatio * frameWidth * scale;
+}
+
+export function isScreenPointVisible(
+  point: SceneScreenPoint,
+  radius: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  margin = 0,
+): boolean {
+  return (
+    point.x + radius >= -margin &&
+    point.x - radius <= viewportWidth + margin &&
+    point.y + radius >= -margin &&
+    point.y - radius <= viewportHeight + margin
+  );
+}
+
+export function centerCameraOnPoint(
+  point: { x: number; y: number },
+  scale: number,
+  frameWidth: number,
+  frameHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): SceneCamera {
+  const clampedScale = clampSceneScale(scale);
+  return clampSceneCamera(
+    {
+      scale: clampedScale,
+      x: -(point.x - 0.5) * frameWidth * clampedScale,
+      y: -(point.y - 0.5) * frameHeight * clampedScale,
+    },
+    frameWidth,
+    frameHeight,
+    viewportWidth,
+    viewportHeight,
+  );
+}
+
+export function playableScaleForGrid(
+  cellWidthFraction: number,
+  frameWidth: number,
+  targetCellPx = PLAYABLE_CELL_PX,
+): number {
+  if (cellWidthFraction <= 0 || frameWidth <= 0) return MIN_SCENE_SCALE;
+  return clampSceneScale(targetCellPx / (cellWidthFraction * frameWidth));
 }
